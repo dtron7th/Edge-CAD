@@ -575,6 +575,30 @@
         });
     };
 
+    // eyedropper on a joint's end: tap a group (or a single shape) to attach that end to it
+    A.define('JOINTATTACH', [], async function (arg) {
+        var j = arg && A.byId(arg.jid);
+        if (!j) return;
+        var side = arg.side === 'b' ? 'b' : 'a', other = j[side === 'a' ? 'b' : 'a'];
+        A.setSel([j]);
+        var s = await A.getEntity('Eyedropper: tap a group or shape for the ' + P.TYPES[j.kind].label.toLowerCase() + ' (Enter for the background)', {
+            filter: function (x) { return x.type !== 'joint' && (P.canBeBody(x) || !!x.group); }
+        });
+        var target = s ? s.e : null;
+        if (target && target.group) {
+            // a group is one body: attach to one of its shapes
+            var mem = A.groupMembers(target.group).filter(P.canBeBody);
+            if (mem.length) target = mem[0];
+        }
+        var same = function (x, y) { var X = A.byId(x), Y = A.byId(y); return X && Y && (X === Y || (X.group && X.group === Y.group)); };
+        if (target && other != null && same(target.id, other)) { A.toast('Both ends of the joint would be on the same group or shape', 'warn'); A.setSel([j]); return; }
+        A.snapshot();
+        j[side] = target ? target.id : null;
+        A.changed();
+        A.log(P.TYPES[j.kind].label + ' ' + (side === 'a' ? 'object' : 'other end') + ': ' + describe(j[side]));
+        A.setSel([j]);
+    }, { label: 'Attach joint' });
+
     // ---------- properties panel rows ----------
     // r = { row, num, ro, group, sel, check, refresh } from the properties panel
     P.jointRows = function (e, r) {
@@ -583,8 +607,23 @@
         var set = function (k, v) { A.snapshot(); o[k] = v; A.changed(); };
         var n = function (label, k, unit, min) { return r.row(label + (unit ? ' (' + unit + ')' : ''), r.num(e, function () { return +o[k] || 0; }, function (v) { if (min == null || v >= min) o[k] = v; })); };
         g.push(r.row('Type', r.ro(T.label)));
-        g.push(r.row(T.two ? 'From' : 'Object', r.ro(describe(e.a))));
-        if (e.kind !== 'fixate') g.push(r.row(T.two ? 'To' : 'Joined to', r.ro(describe(e.b))));
+        // each end: what it holds, an eyedropper to pick a group or shape in the drawing, and a clear button
+        var pickRow = function (label, side) {
+            var h = A.ui.h, I = window.ICONS, id = e[side];
+            var drop = h('button', { class: 'Button Eyedropper Small_Drop', html: I.eyedropper, title: 'Eyedropper: tap a group or shape in the drawing to attach this end' });
+            drop.addEventListener('click', function () { A.run('JOINTATTACH', { jid: e.id, side: side }); });
+            var ent = id != null ? A.byId(id) : null, grp = ent && ent.group ? A.group(ent.group) : null;
+            var label2 = grp ? grp.name : ent ? E.typeName[ent.type] : 'Background';
+            var kids = [h('input', { type: 'text', value: label2, readonly: true, title: describe(id) }), drop];
+            if (id != null) {
+                var clr = h('button', { class: 'Button Small_Drop', html: I.close, title: 'Attach this end to the background' });
+                clr.addEventListener('click', function () { A.snapshot(); e[side] = null; A.changed(); A.setSel([e]); });
+                kids.push(clr);
+            }
+            return r.row(label, h('div', { class: 'Pick_Row' }, kids));
+        };
+        g.push(pickRow(T.two ? 'From' : 'Object', 'a'));
+        if (e.kind !== 'fixate') g.push(pickRow(T.two ? 'To' : 'Joined to', 'b'));
         switch (e.kind) {
             case 'motor':
                 g.push(n('Speed', 'speed', 'rpm', 0), n('Max torque', 'torque', 'N\u00b7m', 0));

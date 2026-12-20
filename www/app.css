@@ -333,6 +333,10 @@ body.Simulating .Command_Line { opacity: .55; }
 .Joint_Apply .Eyedropper .ic { width: 19px; height: 19px; }
 .Button.Primary .ic { stroke: var(--accent-text); }
 .Prop_Group.Plain { border-top: none; }
+.Pick_Row { display: flex; gap: 4px; min-width: 0; }
+.Pick_Row input { flex: 1; min-width: 0; }
+.Prop_Row .Pick_Row .Small_Drop { flex: 0 0 28px; width: 28px; height: 26px; padding: 0; }
+.Small_Drop .ic { width: 15px; height: 15px; }
 
 /* update window */
 .Update { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; background: #0009; animation: fade .2s; }
