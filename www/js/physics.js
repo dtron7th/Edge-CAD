@@ -676,14 +676,52 @@
             h('div', { class: 'Empty_Note', text: P.TYPES[P.groupJointKind].label + ': Apply puts it at the middle of the group. Or tap the eyedropper, then tap any group in the drawing to put it right where you tap.' })
         ]);
         // joints already on the group, each with its settings
-        P.jointsOf(g).forEach(function (j) {
+        P.jointList(P.jointsOf(g), r, A.groupMembers(g.id));
+    };
+
+    // the joints that hold any of these shapes (a group counts as a whole)
+    P.attachedJoints = function (ents) {
+        var ids = {};
+        ents.forEach(function (e) {
+            if (e.type === 'joint') return;
+            ids[e.id] = 1;
+            if (e.group) A.groupMembers(e.group).forEach(function (m) { ids[m.id] = 1; });
+        });
+        return A.doc.ents.filter(function (j) { return j.type === 'joint' && (ids[j.a] || ids[j.b]); });
+    };
+    // each joint's settings, with Select / Remove buttons; keep = the selection to go back to
+    P.jointList = function (joints, r, keep) {
+        var h = A.ui.h;
+        joints.forEach(function (j) {
             P.jointRows(j, r);
             var del = h('button', { class: 'Button Danger', text: 'Remove ' + P.TYPES[j.kind].label.toLowerCase() });
-            del.addEventListener('click', function () { A.snapshot(); A.remove(j); A.setSel(A.groupMembers(g.id)); });
+            del.addEventListener('click', function () { A.snapshot(); A.remove(j); A.setSel(keep.filter(function (e) { return e !== j && A.doc.ents.indexOf(e) >= 0; })); });
             var pick = h('button', { class: 'Button', text: 'Select joint' });
             pick.addEventListener('click', function () { A.setSel([j]); });
             r.group('', [h('div', { class: 'Joint_Apply' }, [pick, del])]);
         });
+    };
+    // several things selected: one Physics section for all the shapes, then every joint on them
+    P.multiRows = function (sel, r) {
+        var shapes = sel.filter(function (e) { return e.type !== 'joint' && P.canBeBody(e); });
+        if (shapes.length) {
+            var same = function (f) { var v = f(shapes[0]); return shapes.every(function (e) { return f(e) === v; }) ? v : null; };
+            var all = function (k, v) { shapes.forEach(function (e) { e.phys = Object.assign({}, P.props(e)); e.phys[k] = v; }); };
+            var body = same(function (e) { return P.props(e).body; }), g = [];
+            var opts = [['auto', 'Auto'], ['dynamic', 'Dynamic (falls)'], ['static', 'Static (fixed)'], ['none', 'No physics']];
+            if (body == null) opts.unshift(['', '*varies*']);
+            g.push(r.row('Body', r.sel(opts, body == null ? '' : body, function (v) { if (!v) return; A.snapshot(); all('body', v); A.changed(); })));
+            [['Density', 'density', 0.000001], ['Friction', 'friction', 0], ['Bounciness', 'bounce', 0]].forEach(function (f) {
+                var v = same(function (e) { return +P.props(e)[f[1]]; });
+                var inp = r.num(shapes[0], function () { return v == null ? +P.props(shapes[0])[f[1]] : v; }, function (x) { if (x >= f[2]) all(f[1], x); });
+                if (v == null) { inp.value = ''; inp.placeholder = '*varies*'; }
+                g.push(r.row(f[0], inp));
+            });
+            r.group('Physics (' + shapes.length + ' shape' + (shapes.length > 1 ? 's' : '') + ')', g);
+        }
+        var js = sel.filter(function (e) { return e.type === 'joint'; });
+        P.attachedJoints(sel).forEach(function (j) { if (js.indexOf(j) < 0) js.push(j); });
+        P.jointList(js, r, sel);
     };
 
     // eyedropper on a joint's end: tap a group (or a single shape) to attach that end to it

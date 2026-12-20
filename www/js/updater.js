@@ -69,6 +69,7 @@ window.EdgeUpdater = (function () {
         location.href = o.url;
     };
     var oneFile = function (o) {
+        if (o.browser) { fromBrowser(o); return; }
         if (o.ready) { // already downloaded: open Downloads, where the one file sits
             ApkUpdate.openDownloads().catch(function () {});
             say('Tap ' + UPDATE_FILE + ' in Downloads to install Edge CAD ' + o.version + ' \u2014 your drawings stay.');
@@ -94,7 +95,11 @@ window.EdgeUpdater = (function () {
                     }
                 }).catch(function () { clearInterval(t); });
             }, 700);
-        }).catch(function () { fromBrowser(o); });
+        }).catch(function (e) {
+            // show why, instead of quietly making another browser copy
+            say('The app could not download the update itself (' + (e && (e.message || e.code) || e) + '). Tap "Download in browser" to get it the old way.');
+            o.browser = true; now.textContent = 'Download in browser'; now.disabled = false; later.disabled = false;
+        });
     };
     later.addEventListener('click', close);
     win.addEventListener('pointerdown', function (e) { if (e.target === win && !now.disabled) { close(); } });

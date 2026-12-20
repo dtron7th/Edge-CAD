@@ -800,8 +800,9 @@
         if (selGroup) { if (PH) PH.groupRows(selGroup, helpers); }
         else if (target && target.length === 1) {
             if (target[0].type === 'joint') { if (PH) PH.jointRows(target[0], helpers); }
-            else { geometryRows(target[0], group, row); if (PH) PH.bodyRows(target[0], helpers); }
+            else { geometryRows(target[0], group, row); if (PH) { PH.bodyRows(target[0], helpers); PH.jointList(PH.attachedJoints(target), helpers, target); } }
         }
+        else if (target && PH) PH.multiRows(target, helpers);
         if (!target && PH) PH.worldRows(helpers);
         if (!target) {
             var v = d.view;
