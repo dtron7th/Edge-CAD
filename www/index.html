@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#181818">
+    <title>Edge CAD</title>
+    <link rel="icon" href="icon.svg">
+    <link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="App" id="app">
+
+    <!-- ================= TITLE BAR (Devin Desktop style) ================= -->
+    <header class="Bar_Title">
+        <div class="Bar_Title_Left">
+            <button class="Icon_Button" data-act="toggle-side" title="Show or hide the side panel" aria-label="Side panel" data-icon="sidebar"></button>
+            <span class="Bar_Logo" data-icon="cube"></span>
+            <span class="Bar_Name">Edge CAD</span>
+            <nav class="Menu_Bar" id="menuBar"></nav>
+        </div>
+        <div class="Bar_Title_Center">
+            <div class="Command_Search" id="cmdSearch">
+                <span data-icon="search"></span>
+                <input type="text" id="cmdSearchInput" placeholder="Search commands" autocomplete="off" spellcheck="false">
+                <kbd>Ctrl</kbd><kbd>P</kbd>
+                <div class="Search_Results" id="searchResults"></div>
+            </div>
+        </div>
+        <div class="Bar_Title_Right">
+            <button class="Icon_Button" data-act="toggle-ribbon" title="Show or hide the ribbon" aria-label="Ribbon" data-icon="bottombar"></button>
+            <button class="Icon_Button" data-act="toggle-right" title="Show or hide properties" aria-label="Properties" data-icon="rightbar"></button>
+            <span class="Avatar" title="Edge CAD">EC</span>
+            <button class="Pill_Button" data-act="side-ai" title="Edge AI is coming soon">Edge AI <span class="Pill_Tag">Soon</span></button>
+        </div>
+    </header>
+
+    <div class="Body">
+        <!-- ================= ACTIVITY BAR ================= -->
+        <nav class="Activity_Bar" id="activityBar">
+            <button class="Activity_Button" data-side="explorer" title="Explorer: drawings" data-icon="files"></button>
+            <button class="Activity_Button" data-side="layers" title="Layer properties" data-icon="layers"></button>
+            <button class="Activity_Button" data-side="commands" title="All commands" data-icon="search"></button>
+            <button class="Activity_Button" data-side="ai" title="Edge AI (coming soon)" data-icon="ai"><span class="Badge">1</span></button>
+            <div class="Activity_Spacer"></div>
+            <button class="Activity_Button" data-act="settings" title="Settings" data-icon="settings"></button>
+        </nav>
+
+        <!-- ================= SIDE PANEL ================= -->
+        <aside class="Side_Panel" id="side">
+            <div class="Panel_Header"><span id="sideTitle">EXPLORER</span><div class="Panel_Actions" id="sideActions"></div></div>
+            <div class="Panel_Body" id="sideBody"></div>
+        </aside>
+
+        <!-- ================= CENTER ================= -->
+        <section class="Center">
+            <div class="Editor_Tabs" id="tabs"></div>
+
+            <div class="Ribbon" id="ribbon">
+                <div class="Ribbon_Tabs" id="ribbonTabs"></div>
+                <div class="Ribbon_Panels" id="ribbonPanels"></div>
+            </div>
+
+            <div class="Viewport" id="viewport">
+                <canvas id="cv"></canvas>
+                <div class="Nav_Bar" id="navBar"></div>
+                <div class="Command_Line" id="cmdline">
+                    <div class="Command_History" id="cmdHistory"></div>
+                    <div class="Command_Row">
+                        <span class="Command_Icon" data-icon="keyboard"></span>
+                        <span class="Command_Prompt" id="cmdPrompt"></span>
+                        <input class="Command_Input" id="cmdInput" type="text" placeholder="Type a command" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+                    </div>
+                    <div class="Command_Chips" id="cmdChips"></div>
+                </div>
+                <div class="Toast" id="toast"></div>
+            </div>
+
+            <div class="Settings_Page" id="settingsPage" hidden></div>
+        </section>
+
+        <!-- ================= PROPERTIES (right) ================= -->
+        <aside class="Right_Panel" id="right">
+            <div class="Panel_Header"><span>PROPERTIES</span><div class="Panel_Actions"><button class="Icon_Button Small" data-act="toggle-right" title="Close" data-icon="close"></button></div></div>
+            <div class="Panel_Body" id="propsBody"></div>
+        </aside>
+    </div>
+
+    <!-- ================= STATUS BAR ================= -->
+    <footer class="Bar_Status" id="status">
+        <div class="Status_Left">
+            <span class="Status_Item Status_Model">MODEL</span>
+            <span class="Status_Item Status_Coords" id="coords">0.00, 0.00</span>
+            <span class="Status_Item" id="statusCmd"></span>
+        </div>
+        <div class="Status_Right" id="statusToggles"></div>
+    </footer>
+
+    <!-- ================= UPDATE WINDOW (asks before updating, like Open Earth and the Snippet Tool) ================= -->
+    <div class="Update" hidden>
+        <div class="Update_Box" role="dialog" aria-label="Update Edge CAD">
+            <div class="Update_Head">
+                <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 3 21 9 15 9"/></svg>
+                <span class="Update_Title">Update available</span>
+            </div>
+            <p class="Update_Text">A new version of Edge CAD is ready.</p>
+            <div class="Update_Notes" hidden><b>What's new</b><div></div></div>
+            <div class="Update_Bar" hidden><span></span></div>
+            <div class="Update_Row">
+                <button class="Update_Later">Later</button>
+                <button class="Update_Now">Update now</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="Popup_Layer" id="popups"></div>
+</div>
+
+<script src="js/geom.js"></script>
+<script src="js/entities.js"></script>
+<script src="js/modify.js"></script>
+<script src="js/icons.js"></script>
+<script src="js/core.js"></script>
+<script src="js/commands.js"></script>
+<script src="js/files.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/updater.js"></script>
+</body>
+</html>

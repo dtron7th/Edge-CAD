@@ -1,0 +1,1007 @@
+// Edge CAD core: documents, undo, rendering, touch/mouse input, object snap, command prompts.
+(function () {
+    'use strict';
+    var TAU = G.TAU;
+    var App = window.EdgeCAD = {
+        version: '1.0',
+        docs: [], doc: null, tab: 'doc',
+        req: null, cmd: null, lastCmd: null, clipboard: null,
+        mouse: { sx: 0, sy: 0, w: { x: 0, y: 0 }, inside: false, touch: false },
+        snapHit: null, hover: null, win: null, panMode: false,
+        commands: {}, aliases: {}, listeners: {},
+        CANCEL: { cancel: true }
+    };
+
+    // ---------- settings ----------
+    App.defaults = {
+        grid: true, gridSpacing: 10, gridMajor: 5, snap: false, snapSpacing: 5, ortho: false, osnap: true,
+        osnapModes: { end: true, mid: true, cen: true, quad: true, int: true, node: true, nea: false },
+        lwt: true, precision: 2, ltscale: 1, textH: 2.5, dimH: 2.5, hatchScale: 1, hatchPattern: 'ANSI31',
+        polygonSides: 6, filletR: 0, chamferD1: 1, chamferD2: 1, offsetD: 10,
+        style: 'devin-dark', customStyles: {}, ribbon: true, cmdline: true, side: 'explorer', right: true,
+        crosshair: true, gripSize: 8, aperture: 12
+    };
+    App.loadSettings = function () {
+        var s = {};
+        try { s = JSON.parse(localStorage.getItem('edgecad.settings') || '{}'); } catch (e) { s = {}; }
+        App.settings = Object.assign({}, JSON.parse(JSON.stringify(App.defaults)), s);
+        App.settings.osnapModes = Object.assign({}, App.defaults.osnapModes, s.osnapModes || {});
+    };
+    App.saveSettings = function () {
+        try { localStorage.setItem('edgecad.settings', JSON.stringify(App.settings)); } catch (e) { /* storage full or blocked */ }
+        App.emit('settings');
+    };
+    App.loadSettings();
+
+    App.on = function (ev, fn) { (App.listeners[ev] = App.listeners[ev] || []).push(fn); };
+    App.emit = function (ev, a) { (App.listeners[ev] || []).forEach(function (f) { try { f(a); } catch (e) { console.error(e); } }); };
+
+    // ---------- documents ----------
+    var docCounter = 0;
+    App.newDoc = function (name, data) {
+        docCounter++;
+        var d = {
+            uid: 'd' + Date.now().toString(36) + docCounter,
+            name: name || ('Drawing' + docCounter + '.ecad'),
+            ents: [], layers: [{ name: '0', color: '#ffffff', lw: 'default', lt: 'Continuous', on: true, locked: false }],
+            cur: { layer: '0', color: 'bylayer', lw: 'bylayer', lt: 'bylayer' },
+            view: { cx: 0, cy: 0, scale: 4 }, nextId: 1, undo: [], redo: [], sel: [], dirty: false, saved: false
+        };
+        if (data) App.loadInto(d, data);
+        App.docs.push(d);
+        App.setDoc(d);
+        if (!data) App.zoomTo({ x1: -10, y1: -10, x2: 200, y2: 130 });
+        return d;
+    };
+    App.loadInto = function (d, data) {
+        d.ents = (data.entities || data.ents || []).map(function (e) { return e; });
+        d.layers = data.layers && data.layers.length ? data.layers : d.layers;
+        d.cur = Object.assign(d.cur, data.current || {});
+        if (!d.layers.some(function (l) { return l.name === d.cur.layer; })) d.cur.layer = d.layers[0].name;
+        d.nextId = 1;
+        d.ents.forEach(function (e) { e.id = d.nextId++; if (!e.layer) e.layer = '0'; if (!e.color) e.color = 'bylayer'; if (!e.lw) e.lw = 'bylayer'; if (!e.lt) e.lt = 'bylayer'; });
+        if (data.view) d.view = data.view;
+        d.needsExtents = !data.view;
+    };
+    App.setDoc = function (d) {
+        if (App.req) App.cancel();
+        App.doc = d; App.tab = 'doc';
+        if (d.needsExtents && App.canvas) { d.needsExtents = false; App.zoomExtents(); }
+        App.emit('doc'); App.redraw();
+    };
+    App.closeDoc = function (d) {
+        var i = App.docs.indexOf(d);
+        if (i < 0) return;
+        App.docs.splice(i, 1);
+        if (!App.docs.length) App.newDoc();
+        else if (App.doc === d) App.setDoc(App.docs[Math.max(0, i - 1)]);
+        App.emit('doc'); App.saveSession();
+    };
+    App.serialize = function (d) {
+        d = d || App.doc;
+        return {
+            app: 'Edge CAD', format: 'ecad', version: 1, name: d.name,
+            layers: d.layers, current: d.cur, view: d.view,
+            entities: d.ents.map(function (e) { var c = E.clone(e); delete c.id; return c; })
+        };
+    };
+
+    // ---------- layers & properties ----------
+    App.layer = function (name, d) {
+        d = d || App.doc;
+        for (var i = 0; i < d.layers.length; i++) if (d.layers[i].name === name) return d.layers[i];
+        return d.layers[0];
+    };
+    App.effColor = function (e) { return !e.color || e.color === 'bylayer' ? App.layer(e.layer).color : e.color; };
+    App.effLw = function (e) {
+        var lw = !e.lw || e.lw === 'bylayer' ? App.layer(e.layer).lw : e.lw;
+        return lw === 'default' || lw == null ? 0.25 : +lw;
+    };
+    App.effLt = function (e) { return !e.lt || e.lt === 'bylayer' ? App.layer(e.layer).lt : e.lt; };
+    App.visible = function (e) { return App.layer(e.layer).on !== false; };
+    App.pickable = function (e) { var l = App.layer(e.layer); return l.on !== false && !l.locked; };
+
+    App.LINETYPES = {
+        Continuous: null, Dashed: [6, 3], Hidden: [3, 1.5], Center: [12, 3, 3, 3], Phantom: [12, 3, 3, 3, 3, 3],
+        DashDot: [6, 2, 0.01, 2], Dot: [0.01, 2], Border: [6, 2, 6, 2, 0.01, 2]
+    };
+    App.LINEWEIGHTS = ['default', 0, 0.05, 0.09, 0.13, 0.15, 0.18, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5, 0.53, 0.6, 0.7, 0.8, 0.9, 1, 1.06, 1.2, 1.4, 1.58, 2, 2.11];
+
+    // ---------- entity edits & undo ----------
+    App.snapshot = function () {
+        var d = App.doc;
+        d.undo.push(JSON.stringify({ ents: d.ents, layers: d.layers, cur: d.cur, nextId: d.nextId }));
+        if (d.undo.length > 150) d.undo.shift();
+        d.redo = [];
+    };
+    function restore(s) {
+        var d = App.doc, o = JSON.parse(s);
+        d.ents = o.ents; d.layers = o.layers; d.cur = o.cur; d.nextId = o.nextId;
+        d.sel = d.sel.filter(function (id) { return d.ents.some(function (e) { return e.id === id; }); });
+    }
+    App.undo = function () {
+        var d = App.doc;
+        if (App.req) App.cancel();
+        if (!d.undo.length) { App.log('Nothing to undo'); return; }
+        d.redo.push(JSON.stringify({ ents: d.ents, layers: d.layers, cur: d.cur, nextId: d.nextId }));
+        restore(d.undo.pop());
+        App.changed(); App.log('Undo');
+    };
+    App.redoCmd = function () {
+        var d = App.doc;
+        if (!d.redo.length) { App.log('Nothing to redo'); return; }
+        d.undo.push(JSON.stringify({ ents: d.ents, layers: d.layers, cur: d.cur, nextId: d.nextId }));
+        restore(d.redo.pop());
+        App.changed(); App.log('Redo');
+    };
+    App.make = function (o) {
+        var c = App.doc.cur;
+        return Object.assign({ layer: c.layer, color: c.color, lw: c.lw, lt: c.lt }, o);
+    };
+    App.add = function (e) {
+        var d = App.doc;
+        if (!e.layer) e.layer = d.cur.layer;
+        if (!e.color) e.color = d.cur.color;
+        if (!e.lw) e.lw = d.cur.lw;
+        if (!e.lt) e.lt = d.cur.lt;
+        e.id = d.nextId++;
+        d.ents.push(e);
+        App.changed();
+        return e;
+    };
+    App.remove = function (e) {
+        var d = App.doc, i = d.ents.indexOf(e);
+        if (i >= 0) d.ents.splice(i, 1);
+        d.sel = d.sel.filter(function (id) { return id !== e.id; });
+        App.changed();
+    };
+    App.applyResult = function (r) {
+        if (!r) return false;
+        if (r.error) { App.log(r.error, 'warn'); return false; }
+        App.snapshot();
+        (r.remove || []).forEach(App.remove);
+        (r.add || []).forEach(function (e) { delete e.id; App.add(e); });
+        return true;
+    };
+    App.byId = function (id) { var d = App.doc; for (var i = 0; i < d.ents.length; i++) if (d.ents[i].id === id) return d.ents[i]; return null; };
+    App.selected = function () { return App.doc.sel.map(App.byId).filter(Boolean); };
+    App.setSel = function (list) { App.doc.sel = list.map(function (e) { return e.id; }); App.emit('sel'); App.redraw(); };
+    App.clearSel = function () { if (App.doc.sel.length) { App.doc.sel = []; App.emit('sel'); App.redraw(); } };
+
+    var sessionTimer = null;
+    App.changed = function () {
+        App.doc.dirty = true;
+        App.emit('change');
+        App.redraw();
+        clearTimeout(sessionTimer);
+        sessionTimer = setTimeout(App.saveSession, 800);
+    };
+    App.saveSession = function () {
+        try {
+            localStorage.setItem('edgecad.session', JSON.stringify({
+                active: App.docs.indexOf(App.doc),
+                docs: App.docs.map(function (d) { return { name: d.name, saved: d.saved, dirty: d.dirty, data: App.serialize(d) }; })
+            }));
+        } catch (e) { /* storage full: the drawing is still in memory */ }
+    };
+    App.restoreSession = function () {
+        var s;
+        try { s = JSON.parse(localStorage.getItem('edgecad.session') || 'null'); } catch (e) { s = null; }
+        if (!s || !s.docs || !s.docs.length) return false;
+        s.docs.forEach(function (x) {
+            var d = App.newDoc(x.name, x.data);
+            d.saved = x.saved; d.dirty = x.dirty;
+        });
+        App.setDoc(App.docs[Math.max(0, Math.min(App.docs.length - 1, s.active || 0))]);
+        return true;
+    };
+
+    // ---------- view ----------
+    App.w2s = function (p) {
+        var v = App.doc.view;
+        return { x: (p.x - v.cx) * v.scale + App.cw / 2, y: App.ch / 2 - (p.y - v.cy) * v.scale };
+    };
+    App.s2w = function (x, y) {
+        var v = App.doc.view;
+        return { x: (x - App.cw / 2) / v.scale + v.cx, y: (App.ch / 2 - y) / v.scale + v.cy };
+    };
+    App.zoomAt = function (sx, sy, f) {
+        var v = App.doc.view, before = App.s2w(sx, sy);
+        v.scale = Math.max(1e-6, Math.min(1e7, v.scale * f));
+        var after = App.s2w(sx, sy);
+        v.cx += before.x - after.x; v.cy += before.y - after.y;
+        App.redraw(); App.emit('view');
+    };
+    App.zoomTo = function (b) {
+        var v = App.doc.view, w = Math.max(b.x2 - b.x1, 1e-6), h = Math.max(b.y2 - b.y1, 1e-6);
+        var cw = App.cw || 800, ch = App.ch || 600;
+        v.cx = (b.x1 + b.x2) / 2; v.cy = (b.y1 + b.y2) / 2;
+        v.scale = Math.min(cw / w, ch / h) * 0.9;
+        App.redraw(); App.emit('view');
+    };
+    App.extents = function (ents) {
+        var b = { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity };
+        (ents || App.doc.ents).forEach(function (e) {
+            if (!App.visible(e)) return;
+            var q = E.bbox(e);
+            b.x1 = Math.min(b.x1, q.x1); b.y1 = Math.min(b.y1, q.y1); b.x2 = Math.max(b.x2, q.x2); b.y2 = Math.max(b.y2, q.y2);
+        });
+        return isFinite(b.x1) ? b : null;
+    };
+    App.zoomExtents = function () {
+        var b = App.extents();
+        if (!b) b = { x1: -10, y1: -10, x2: 200, y2: 130 };
+        if (b.x2 - b.x1 < 1e-6 && b.y2 - b.y1 < 1e-6) { b.x1 -= 10; b.x2 += 10; b.y1 -= 10; b.y2 += 10; }
+        App.zoomTo(b);
+    };
+
+    // ---------- style lookup ----------
+    App.css = {};
+    App.readCss = function () {
+        var cs = getComputedStyle(document.documentElement);
+        ['--canvas', '--grid-minor', '--grid-major', '--crosshair', '--select', '--accent', '--text', '--axis-x', '--axis-y'].forEach(function (k) {
+            App.css[k] = cs.getPropertyValue(k).trim() || '#888';
+        });
+        App.lightCanvas = luminance(App.css['--canvas']) > 0.5;
+        App.redraw();
+    };
+    function luminance(hex) {
+        var m = /^#?([0-9a-f]{6})/i.exec(hex || '');
+        if (!m) return 0;
+        var n = parseInt(m[1], 16);
+        return (0.299 * (n >> 16 & 255) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255;
+    }
+    App.luminance = luminance;
+    App.drawColor = function (c) {
+        var l = (c || '').toLowerCase();
+        if (App.lightCanvas && (l === '#ffffff' || l === '#fff')) return '#000000';
+        if (!App.lightCanvas && (l === '#000000' || l === '#000')) return '#ffffff';
+        return c;
+    };
+
+    // ---------- rendering ----------
+    var ctx, dpr = 1, raf = 0;
+    App.attach = function (canvas) {
+        App.canvas = canvas;
+        ctx = canvas.getContext('2d');
+        var ro = new ResizeObserver(App.resize);
+        ro.observe(canvas.parentElement);
+        App.resize();
+        bindInput(canvas);
+    };
+    App.resize = function () {
+        var c = App.canvas, r = c.parentElement.getBoundingClientRect();
+        dpr = window.devicePixelRatio || 1;
+        App.cw = Math.max(1, r.width); App.ch = Math.max(1, r.height);
+        c.width = Math.round(App.cw * dpr); c.height = Math.round(App.ch * dpr);
+        c.style.width = App.cw + 'px'; c.style.height = App.ch + 'px';
+        if (App.doc && App.doc.needsExtents) { App.doc.needsExtents = false; App.zoomExtents(); }
+        App.draw();
+    };
+    App.redraw = function () {
+        if (!raf) raf = requestAnimationFrame(function () { raf = 0; App.draw(); });
+    };
+
+    function hatchSpacing(e) { return 3 * (e.scale || 1); }
+
+    App.pathPrims = function (c, prims) {
+        var v = App.doc.view, first = true;
+        prims.forEach(function (p) {
+            if (p.t === 'seg') {
+                var a = App.w2s(p.a), b = App.w2s(p.b);
+                if (first) c.moveTo(a.x, a.y); else c.lineTo(a.x, a.y);
+                c.lineTo(b.x, b.y);
+            } else {
+                var cc = App.w2s({ x: p.cx, y: p.cy }), r = p.r * v.scale;
+                if (p.full) {
+                    c.moveTo(cc.x + r, cc.y);
+                    c.arc(cc.x, cc.y, r, 0, TAU, true);
+                } else if (p.rev) {
+                    var s2 = App.w2s(G.polar({ x: p.cx, y: p.cy }, p.a2, p.r));
+                    if (first) c.moveTo(s2.x, s2.y); else c.lineTo(s2.x, s2.y);
+                    c.arc(cc.x, cc.y, r, -p.a2, -p.a1, false);
+                } else {
+                    var s1 = App.w2s(G.polar({ x: p.cx, y: p.cy }, p.a1, p.r));
+                    if (first) c.moveTo(s1.x, s1.y); else c.lineTo(s1.x, s1.y);
+                    c.arc(cc.x, cc.y, r, -p.a1, -p.a2, true);
+                }
+            }
+            first = false;
+        });
+    };
+
+    App.drawEntity = function (c, e, o) {
+        o = o || {};
+        var v = App.doc.view, col = o.color || App.drawColor(App.effColor(e));
+        var lwmm = App.effLw(e), lw = App.settings.lwt ? Math.max(1, lwmm * 4) : 1;
+        if (o.widen) lw += o.widen;
+        c.strokeStyle = col; c.fillStyle = col; c.lineWidth = lw;
+        c.lineCap = 'round'; c.lineJoin = 'round';
+        var lt = App.LINETYPES[App.effLt(e)], dash = [];
+        if (lt && !o.noDash) {
+            var k = App.settings.ltscale * v.scale;
+            dash = lt.map(function (x) { return Math.max(x * k, x < 0.1 ? 0.01 : 0); });
+            if (lt[0] * k < 2) dash = [];
+        }
+        c.setLineDash(o.dash || dash);
+        if (e.type === 'point') {
+            var p = App.w2s(e.p);
+            c.beginPath(); c.arc(p.x, p.y, 2, 0, TAU); c.fill();
+            c.beginPath(); c.moveTo(p.x - 5, p.y); c.lineTo(p.x + 5, p.y); c.moveTo(p.x, p.y - 5); c.lineTo(p.x, p.y + 5);
+            c.lineWidth = 1; c.stroke();
+            return;
+        }
+        if (e.type === 'text') { drawText(c, e.p, e.rot || 0, e.h, e.text, col, 'left', 'alphabetic'); if (o.widen) { c.beginPath(); App.pathPrims(c, E.prims(e)); c.globalAlpha *= 0.6; c.stroke(); } return; }
+        if (e.type === 'hatch') { drawHatch(c, e, col, lw); return; }
+        if (e.type === 'dim') {
+            var g = E.dimGeom(e);
+            c.setLineDash(o.dash || []);
+            c.beginPath();
+            g.segs.forEach(function (s) { var a = App.w2s(s[0]), b = App.w2s(s[1]); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); });
+            c.stroke();
+            g.arrows.forEach(function (ar) {
+                var h = e.h * v.scale, tip = App.w2s(ar.p), back = App.w2s(G.sub(ar.p, G.mul(ar.d, e.h))), n = { x: -(back.y - tip.y), y: back.x - tip.x };
+                var nl = Math.hypot(n.x, n.y) || 1; n.x /= nl; n.y /= nl;
+                c.beginPath(); c.moveTo(tip.x, tip.y);
+                c.lineTo(back.x + n.x * h * 0.17, back.y + n.y * h * 0.17); c.lineTo(back.x - n.x * h * 0.17, back.y - n.y * h * 0.17);
+                c.closePath(); c.fill();
+            });
+            if (g.text) drawText(c, g.text.p, g.text.rot, g.text.h, g.text.str, col, 'center', 'middle');
+            return;
+        }
+        c.beginPath();
+        App.pathPrims(c, E.prims(e));
+        if (e.type === 'pline' && e.closed) c.closePath();
+        c.stroke();
+    };
+    var FONT_K = 1 / 0.72;
+    function drawText(c, p, rot, h, str, col, align, base) {
+        var v = App.doc.view, px = h * FONT_K * v.scale, s = App.w2s(p);
+        if (px < 2) {
+            if (align === 'left') { var e2 = App.w2s(G.polar(p, rot, E.textWidth(str, h))); c.beginPath(); c.moveTo(s.x, s.y); c.lineTo(e2.x, e2.y); c.lineWidth = 1; c.stroke(); }
+            return;
+        }
+        c.save();
+        c.translate(s.x, s.y); c.rotate(-rot);
+        c.font = px + 'px "Segoe UI", Roboto, Arial, sans-serif';
+        c.textAlign = align; c.textBaseline = base; c.fillStyle = col;
+        c.fillText(str, 0, 0);
+        c.restore();
+    }
+    function drawHatch(c, e, col, lw) {
+        var v = App.doc.view;
+        c.save();
+        c.beginPath();
+        e.loops.forEach(function (lp) {
+            lp.forEach(function (q, i) { var s = App.w2s(q); if (i) c.lineTo(s.x, s.y); else c.moveTo(s.x, s.y); });
+            c.closePath();
+        });
+        if (e.pattern === 'SOLID') { c.fill('evenodd'); c.restore(); return; }
+        c.clip('evenodd');
+        var sp = hatchSpacing(e) * v.scale;
+        if (sp < 3) { c.globalAlpha *= 0.35; c.fill('evenodd'); c.restore(); return; }
+        var b = { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity };
+        e.loops.forEach(function (lp) { lp.forEach(function (q) { var s = App.w2s(q); b.x1 = Math.min(b.x1, s.x); b.y1 = Math.min(b.y1, s.y); b.x2 = Math.max(b.x2, s.x); b.y2 = Math.max(b.y2, s.y); }); });
+        b.x1 = Math.max(b.x1, -10); b.y1 = Math.max(b.y1, -10); b.x2 = Math.min(b.x2, App.cw + 10); b.y2 = Math.min(b.y2, App.ch + 10);
+        var cx = (b.x1 + b.x2) / 2, cy = (b.y1 + b.y2) / 2, R = Math.hypot(b.x2 - b.x1, b.y2 - b.y1) / 2 + sp;
+        var org = App.w2s({ x: 0, y: 0 });
+        var family = function (deg) {
+            var a = -G.rad(deg + (e.angle || 0)), d = { x: Math.cos(a), y: Math.sin(a) }, n = { x: -d.y, y: d.x };
+            var off = (cx - org.x) * n.x + (cy - org.y) * n.y, k0 = Math.floor((off - R) / sp), k1 = Math.ceil((off + R) / sp);
+            if (k1 - k0 > 4000) return;
+            c.beginPath();
+            for (var k = k0; k <= k1; k++) {
+                var t = k * sp - off, px = cx + n.x * t, py = cy + n.y * t;
+                c.moveTo(px - d.x * R, py - d.y * R); c.lineTo(px + d.x * R, py + d.y * R);
+            }
+            c.lineWidth = Math.max(1, lw * 0.6); c.setLineDash([]); c.stroke();
+        };
+        if (e.pattern === 'ANSI31') family(45);
+        else if (e.pattern === 'GRID') { family(0); family(90); }
+        else if (e.pattern === 'CROSS') { family(45); family(135); }
+        else if (e.pattern === 'BRICK') { family(0); }
+        else if (e.pattern === 'DOTS') {
+            var x0 = Math.floor((b.x1 - org.x) / sp), x1 = Math.ceil((b.x2 - org.x) / sp), y0 = Math.floor((b.y1 - org.y) / sp), y1 = Math.ceil((b.y2 - org.y) / sp);
+            if ((x1 - x0) * (y1 - y0) < 40000) for (var i = x0; i <= x1; i++) for (var j = y0; j <= y1; j++) c.fillRect(org.x + i * sp - 0.75, org.y + j * sp - 0.75, 1.5, 1.5);
+        }
+        c.restore();
+    }
+
+    function drawGrid(c) {
+        var s = App.settings, v = App.doc.view;
+        var g = s.gridSpacing, major = Math.max(1, s.gridMajor | 0);
+        var px = g * v.scale;
+        while (px < 7) { g *= major; px = g * v.scale; }
+        var tl = App.s2w(0, 0), br = App.s2w(App.cw, App.ch);
+        var x0 = Math.floor(tl.x / g), x1 = Math.ceil(br.x / g), y0 = Math.floor(br.y / g), y1 = Math.ceil(tl.y / g);
+        if ((x1 - x0) > 1200 || (y1 - y0) > 1200) return;
+        var lines = function (isMajor) {
+            c.beginPath();
+            for (var i = x0; i <= x1; i++) {
+                if (((i % major) === 0) !== isMajor) continue;
+                var sx = Math.round(App.w2s({ x: i * g, y: 0 }).x) + 0.5; c.moveTo(sx, 0); c.lineTo(sx, App.ch);
+            }
+            for (var j = y0; j <= y1; j++) {
+                if (((j % major) === 0) !== isMajor) continue;
+                var sy = Math.round(App.w2s({ x: 0, y: j * g }).y) + 0.5; c.moveTo(0, sy); c.lineTo(App.cw, sy);
+            }
+            c.strokeStyle = isMajor ? App.css['--grid-major'] : App.css['--grid-minor'];
+            c.lineWidth = 1; c.stroke();
+        };
+        c.setLineDash([]);
+        lines(false); lines(true);
+        var o = App.w2s({ x: 0, y: 0 });
+        c.globalAlpha = 0.55;
+        c.beginPath(); c.moveTo(0, Math.round(o.y) + 0.5); c.lineTo(App.cw, Math.round(o.y) + 0.5); c.strokeStyle = App.css['--axis-x']; c.stroke();
+        c.beginPath(); c.moveTo(Math.round(o.x) + 0.5, 0); c.lineTo(Math.round(o.x) + 0.5, App.ch); c.strokeStyle = App.css['--axis-y']; c.stroke();
+        c.globalAlpha = 1;
+    }
+
+    function drawUcs(c) {
+        var x = 28, y = App.ch - 28, L = 34;
+        c.setLineDash([]); c.lineWidth = 2;
+        c.strokeStyle = App.css['--axis-x']; c.fillStyle = App.css['--axis-x'];
+        c.beginPath(); c.moveTo(x, y); c.lineTo(x + L, y); c.stroke();
+        c.beginPath(); c.moveTo(x + L + 6, y); c.lineTo(x + L - 2, y - 4); c.lineTo(x + L - 2, y + 4); c.fill();
+        c.strokeStyle = App.css['--axis-y']; c.fillStyle = App.css['--axis-y'];
+        c.beginPath(); c.moveTo(x, y); c.lineTo(x, y - L); c.stroke();
+        c.beginPath(); c.moveTo(x, y - L - 6); c.lineTo(x - 4, y - L + 2); c.lineTo(x + 4, y - L + 2); c.fill();
+        c.font = '11px "Segoe UI", Roboto, sans-serif'; c.textBaseline = 'middle';
+        c.fillStyle = App.css['--axis-x']; c.fillText('X', x + L + 9, y);
+        c.fillStyle = App.css['--axis-y']; c.textAlign = 'center'; c.fillText('Y', x, y - L - 13); c.textAlign = 'left';
+        c.fillStyle = App.css['--text']; c.globalAlpha = 0.8; c.fillRect(x - 3, y - 3, 6, 6); c.globalAlpha = 1;
+    }
+
+    function drawSnapMarker(c, hit) {
+        var s = App.w2s(hit.p), r = 7;
+        c.save(); c.setLineDash([]); c.lineWidth = 2; c.strokeStyle = '#2ee66b';
+        c.beginPath();
+        switch (hit.k) {
+            case 'end': c.rect(s.x - r, s.y - r, 2 * r, 2 * r); break;
+            case 'mid': c.moveTo(s.x, s.y - r); c.lineTo(s.x + r, s.y + r * 0.8); c.lineTo(s.x - r, s.y + r * 0.8); c.closePath(); break;
+            case 'cen': c.arc(s.x, s.y, r, 0, TAU); break;
+            case 'quad': c.moveTo(s.x, s.y - r); c.lineTo(s.x + r, s.y); c.lineTo(s.x, s.y + r); c.lineTo(s.x - r, s.y); c.closePath(); break;
+            case 'int': c.moveTo(s.x - r, s.y - r); c.lineTo(s.x + r, s.y + r); c.moveTo(s.x + r, s.y - r); c.lineTo(s.x - r, s.y + r); break;
+            case 'node': c.arc(s.x, s.y, r, 0, TAU); c.moveTo(s.x - r * 0.7, s.y - r * 0.7); c.lineTo(s.x + r * 0.7, s.y + r * 0.7); c.moveTo(s.x + r * 0.7, s.y - r * 0.7); c.lineTo(s.x - r * 0.7, s.y + r * 0.7); break;
+            case 'nea': c.moveTo(s.x - r, s.y - r); c.lineTo(s.x + r, s.y - r); c.lineTo(s.x - r, s.y + r); c.lineTo(s.x + r, s.y + r); c.closePath(); break;
+            case 'grid': c.arc(s.x, s.y, 3, 0, TAU); break;
+        }
+        c.stroke();
+        var names = { end: 'Endpoint', mid: 'Midpoint', cen: 'Center', quad: 'Quadrant', int: 'Intersection', node: 'Node', nea: 'Nearest' };
+        if (names[hit.k]) tooltip(c, s.x + 12, s.y + 14, [names[hit.k]], '#2ee66b');
+        c.restore();
+    }
+    function tooltip(c, x, y, lines, col) {
+        c.font = '12px "Segoe UI", Roboto, sans-serif';
+        var w = 0; lines.forEach(function (l) { w = Math.max(w, c.measureText(l).width); });
+        var h = lines.length * 16 + 6;
+        if (x + w + 14 > App.cw) x = App.cw - w - 16;
+        if (y + h > App.ch) y = App.ch - h - 4;
+        c.setLineDash([]);
+        c.fillStyle = 'rgba(20,22,26,0.92)'; c.strokeStyle = 'rgba(255,255,255,0.14)'; c.lineWidth = 1;
+        c.beginPath(); if (c.roundRect) c.roundRect(x, y, w + 14, h, 4); else c.rect(x, y, w + 14, h); c.fill(); c.stroke();
+        c.fillStyle = col || '#e8e8e8'; c.textBaseline = 'top'; c.textAlign = 'left';
+        lines.forEach(function (l, i) { c.fillText(l, x + 7, y + 4 + i * 16); });
+    }
+
+    App.draw = function () {
+        if (!ctx || !App.doc) return;
+        var c = ctx, d = App.doc;
+        c.setTransform(dpr, 0, 0, dpr, 0, 0);
+        c.globalAlpha = 1;
+        c.fillStyle = App.css['--canvas'] || '#1b1f26';
+        c.fillRect(0, 0, App.cw, App.ch);
+        if (App.settings.grid) drawGrid(c);
+        var selIds = {};
+        d.sel.forEach(function (id) { selIds[id] = true; });
+        if (App.req && App.req.kind === 'select') App.req.picked.forEach(function (e) { selIds[e.id] = true; });
+        var vb = { x1: App.s2w(0, App.ch).x, y1: App.s2w(0, App.ch).y, x2: App.s2w(App.cw, 0).x, y2: App.s2w(App.cw, 0).y };
+        d.ents.forEach(function (e) {
+            var L = App.layer(e.layer);
+            if (L.on === false) return;
+            c.globalAlpha = L.locked ? 0.45 : 1;
+            App.drawEntity(c, e);
+        });
+        c.globalAlpha = 1;
+        // rollover highlight
+        if (App.hover && !selIds[App.hover.id] && App.visible(App.hover)) {
+            c.globalAlpha = 0.35; App.drawEntity(c, App.hover, { color: App.css['--select'], widen: 3, noDash: true }); c.globalAlpha = 1;
+        }
+        // selection
+        var sel = d.ents.filter(function (e) { return selIds[e.id]; });
+        sel.forEach(function (e) {
+            c.globalAlpha = 0.35; App.drawEntity(c, e, { color: App.css['--select'], widen: 4, noDash: true });
+            c.globalAlpha = 1; App.drawEntity(c, e, { color: App.css['--select'], dash: [6, 4] });
+        });
+        // grips (noun-verb selection only)
+        if (!App.req || App.req.kind === 'gripdest') {
+            var gs = App.settings.gripSize * (App.mouse.touch ? 1.4 : 1);
+            App.selected().forEach(function (e) {
+                if (!App.pickable(e)) return;
+                E.grips(e).forEach(function (g) {
+                    var s = App.w2s(g.p), hot = App.hotGrip && App.hotGrip.e === e && App.hotGrip.g.k === g.k && App.hotGrip.g.i === g.i;
+                    c.setLineDash([]);
+                    c.fillStyle = hot ? '#ff3b30' : '#2f7fff';
+                    c.fillRect(s.x - gs / 2, s.y - gs / 2, gs, gs);
+                    c.strokeStyle = 'rgba(255,255,255,0.7)'; c.lineWidth = 1; c.strokeRect(s.x - gs / 2 + 0.5, s.y - gs / 2 + 0.5, gs - 1, gs - 1);
+                });
+            });
+        }
+        // command preview
+        var r = App.req;
+        if (r && r.opts && (r.kind === 'point' || r.kind === 'number' || r.kind === 'gripdest') && App.mouse.inside) {
+            var cur = App.snapHit ? App.snapHit.p : App.mouse.w;
+            if (r.opts.base && r.opts.rubber !== false) {
+                var b = App.w2s(r.opts.base), q = App.w2s(cur);
+                c.setLineDash([4, 4]); c.strokeStyle = App.css['--crosshair']; c.globalAlpha = 0.6; c.lineWidth = 1;
+                c.beginPath(); c.moveTo(b.x, b.y); c.lineTo(q.x, q.y); c.stroke(); c.globalAlpha = 1;
+            }
+            if (r.opts.preview) {
+                var pv = [];
+                try { pv = r.opts.preview(cur) || []; } catch (err) { pv = []; }
+                pv.forEach(function (e) {
+                    if (!e) return;
+                    if (!e.layer) e.layer = d.cur.layer;
+                    if (!e.color) e.color = d.cur.color;
+                    c.globalAlpha = e.ghost ? 0.5 : 0.95;
+                    App.drawEntity(c, e, e.ghost ? { dash: [5, 4] } : {});
+                });
+                c.globalAlpha = 1;
+            }
+        }
+        // selection window
+        if (App.win) {
+            var a = App.win.a, z = App.win.b, crossing = z.x < a.x;
+            c.setLineDash(crossing ? [6, 4] : []);
+            c.fillStyle = crossing ? 'rgba(46,230,107,0.10)' : 'rgba(47,127,255,0.12)';
+            c.strokeStyle = crossing ? '#2ee66b' : '#2f7fff'; c.lineWidth = 1;
+            c.fillRect(Math.min(a.x, z.x), Math.min(a.y, z.y), Math.abs(z.x - a.x), Math.abs(z.y - a.y));
+            c.strokeRect(Math.min(a.x, z.x) + 0.5, Math.min(a.y, z.y) + 0.5, Math.abs(z.x - a.x), Math.abs(z.y - a.y));
+        }
+        if (App.snapHit && App.mouse.inside) drawSnapMarker(c, App.snapHit);
+        drawUcs(c);
+        // crosshair
+        if (App.mouse.inside && App.settings.crosshair && !App.panMode && (!App.mouse.touch || (r && r.kind !== 'select'))) {
+            var m = App.snapHit ? App.w2s(App.snapHit.p) : { x: App.mouse.sx, y: App.mouse.sy };
+            var x = Math.round(m.x) + 0.5, y = Math.round(m.y) + 0.5, pb = 5;
+            c.setLineDash([]); c.strokeStyle = App.css['--crosshair']; c.lineWidth = 1; c.globalAlpha = 0.85;
+            c.beginPath();
+            var arm = (r && (r.kind === 'point' || r.kind === 'number' || r.kind === 'gripdest')) ? 60 : 30;
+            c.moveTo(x - arm, y); c.lineTo(x - pb, y); c.moveTo(x + pb, y); c.lineTo(x + arm, y);
+            c.moveTo(x, y - arm); c.lineTo(x, y - pb); c.moveTo(x, y + pb); c.lineTo(x, y + arm);
+            if (!r || r.kind === 'select' || r.kind === 'entity') c.rect(x - pb, y - pb, 2 * pb, 2 * pb);
+            c.stroke(); c.globalAlpha = 1;
+            // dynamic input
+            if (r && (r.kind === 'point' || r.kind === 'number' || r.kind === 'gripdest')) {
+                var wpt = App.snapHit ? App.snapHit.p : App.mouse.w, lines = [];
+                if (r.opts.base) {
+                    var dd = G.dist(r.opts.base, wpt), an = G.deg(G.normA(G.ang(r.opts.base, wpt)));
+                    lines.push((r.opts.angleMode ? 'Angle: ' + E.fmt(an) + '\u00b0' : 'Length: ' + E.fmt(dd) + '   ' + E.fmt(an) + '\u00b0'));
+                } else lines.push(E.fmt(wpt.x) + ', ' + E.fmt(wpt.y));
+                if (!App.snapHit || App.snapHit.k === 'grid') tooltip(c, x + 14, y + 14, lines);
+            }
+        }
+    };
+
+    // ---------- snapping ----------
+    App.snap = function (raw) {
+        var s = App.settings, r = App.req, v = App.doc.view;
+        if (!r || !(r.kind === 'point' || r.kind === 'number' || r.kind === 'gripdest')) return null;
+        var ap = (App.mouse.touch ? 24 : s.aperture) / v.scale, best = null, bd = ap;
+        if (s.osnap && r.opts.osnap !== false) {
+            var near = App.doc.ents.filter(function (e) {
+                if (!App.visible(e) || (r.opts.exclude && r.opts.exclude.indexOf(e) >= 0)) return false;
+                var b = E.bbox(e);
+                return raw.x >= b.x1 - ap && raw.x <= b.x2 + ap && raw.y >= b.y1 - ap && raw.y <= b.y2 + ap;
+            });
+            var M = s.osnapModes, pri = { end: 0, int: 0, cen: 0.15, quad: 0.1, mid: 0.05, node: 0, nea: 0.6 };
+            near.forEach(function (e) {
+                E.snaps(e).forEach(function (h) {
+                    if (!M[h.k]) return;
+                    var d = G.dist(raw, h.p) * (1 + (pri[h.k] || 0));
+                    if (d < bd) { bd = d; best = { p: h.p, k: h.k }; }
+                });
+            });
+            if (M.int && near.length < 60) {
+                var pr = near.map(function (e) { return E.prims(e); });
+                for (var i = 0; i < near.length; i++) for (var j = i; j < near.length; j++) {
+                    for (var a = 0; a < pr[i].length; a++) for (var b2 = (i === j ? a + 2 : 0); b2 < pr[j].length; b2++) {
+                        G.intersect(pr[i][a], pr[j][b2]).forEach(function (p) {
+                            var d = G.dist(raw, p);
+                            if (d < bd) { bd = d; best = { p: p, k: 'int' }; }
+                        });
+                    }
+                }
+            }
+            if (!best && M.nea) {
+                near.forEach(function (e) {
+                    E.prims(e).forEach(function (p) {
+                        var q = G.nearestOnPrim(raw, p), d = G.dist(raw, q) * 1.6;
+                        if (d < bd) { bd = d; best = { p: q, k: 'nea' }; }
+                    });
+                });
+            }
+        }
+        if (best) return best;
+        var p = { x: raw.x, y: raw.y }, base = r.opts.base;
+        if (s.ortho && base && r.opts.ortho !== false) {
+            if (Math.abs(p.x - base.x) > Math.abs(p.y - base.y)) p.y = base.y; else p.x = base.x;
+        }
+        if (s.snap) {
+            var g = s.snapSpacing;
+            if (s.ortho && base) {
+                if (p.y === base.y) p.x = base.x + Math.round((p.x - base.x) / g) * g; else p.y = base.y + Math.round((p.y - base.y) / g) * g;
+            } else { p.x = Math.round(p.x / g) * g; p.y = Math.round(p.y / g) * g; }
+            return { p: p, k: 'grid' };
+        }
+        if (s.ortho && base) return { p: p, k: 'ortho' };
+        return null;
+    };
+    App.cursorPoint = function () { return App.snapHit ? { x: App.snapHit.p.x, y: App.snapHit.p.y } : { x: App.mouse.w.x, y: App.mouse.w.y }; };
+
+    // ---------- hit testing ----------
+    App.pickAt = function (sx, sy, filter) {
+        var w = App.s2w(sx, sy), tol = (App.mouse.touch ? 16 : 7) / App.doc.view.scale, best = null, bd = tol;
+        var ents = App.doc.ents;
+        for (var i = ents.length - 1; i >= 0; i--) {
+            var e = ents[i];
+            if (!App.pickable(e) || (filter && !filter(e))) continue;
+            var b = E.bbox(e);
+            if (w.x < b.x1 - tol || w.x > b.x2 + tol || w.y < b.y1 - tol || w.y > b.y2 + tol) continue;
+            var d = E.hitDist(e, w);
+            if (d < bd) { bd = d; best = e; }
+        }
+        return best;
+    };
+    App.gripAt = function (sx, sy) {
+        var gs = App.settings.gripSize * (App.mouse.touch ? 2.6 : 1.2), sel = App.selected();
+        for (var i = 0; i < sel.length; i++) {
+            if (!App.pickable(sel[i])) continue;
+            var gr = E.grips(sel[i]);
+            for (var j = 0; j < gr.length; j++) {
+                var s = App.w2s(gr[j].p);
+                if (Math.abs(s.x - sx) <= gs && Math.abs(s.y - sy) <= gs) return { e: sel[i], g: gr[j] };
+            }
+        }
+        return null;
+    };
+    App.windowSelect = function (a, b, filter) {
+        var w1 = App.s2w(a.x, a.y), w2 = App.s2w(b.x, b.y);
+        var rect = { x1: Math.min(w1.x, w2.x), y1: Math.min(w1.y, w2.y), x2: Math.max(w1.x, w2.x), y2: Math.max(w1.y, w2.y) };
+        var crossing = b.x < a.x;
+        return App.doc.ents.filter(function (e) {
+            if (!App.pickable(e) || (filter && !filter(e))) return false;
+            return crossing ? E.crosses(e, rect) : E.inWindow(e, rect);
+        });
+    };
+
+    // ---------- prompts ----------
+    function ask(kind, msg, opts) {
+        if (App.req) App.req.reject(App.CANCEL);
+        return new Promise(function (resolve, reject) {
+            App.req = { kind: kind, msg: msg, opts: opts || {}, resolve: resolve, reject: reject, picked: [] };
+            App.snapHit = App.mouse.inside ? App.snap(App.mouse.w) : null;
+            App.emit('prompt', App.req);
+            App.redraw();
+        });
+    }
+    App.finishReq = function (val) {
+        var r = App.req;
+        if (!r) return;
+        App.req = null; App.snapHit = null;
+        App.emit('prompt', null);
+        App.redraw();
+        r.resolve(val);
+    };
+    App.ask = ask;
+    App.getPoint = function (msg, opts) { return ask('point', msg, opts); };
+    App.getNumber = function (msg, opts) { return ask('number', msg, opts); };
+    App.getString = function (msg, opts) { return ask('string', msg, opts); };
+    App.getKeyword = function (msg, kws, def) { return ask('keyword', msg, { keywords: kws, def: def }); };
+    App.getEntity = function (msg, opts) { return ask('entity', msg, opts); };
+    App.getSelection = function (msg, opts) {
+        opts = opts || {};
+        var pre = App.selected().filter(App.pickable).filter(opts.filter || function () { return true; });
+        if (pre.length && !opts.fresh) {
+            App.clearSel();
+            App.log(pre.length + ' found');
+            return Promise.resolve(pre);
+        }
+        App.clearSel();
+        return ask('select', msg || 'Select objects', opts).then(function (list) { return list && list.length ? list : null; });
+    };
+    App.cancel = function () {
+        App.win = null; App.hotGrip = null;
+        if (App.req) {
+            var r = App.req; App.req = null; App.snapHit = null;
+            App.emit('prompt', null);
+            r.reject(App.CANCEL);
+        } else if (!App.cmd) App.clearSel();
+        if (App.panMode) { App.panMode = false; App.emit('pan'); }
+        App.redraw();
+    };
+
+    // parse typed coordinates: "x,y", "@dx,dy", "@d<a", "d<a", or a single distance along the cursor direction
+    App.parsePoint = function (t, base) {
+        t = t.replace(/\s+/g, '');
+        var rel = t[0] === '@', m;
+        if (rel) t = t.slice(1);
+        var origin = rel ? (base || App.lastPoint || { x: 0, y: 0 }) : { x: 0, y: 0 };
+        if ((m = /^(-?[\d.]+(?:e-?\d+)?)<(-?[\d.]+)$/i.exec(t))) return G.polar(origin, G.rad(+m[2]), +m[1]);
+        if ((m = /^(-?[\d.]+(?:e-?\d+)?),(-?[\d.]+(?:e-?\d+)?)$/i.exec(t))) return { x: origin.x + +m[1], y: origin.y + +m[2] };
+        if (!rel && base && (m = /^(-?[\d.]+(?:e-?\d+)?)$/i.exec(t))) {
+            var dir = G.sub(App.cursorPoint(), base);
+            if (G.len(dir) < 1e-12) dir = { x: 1, y: 0 };
+            if (App.settings.ortho) dir = Math.abs(dir.x) >= Math.abs(dir.y) ? { x: Math.sign(dir.x) || 1, y: 0 } : { x: 0, y: Math.sign(dir.y) };
+            return G.add(base, G.mul(G.norm(dir), +m[1]));
+        }
+        return null;
+    };
+    function matchKeyword(t, kws) {
+        if (!kws || !t) return null;
+        var u = t.toUpperCase();
+        for (var i = 0; i < kws.length; i++) {
+            var k = kws[i], K = k.toUpperCase();
+            if (K === u || (u.length <= K.length && K.indexOf(u) === 0)) return k;
+        }
+        return null;
+    }
+    // text typed in the command line (Enter)
+    App.submit = function (text) {
+        var t = (text || '').trim(), r = App.req;
+        if (!r) {
+            if (!t) { if (App.lastCmd) App.run(App.lastCmd); return; }
+            var name = App.resolveCmd(t);
+            if (name) App.run(name);
+            else App.log('Unknown command "' + t.toUpperCase() + '". Press F1 or open Help for the command list.', 'warn');
+            return;
+        }
+        App.echo(t);
+        var kw = matchKeyword(t, r.opts.keywords);
+        if (kw && r.kind !== 'string') { App.finishReq({ kw: kw }); return; }
+        switch (r.kind) {
+            case 'point':
+            case 'gripdest':
+                if (!t) { App.finishReq(null); return; }
+                var p = App.parsePoint(t, r.opts.base);
+                if (p) { App.lastPoint = p; App.finishReq(p); } else App.log('Enter a point like 10,20  @5,0  @25<45 or a distance', 'warn');
+                return;
+            case 'number':
+                if (!t) { App.finishReq(r.opts.def != null ? r.opts.def : null); return; }
+                var n = parseFloat(t);
+                if (isFinite(n) && /^-?[\d.]+(e-?\d+)?$/i.test(t)) App.finishReq(n);
+                else App.log('Enter a number', 'warn');
+                return;
+            case 'string': App.finishReq(t || (r.opts.def != null ? r.opts.def : '')); return;
+            case 'keyword':
+                if (!t) { App.finishReq(r.opts.def != null ? { kw: r.opts.def } : null); return; }
+                App.log('Pick one of: ' + r.opts.keywords.join(', '), 'warn');
+                return;
+            case 'select':
+                if (!t) { App.finishReq(r.picked.slice()); return; }
+                if (/^all$/i.test(t)) { r.picked = App.doc.ents.filter(App.pickable); App.finishReq(r.picked.slice()); return; }
+                App.log('Pick objects, or press Enter to finish', 'warn');
+                return;
+            case 'entity':
+                if (!t) { App.finishReq(null); return; }
+                App.log('Tap an object', 'warn');
+                return;
+        }
+    };
+
+    // a tap / click at screen position (after any drag)
+    function pick(sx, sy, ev) {
+        var r = App.req, raw = App.s2w(sx, sy);
+        App.mouse.w = raw;
+        App.snapHit = App.snap(raw);
+        if (!r) {
+            var gh = App.gripAt(sx, sy);
+            if (gh) { App.gripEdit(gh); return; }
+            var e = App.pickAt(sx, sy);
+            if (e) {
+                var d = App.doc, i = d.sel.indexOf(e.id);
+                if (ev && ev.shiftKey && i >= 0) d.sel.splice(i, 1);
+                else if (i < 0) d.sel.push(e.id);
+                else if (App.mouse.touch) d.sel.splice(i, 1);
+                App.emit('sel'); App.redraw();
+            } else App.clearSel();
+            return;
+        }
+        switch (r.kind) {
+            case 'point':
+            case 'gripdest':
+                var p = App.cursorPoint(); App.lastPoint = p; App.finishReq(p); return;
+            case 'number':
+                var q = App.cursorPoint();
+                if (r.opts.base) {
+                    if (r.opts.angleMode) App.finishReq(G.deg(G.ang(r.opts.base, q)) - (r.opts.angleFrom || 0));
+                    else App.finishReq(G.dist(r.opts.base, q));
+                } else App.log('Type a value in the command line', 'warn');
+                return;
+            case 'entity':
+                var en = App.pickAt(sx, sy, r.opts.filter);
+                if (en) App.finishReq({ e: en, p: raw }); else App.log('Nothing found there', 'warn');
+                return;
+            case 'select':
+                var s = App.pickAt(sx, sy, r.opts.filter);
+                if (s) {
+                    var k = r.picked.indexOf(s);
+                    if (k >= 0 && (ev && ev.shiftKey || App.mouse.touch)) r.picked.splice(k, 1); else if (k < 0) r.picked.push(s);
+                    App.emit('prompt', r);
+                    if (r.opts.single) { App.finishReq(r.picked.slice()); return; }
+                }
+                App.redraw();
+                return;
+        }
+    }
+    App.pickScreen = pick;
+
+    // ---------- input ----------
+    function bindInput(cv) {
+        var pts = {}, downInfo = null, gesture = null;
+        var count = function () { return Object.keys(pts).length; };
+        cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+        cv.addEventListener('pointerdown', function (e) {
+            cv.setPointerCapture(e.pointerId);
+            App.mouse.touch = e.pointerType !== 'mouse';
+            pts[e.pointerId] = { x: e.offsetX, y: e.offsetY };
+            if (document.activeElement && document.activeElement.blur && document.activeElement.tagName === 'INPUT' && !App.mouse.touch) {
+                // keep the command line focused on desktop so typing still goes there
+            }
+            if (count() === 2) {
+                var a = Object.values(pts);
+                gesture = { d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y), m: { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2 } };
+                downInfo = null; App.win = null; App.redraw();
+                return;
+            }
+            if (count() > 2) return;
+            if (e.button === 2) { downInfo = { right: true, x: e.offsetX, y: e.offsetY }; return; }
+            var pan = e.button === 1 || App.panMode || App.spaceDown;
+            downInfo = { x: e.offsetX, y: e.offsetY, t: Date.now(), moved: false, pan: pan, last: { x: e.offsetX, y: e.offsetY } };
+            App.mouse.inside = true;
+            if (!App.req && !App.cmd && !pan && e.button === 0) {
+                var gh = App.gripAt(e.offsetX, e.offsetY);
+                if (gh) { downInfo.grip = true; App.gripEdit(gh); } // drag the grip, or tap it then tap the new spot
+            }
+            move(e.offsetX, e.offsetY);
+        });
+        cv.addEventListener('pointermove', function (e) {
+            if (pts[e.pointerId]) pts[e.pointerId] = { x: e.offsetX, y: e.offsetY };
+            if (gesture && count() >= 2) {
+                var a = Object.values(pts), d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y), m = { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2 };
+                var v = App.doc.view;
+                v.cx -= (m.x - gesture.m.x) / v.scale; v.cy += (m.y - gesture.m.y) / v.scale;
+                if (gesture.d > 10 && d > 10) App.zoomAt(m.x, m.y, d / gesture.d);
+                gesture.d = d; gesture.m = m;
+                App.redraw(); App.emit('view');
+                return;
+            }
+            if (e.pointerType === 'mouse') App.mouse.touch = false;
+            App.mouse.inside = true;
+            if (downInfo && !downInfo.right) {
+                var dx = e.offsetX - downInfo.x, dy = e.offsetY - downInfo.y;
+                if (!downInfo.moved && Math.hypot(dx, dy) > (App.mouse.touch ? 10 : 4)) downInfo.moved = true;
+                if (downInfo.moved && downInfo.pan) {
+                    var vv = App.doc.view;
+                    vv.cx -= (e.offsetX - downInfo.last.x) / vv.scale; vv.cy += (e.offsetY - downInfo.last.y) / vv.scale;
+                    downInfo.last = { x: e.offsetX, y: e.offsetY };
+                    App.redraw(); App.emit('view');
+                    return;
+                }
+                if (downInfo.moved && windowMode() && !downInfo.grip) {
+                    if (!App.win) App.win = { a: { x: downInfo.x, y: downInfo.y }, b: { x: e.offsetX, y: e.offsetY } };
+                    if (App.win) App.win.b = { x: e.offsetX, y: e.offsetY };
+                }
+            }
+            move(e.offsetX, e.offsetY);
+        });
+        var up = function (e) {
+            var had = !!pts[e.pointerId];
+            delete pts[e.pointerId];
+            if (gesture) { if (count() < 2) { gesture = null; downInfo = null; } return; }
+            if (!had || !downInfo) return;
+            var di = downInfo; downInfo = null;
+            if (e.type === 'pointercancel') { App.win = null; App.redraw(); return; }
+            if (di.right) { App.submit(''); return; }
+            if (di.pan && di.moved) return;
+            if (di.grip && !di.moved) return;
+            if (App.win) {
+                var w = App.win; App.win = null;
+                var list = App.windowSelect(w.a, w.b, App.req && App.req.opts.filter);
+                if (App.req && App.req.kind === 'select') {
+                    list.forEach(function (x) { if (App.req.picked.indexOf(x) < 0) App.req.picked.push(x); });
+                    App.emit('prompt', App.req);
+                    if (App.req.opts.single && App.req.picked.length) App.finishReq(App.req.picked.slice());
+                } else if (!App.req) {
+                    var d = App.doc;
+                    list.forEach(function (x) { if (d.sel.indexOf(x.id) < 0) d.sel.push(x.id); });
+                    App.emit('sel');
+                }
+                App.redraw();
+                return;
+            }
+            pick(e.offsetX, e.offsetY, e);
+            if (App.mouse.touch && !App.req) { App.mouse.inside = false; App.snapHit = null; App.redraw(); }
+        };
+        cv.addEventListener('pointerup', up);
+        cv.addEventListener('pointercancel', up);
+        cv.addEventListener('pointerleave', function (e) {
+            if (e.pointerType === 'mouse' && !downInfo) { App.mouse.inside = false; App.hover = null; App.snapHit = null; App.redraw(); }
+        });
+        cv.addEventListener('wheel', function (e) {
+            e.preventDefault();
+            var f = Math.pow(1.0018, -e.deltaY * (e.deltaMode === 1 ? 30 : 1));
+            App.zoomAt(e.offsetX, e.offsetY, f);
+            move(e.offsetX, e.offsetY);
+        }, { passive: false });
+        cv.addEventListener('dblclick', function (e) { if (e.button === 1) App.zoomExtents(); });
+        cv.addEventListener('auxclick', function (e) { if (e.button === 1 && e.detail === 2) App.zoomExtents(); });
+    }
+    function windowMode() { return !App.req || App.req.kind === 'select'; }
+    function move(sx, sy) {
+        App.mouse.sx = sx; App.mouse.sy = sy;
+        App.mouse.w = App.s2w(sx, sy);
+        App.snapHit = App.snap(App.mouse.w);
+        var r = App.req;
+        App.hover = (!App.mouse.touch && (!r || r.kind === 'select' || r.kind === 'entity')) ? App.pickAt(sx, sy, r && r.opts.filter) : null;
+        App.emit('cursor', App.cursorPoint());
+        App.redraw();
+    }
+    App.moveCursor = move;
+
+    // ---------- grip edit ----------
+    App.gripEdit = function (gh) {
+        App.hotGrip = gh;
+        App.redraw();
+        App.run('GRIP', gh);
+    };
+
+    // ---------- commands ----------
+    App.define = function (name, aliases, fn, opts) {
+        App.commands[name] = Object.assign({ name: name, fn: fn }, opts || {});
+        (aliases || []).forEach(function (a) { App.aliases[a.toUpperCase()] = name; });
+        App.aliases[name] = name;
+    };
+    App.resolveCmd = function (t) {
+        var u = t.toUpperCase().replace(/^[_.'-]+/, '');
+        return App.aliases[u] || (App.commands[u] ? u : null);
+    };
+    App.run = function (name, arg) {
+        var c = App.commands[name];
+        if (!c) return;
+        if (c.instant) { App.echo(name, true); c.fn(arg); return; }
+        if (App.tab !== 'doc') { App.tab = 'doc'; App.emit('doc'); }
+        if (App.cmd) {
+            if (c.transparent) { c.fn(arg); return; }
+            App.cancel();
+        }
+        var token = {};
+        App.cmd = { name: name, token: token };
+        if (name !== 'GRIP') App.lastCmd = name;
+        App.echo(c.label || name, true);
+        App.emit('command', App.cmd);
+        Promise.resolve().then(function () { return c.fn(arg); }).catch(function (err) {
+            if (err !== App.CANCEL) { console.error(err); App.log('Error: ' + (err && err.message || err), 'warn'); }
+            else App.log('*Cancel*');
+        }).then(function () {
+            if (App.cmd && App.cmd.token === token) {
+                App.cmd = null; App.hotGrip = null; App.win = null;
+                if (App.req) { var r = App.req; App.req = null; r.reject(App.CANCEL); }
+                App.emit('command', null); App.emit('prompt', null);
+                App.redraw();
+            }
+        });
+    };
+
+    // ---------- command line log ----------
+    App.logLines = [];
+    App.log = function (msg, kind) {
+        App.logLines.push({ msg: msg, kind: kind || '' });
+        if (App.logLines.length > 200) App.logLines.shift();
+        App.emit('log');
+    };
+    App.echo = function (t, isCmd) {
+        if (isCmd) App.log('Command: ' + t, 'cmd');
+        else if (App.req) App.log(App.req.msg + ': ' + (t || '<Enter>'), 'echo');
+    };
+})();

@@ -1,0 +1,22 @@
+{
+  "name": "edge-cad-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Edge CAD for Android tablets: the Edge CAD 2D drafting web app wrapped with Capacitor",
+  "scripts": {
+    "sync": "cap sync android",
+    "serve": "npx --yes http-server www -p 8080 -c-1"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/keyboard": "^9.0.0",
+    "@capacitor/share": "^9.0.2",
+    "@capawesome/capacitor-app-update": "^9.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0"
+  }
+}

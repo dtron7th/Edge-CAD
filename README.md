@@ -1,0 +1,37 @@
+# Edge CAD
+
+Edge CAD for Android tablets: 2D CAD with AutoCAD style tools, made by Sozin - X.
+Download: https://sozin-x.com/edge-cad.html
+
+## How it is made
+- `www/` is the app itself: Devin Desktop style layout (dark) with an AutoCAD style ribbon.
+- `android/` is the Android shell (Capacitor). App id: `com.sozinx.edgecad`.
+- Every push is built by GitHub Actions (`.github/workflows/edge-cad-apk.yml`; the copy in `github-workflow/` is there because the file has to be moved into `.github/workflows/` once, which `Set GitHub Secrets.bat` does):
+  - **EdgeCAD-apk**: an APK to install straight away for testing.
+  - **EdgeCAD-play**: the .aab for Google Play. With the `PLAY_SERVICE_ACCOUNT_JSON` secret it is sent to Google Play by itself.
+  - A **GitHub release** "Edge CAD 1.0.N" with the APK (when the keystore secrets are set).
+
+## Updates (every new feature)
+Every start, Edge CAD checks for a new version and shows the update window (Later / Update now), like Open Earth, Barn IDE and the Snippet Tool:
+- Installed from **Google Play**: Google Play downloads and installs the new version inside the app.
+- Installed any other way (an APK from GitHub): it reads this repo's latest release and downloads its APK.
+- The window shows the new build's notes, and after updating, the first start shows **What's new**.
+- Settings › Updates › Check for updates (or Help › Check for updates) checks by hand.
+
+To publish a new feature: change files in `www/`, then commit and push with GitHub Desktop.
+**The commit message becomes the "What's new" text**, so describe the new feature in it
+(for example: "New: Hatch by tapping inside an area").
+
+## One-time setup
+1. In GitHub Desktop, open Edge-CAD and push (Publish repository if it is not on GitHub yet; keep it public so tablets can download updates).
+2. Double-click `Set GitHub Secrets.bat`. It moves the build file into place and sets these secrets from `Edge CAD signing key.txt`:
+   - `EDGE_CAD_KEYSTORE` and `EDGE_CAD_KEYSTORE_PASSWORD`: the signing key (keep the key file private and backed up, never in this repo).
+   - `PLAY_SERVICE_ACCOUNT_JSON` (optional): Google Play upload access.
+   - Variable `EDGE_CAD_PLAY_TRACK`: `alpha` (default), `internal`, `beta` or `production`.
+3. Commit and push the new `.github/workflows` file to start the first build.
+
+## Google Play listing files
+`store/` has the 512px icon, the 1024x500 feature graphic and four 2560x1600 tablet screenshots.
+
+## Try it on a computer
+Open `www/index.html` with Live Server (or `npm run serve`).

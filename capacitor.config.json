@@ -1,0 +1,16 @@
+{
+  "appId": "com.sozinx.edgecad",
+  "appName": "Edge CAD",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#181818",
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": true
+  },
+  "plugins": {
+    "Keyboard": {
+      "resize": "native",
+      "resizeOnFullScreen": true
+    }
+  }
+}
