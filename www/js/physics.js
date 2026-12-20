@@ -11,13 +11,13 @@
 
     // ---------- joint types ----------
     P.TYPES = {
-        hinge: { label: 'Hinge', icon: 'jhinge', color: '#ffb020', two: false, tip: 'Tap where the pin goes. Two overlapping objects turn around it; one object is pinned to the background.' },
-        motor: { label: 'Motor', icon: 'jmotor', color: '#ff5a5f', two: false, tip: 'Tap where the motor goes. Like a hinge, but it spins the object.' },
-        spring: { label: 'Spring', icon: 'jspring', color: '#4cc9f0', two: true, tip: 'Tap the first end, then the second end (on objects or the background).' },
-        slider: { label: 'Slider', icon: 'jslider', color: '#b388ff', two: true, tip: 'Tap the object, then a second point to set the direction it slides in.' },
-        rope: { label: 'Rope', icon: 'jrope', color: '#e9c46a', two: true, tip: 'Tap the first end, then the second end. The rope can go slack but never stretch.' },
-        fixate: { label: 'Fixate', icon: 'jfixate', color: '#cfd6e0', two: false, tip: 'Tap an object to nail it to the background so it cannot move.' },
-        glue: { label: 'Glue', icon: 'jglue', color: '#7ee787', two: false, tip: 'Tap where two objects overlap to glue them together into one.' }
+        hinge: { label: 'Hinge', icon: 'jhinge', color: '#FF9900', two: false, tip: 'Tap where the pin goes. Two overlapping objects turn around it; one object is pinned to the background.' },
+        motor: { label: 'Motor', icon: 'jmotor', color: '#4CAF50', two: false, tip: 'Tap where the motor goes. Like a hinge, but it spins the object.' },
+        spring: { label: 'Spring', icon: 'jspring', color: '#9C27B0', two: true, tip: 'Tap the first end, then the second end (on objects or the background).' },
+        slider: { label: 'Slider', icon: 'jslider', color: '#2196F3', two: true, tip: 'Tap the object, then a second point to set the direction it slides in.' },
+        rope: { label: 'Rope', icon: 'jrope', color: '#834700', two: true, tip: 'Tap the first end, then the second end. The rope can go slack but never stretch.' },
+        fixate: { label: 'Fixate', icon: 'jfixate', color: '#9E9E9E', two: false, tip: 'Tap an object to nail it to the background so it cannot move.' },
+        glue: { label: 'Glue', icon: 'jglue', color: '#00BCD4', two: false, tip: 'Tap where two objects overlap to glue them together into one.' }
     };
     P.defaults = {
         hinge: { collide: false },
@@ -298,6 +298,92 @@
         }
         return e;
     };
+    // ---------- dashed outlines around every object a joint holds ----------
+    // The outline follows the object's own shape, a few pixels outside it, in the joint's color.
+    // An object held by more than one joint gets one ring per joint, spaced outward.
+    function offsetClosed(pts, d) { // screen points, outward offset d px
+        var n = pts.length, a = 0, out = [];
+        for (var i = 0; i < n; i++) { var p = pts[i], q = pts[(i + 1) % n]; a += p.x * q.y - q.x * p.y; }
+        var sg = a > 0 ? 1 : -1;
+        for (i = 0; i < n; i++) {
+            var pr = pts[(i - 1 + n) % n], cu = pts[i], nx = pts[(i + 1) % n];
+            var e1 = G.norm(G.sub(cu, pr)), e2 = G.norm(G.sub(nx, cu));
+            var n1 = { x: e1.y * sg, y: -e1.x * sg }, n2 = { x: e2.y * sg, y: -e2.x * sg };
+            var m = G.norm(G.add(n1, n2)), k = Math.max(0.35, G.dot(m, n1));
+            if (!isFinite(m.x)) m = n1;
+            out.push(G.add(cu, G.mul(m, d / k)));
+        }
+        return out;
+    }
+    function capsule(c, pts, d) { // open polyline: outline on both sides with round ends
+        var n = pts.length, left = [], right = [];
+        for (var i = 0; i < n; i++) {
+            var a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], t = G.norm(G.sub(b, a));
+            if (!isFinite(t.x)) t = { x: 1, y: 0 };
+            var nn = { x: -t.y, y: t.x };
+            left.push(G.add(pts[i], G.mul(nn, d))); right.push(G.sub(pts[i], G.mul(nn, d)));
+        }
+        var tEnd = G.norm(G.sub(pts[n - 1], pts[n - 2])), tStart = G.norm(G.sub(pts[1], pts[0]));
+        c.moveTo(left[0].x, left[0].y);
+        left.forEach(function (p) { c.lineTo(p.x, p.y); });
+        var ae = Math.atan2(left[n - 1].y - pts[n - 1].y, left[n - 1].x - pts[n - 1].x);
+        c.arc(pts[n - 1].x, pts[n - 1].y, d, ae, ae + Math.PI, G.cross(tEnd, { x: Math.cos(ae), y: Math.sin(ae) }) < 0);
+        for (i = n - 1; i >= 0; i--) c.lineTo(right[i].x, right[i].y);
+        var as = Math.atan2(right[0].y - pts[0].y, right[0].x - pts[0].x);
+        c.arc(pts[0].x, pts[0].y, d, as, as + Math.PI, G.cross(tStart, { x: Math.cos(as), y: Math.sin(as) }) > 0);
+        c.closePath();
+    }
+    function outlineShape(c, e, d) {
+        var v = A.doc.view;
+        c.beginPath();
+        if (e.type === 'circle') { var s0 = A.w2s(e.c); c.arc(s0.x, s0.y, e.r * v.scale + d, 0, TAU); return true; }
+        var lp = E.loop(e);
+        if (lp && e.type !== 'hatch') {
+            var sp = [], last = null;
+            lp.forEach(function (p) { var q = A.w2s(p); if (!last || Math.hypot(q.x - last.x, q.y - last.y) > 1.2) { sp.push(q); last = q; } });
+            if (sp.length < 3) return false;
+            var o = offsetClosed(sp, d);
+            c.moveTo(o[0].x, o[0].y); o.forEach(function (q) { c.lineTo(q.x, q.y); }); c.closePath();
+            return true;
+        }
+        if (!P.canBeBody(e)) return false;
+        var pts = [], prev = null;
+        E.prims(e).forEach(function (pr) { G.samplePrim(pr, [], 0.05).forEach(function (p) { var q = A.w2s(p); if (!prev || Math.hypot(q.x - prev.x, q.y - prev.y) > 1.2) { pts.push(q); prev = q; } }); });
+        if (pts.length < 2) return false;
+        capsule(c, pts, d);
+        return true;
+    }
+    P.drawJointOutlines = function (c, sim) {
+        var d = A.doc, rings = {};
+        d.ents.forEach(function (j) {
+            if (j.type !== 'joint') return;
+            var col = (P.TYPES[j.kind] || P.TYPES.hinge).color;
+            [j.a, j.b].forEach(function (id) {
+                if (id == null) return;
+                var e = A.byId(id);
+                if (!e || !A.visible(e)) return;
+                // a joint on a grouped shape holds the whole group
+                var targets = e.group && A.group(e.group) ? A.groupMembers(e.group).filter(function (m) { return A.visible(m) && m.type !== 'joint'; }) : [e];
+                var key = e.group || ('e' + e.id);
+                rings[key] = rings[key] || { targets: targets, cols: [] };
+                if (rings[key].cols.indexOf(col) < 0) rings[key].cols.push(col);
+            });
+        });
+        c.save();
+        c.lineWidth = 1.6; c.setLineDash([6, 4]); c.lineCap = 'butt'; c.lineJoin = 'round';
+        Object.keys(rings).forEach(function (k) {
+            var r = rings[k];
+            r.cols.forEach(function (col, i) {
+                c.strokeStyle = col;
+                r.targets.forEach(function (e) {
+                    var shown = sim ? P.shown(e) : e;
+                    if (outlineShape(c, shown, 7 + i * 5)) c.stroke();
+                });
+            });
+        });
+        c.restore();
+    };
+
     P.drawGround = function (c) {
         if (!P.active || P.groundY == null) return;
         var y = A.w2s({ x: 0, y: P.groundY }).y;

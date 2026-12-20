@@ -608,6 +608,7 @@
             App.drawEntity(c, sim ? PH.shown(e) : e);
         });
         c.globalAlpha = 1;
+        if (PH) PH.drawJointOutlines(c, sim);
         // rollover highlight
         if (App.hover && !selIds[App.hover.id] && App.visible(App.hover)) {
             c.globalAlpha = 0.35; App.drawEntity(c, App.hover, { color: App.css['--select'], widen: 3, noDash: true }); c.globalAlpha = 1;
