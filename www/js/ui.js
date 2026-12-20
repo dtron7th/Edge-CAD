@@ -231,7 +231,8 @@
             { label: 'Zoom In', icon: 'zoomin', cmd: 'ZOOMIN' }, { label: 'Zoom Out', icon: 'zoomout', cmd: 'ZOOMOUT' }, { label: 'Pan', icon: 'pan', cmd: 'PAN' }, '-',
             { label: 'Grid', icon: 'grid', cmd: 'GRID', key: 'F7', check: 'grid' }, { label: 'Snap', icon: 'snap', cmd: 'SNAP', key: 'F9', check: 'snap' },
             { label: 'Ortho', icon: 'ortho', cmd: 'ORTHO', key: 'F8', check: 'ortho' }, { label: 'Object Snap', icon: 'osnap', cmd: 'OSNAP', key: 'F3', check: 'osnap' },
-            { label: 'Lineweight display', icon: 'lwt', cmd: 'LWDISPLAY', check: 'lwt' }, '-',
+            { label: 'Lineweight display', icon: 'lwt', cmd: 'LWDISPLAY', check: 'lwt' },
+            { label: 'Smooth zoom & pan', icon: 'pan', fn: function () { A.settings.smoothView = !A.settings.smoothView; A.saveSettings(); A.stopViewMotion(true); A.toast('Smooth zoom & pan ' + (A.settings.smoothView ? 'on' : 'off')); }, check: 'smoothView' }, '-',
             { label: 'Ribbon', icon: 'bottombar', fn: function () { UI.toggle('ribbon'); }, check: 'ribbon' },
             { label: 'Side panel', icon: 'sidebar', fn: function () { UI.toggleSide(); }, checkFn: function () { return !!A.settings.side; } },
             { label: 'Properties', icon: 'rightbar', fn: function () { UI.toggle('right'); }, check: 'right' },
@@ -970,7 +971,8 @@
             setRow('Ortho', 'Keep lines horizontal or vertical (F8)', sw('ortho')),
             setRow('Object snap', 'Snap to endpoints, midpoints, centers... (F3)', sw('osnap')),
             setRow('Lineweight display', 'Show line widths on screen', sw('lwt')),
-            setRow('Crosshair cursor', 'Show the AutoCAD style crosshair', sw('crosshair'))
+            setRow('Crosshair cursor', 'Show the AutoCAD style crosshair', sw('crosshair')),
+            setRow('Smooth zoom & pan', 'Zooming and panning glide to a stop with a smooth damped motion, and a pan you let go keeps gliding. Off: the view moves instantly.', sw('smoothView', function () { A.stopViewMotion(true); }))
         ]);
         inner.appendChild(h('div', { class: 'Set_Section' }, [h('h2', { text: 'Drawing aids' }), aids]));
         var names = { end: 'Endpoint', mid: 'Midpoint', cen: 'Center', quad: 'Quadrant', int: 'Intersection', node: 'Node', nea: 'Nearest' };

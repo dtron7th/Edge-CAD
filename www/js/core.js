@@ -15,7 +15,7 @@
     // ---------- settings ----------
     App.defaults = {
         grid: true, gridSpacing: 10, gridMajor: 5, snap: false, snapSpacing: 5, ortho: false, osnap: true,
-        osnapModes: { end: true, mid: true, cen: true, quad: true, int: true, node: true, nea: false },
+        smoothView: false, osnapModes: { end: true, mid: true, cen: true, quad: true, int: true, node: true, nea: false },
         lwt: true, precision: 2, ltscale: 1, textH: 2.5, dimH: 2.5, hatchScale: 1, hatchPattern: 'ANSI31',
         polygonSides: 6, filletR: 0, chamferD1: 1, chamferD2: 1, offsetD: 10,
         style: 'devin-dark', customStyles: {}, ribbon: true, cmdline: true, side: 'explorer', right: true,
@@ -65,6 +65,7 @@
     };
     App.setDoc = function (d) {
         if (App.req) App.cancel();
+        if (App.stopViewMotion) App.stopViewMotion(true);
         App.doc = d; App.tab = 'doc';
         if (d.needsExtents && App.canvas) { d.needsExtents = false; App.zoomExtents(); }
         App.emit('doc'); App.redraw();
@@ -205,19 +206,77 @@
         var v = App.doc.view;
         return { x: (x - App.cw / 2) / v.scale + v.cx, y: (App.ch / 2 - y) / v.scale + v.cy };
     };
+    // ---------- view changes, optionally smoothed (Settings > Smooth zoom & pan) ----------
+    // With smoothing on, zoom and pan move a target view and the real view glides to it with a damped
+    // spring (like Unity's SmoothDamp). A pan that is let go keeps gliding and slows down. Off: instant.
+    var vt = null, vtDoc = null, anim = 0, fling = null, lastT = 0;
+    var smooth = function () { return !!App.settings.smoothView; };
+    App.viewTarget = function () {
+        var v = App.doc.view;
+        if (!smooth()) return v;
+        if (!vt || vtDoc !== App.doc) { vt = { cx: v.cx, cy: v.cy, scale: v.scale }; vtDoc = App.doc; }
+        return vt;
+    };
+    function viewChanged() {
+        if (!smooth()) { App.redraw(); App.emit('view'); return; }
+        if (!anim) { lastT = performance.now(); anim = requestAnimationFrame(step); }
+    }
+    function step(now) {
+        anim = 0;
+        var v = App.doc.view, t = App.viewTarget();
+        if (!smooth() || t === v) return;
+        var dt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000)); lastT = now;
+        if (fling) {
+            t.cx -= fling.vx * dt / t.scale; t.cy += fling.vy * dt / t.scale;
+            var decay = Math.exp(-dt * 4.5);
+            fling.vx *= decay; fling.vy *= decay;
+            if (Math.hypot(fling.vx, fling.vy) < 15) fling = null;
+        }
+        var k = 1 - Math.exp(-dt / 0.085);
+        v.cx += (t.cx - v.cx) * k; v.cy += (t.cy - v.cy) * k;
+        v.scale = Math.exp(Math.log(v.scale) + (Math.log(t.scale) - Math.log(v.scale)) * k);
+        var settled = !fling && Math.abs(t.cx - v.cx) * v.scale < 0.25 && Math.abs(t.cy - v.cy) * v.scale < 0.25 && Math.abs(t.scale / v.scale - 1) < 0.0015;
+        if (settled) { v.cx = t.cx; v.cy = t.cy; v.scale = t.scale; }
+        App.draw(); App.emit('view');
+        if (!settled) anim = requestAnimationFrame(step);
+    }
+    App.stopViewMotion = function (snap) {
+        fling = null;
+        if (anim) { cancelAnimationFrame(anim); anim = 0; }
+        var v = App.doc && App.doc.view;
+        if (snap && vt && v && vtDoc === App.doc) { v.cx = vt.cx; v.cy = vt.cy; v.scale = vt.scale; }
+        vt = null;
+        App.redraw();
+    };
+    App.stopFling = function () { fling = null; };
+    App.panBy = function (dx, dy) { // screen pixels
+        var t = App.viewTarget();
+        fling = null;
+        t.cx -= dx / t.scale; t.cy += dy / t.scale;
+        viewChanged();
+    };
+    App.fling = function (vx, vy) { // screen pixels per second
+        if (!smooth() || Math.hypot(vx, vy) < 60) return;
+        var cap = 4000, sp = Math.hypot(vx, vy);
+        if (sp > cap) { vx *= cap / sp; vy *= cap / sp; }
+        fling = { vx: vx, vy: vy };
+        viewChanged();
+    };
     App.zoomAt = function (sx, sy, f) {
-        var v = App.doc.view, before = App.s2w(sx, sy);
-        v.scale = Math.max(1e-6, Math.min(1e7, v.scale * f));
-        var after = App.s2w(sx, sy);
-        v.cx += before.x - after.x; v.cy += before.y - after.y;
-        App.redraw(); App.emit('view');
+        var t = App.viewTarget();
+        var bx = (sx - App.cw / 2) / t.scale + t.cx, by = (App.ch / 2 - sy) / t.scale + t.cy;
+        t.scale = Math.max(1e-6, Math.min(1e7, t.scale * f));
+        t.cx = bx - (sx - App.cw / 2) / t.scale; t.cy = by - (App.ch / 2 - sy) / t.scale;
+        viewChanged();
     };
     App.zoomTo = function (b) {
-        var v = App.doc.view, w = Math.max(b.x2 - b.x1, 1e-6), h = Math.max(b.y2 - b.y1, 1e-6);
+        var t = App.viewTarget(), w = Math.max(b.x2 - b.x1, 1e-6), h = Math.max(b.y2 - b.y1, 1e-6);
         var cw = App.cw || 800, ch = App.ch || 600;
-        v.cx = (b.x1 + b.x2) / 2; v.cy = (b.y1 + b.y2) / 2;
-        v.scale = Math.min(cw / w, ch / h) * 0.9;
-        App.redraw(); App.emit('view');
+        fling = null;
+        t.cx = (b.x1 + b.x2) / 2; t.cy = (b.y1 + b.y2) / 2;
+        t.scale = Math.min(cw / w, ch / h) * 0.9;
+        if (!App.canvas || !App.cw) { var v = App.doc.view; v.cx = t.cx; v.cy = t.cy; v.scale = t.scale; }
+        viewChanged();
     };
     App.extents = function (ents) {
         var b = { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity };
@@ -851,7 +910,17 @@
 
     // ---------- input ----------
     function bindInput(cv) {
-        var pts = {}, downInfo = null, gesture = null, rect = null;
+        var pts = {}, downInfo = null, gesture = null, rect = null, samples = [];
+        // recent pan positions, to keep a released pan gliding when smoothing is on
+        var track = function (x, y) { var t = performance.now(); samples.push({ t: t, x: x, y: y }); while (samples.length && t - samples[0].t > 100) samples.shift(); };
+        var release = function () {
+            var n = samples.length;
+            if (n >= 2 && performance.now() - samples[n - 1].t < 60) {
+                var a = samples[0], b = samples[n - 1], dt = (b.t - a.t) / 1000;
+                if (dt > 0.008) App.fling((b.x - a.x) / dt, (b.y - a.y) / dt);
+            }
+            samples = [];
+        };
         // position inside the canvas in canvas pixels, whatever the UI Scale is
         var at = function (e) {
             if (!rect || e.type === 'pointerdown' || e.type === 'wheel') rect = cv.getBoundingClientRect();
@@ -862,6 +931,8 @@
         cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
         cv.addEventListener('pointerdown', function (e) {
             var q = at(e);
+            samples = [];
+            if (App.settings.smoothView && count() === 0) App.stopFling && App.stopFling();
             cv.setPointerCapture(e.pointerId);
             App.mouse.touch = e.pointerType !== 'mouse';
             pts[e.pointerId] = { x: q.x, y: q.y };
@@ -871,6 +942,7 @@
             if (count() === 2) {
                 var a = Object.values(pts);
                 gesture = { d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y), m: { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2 } };
+                samples = [];
                 downInfo = null; App.win = null; App.redraw();
                 return;
             }
@@ -890,11 +962,10 @@
             if (pts[e.pointerId]) pts[e.pointerId] = { x: q.x, y: q.y };
             if (gesture && count() >= 2) {
                 var a = Object.values(pts), d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y), m = { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2 };
-                var v = App.doc.view;
-                v.cx -= (m.x - gesture.m.x) / v.scale; v.cy += (m.y - gesture.m.y) / v.scale;
+                App.panBy(m.x - gesture.m.x, m.y - gesture.m.y);
                 if (gesture.d > 10 && d > 10) App.zoomAt(m.x, m.y, d / gesture.d);
+                track(m.x, m.y);
                 gesture.d = d; gesture.m = m;
-                App.redraw(); App.emit('view');
                 return;
             }
             if (e.pointerType === 'mouse') App.mouse.touch = false;
@@ -903,10 +974,9 @@
                 var dx = q.x - downInfo.x, dy = q.y - downInfo.y;
                 if (!downInfo.moved && Math.hypot(dx, dy) > (App.mouse.touch ? 10 : 4)) downInfo.moved = true;
                 if (downInfo.moved && downInfo.pan) {
-                    var vv = App.doc.view;
-                    vv.cx -= (q.x - downInfo.last.x) / vv.scale; vv.cy += (q.y - downInfo.last.y) / vv.scale;
+                    App.panBy(q.x - downInfo.last.x, q.y - downInfo.last.y);
+                    track(q.x, q.y);
                     downInfo.last = { x: q.x, y: q.y };
-                    App.redraw(); App.emit('view');
                     return;
                 }
                 if (downInfo.moved && windowMode() && !downInfo.grip) {
@@ -920,12 +990,12 @@
             var q = at(e);
             var had = !!pts[e.pointerId];
             delete pts[e.pointerId];
-            if (gesture) { if (count() < 2) { gesture = null; downInfo = null; } return; }
+            if (gesture) { if (count() < 2) { gesture = null; downInfo = null; release(); } return; }
             if (!had || !downInfo) return;
             var di = downInfo; downInfo = null;
             if (e.type === 'pointercancel') { App.win = null; App.redraw(); return; }
             if (di.right) { App.submit(''); return; }
-            if (di.pan && di.moved) return;
+            if (di.pan && di.moved) { release(); return; }
             if (di.grip && !di.moved) return;
             if (App.win) {
                 var w = App.win; App.win = null;
