@@ -46,7 +46,13 @@
     var isClosed = function (e) { return e.type === 'circle' || e.type === 'ellipse' || !!(E.loop(e) && e.type !== 'hatch'); };
     var isOpen = function (e) { return e.type === 'line' || e.type === 'arc' || (e.type === 'pline' && !e.closed) || (e.type === 'spline' && !e.closed); };
     P.canBeBody = function (e) { return isClosed(e) || isOpen(e); };
-    P.autoKind = function (e) { return isClosed(e) ? 'dynamic' : isOpen(e) ? 'static' : 'none'; };
+    // lines are fixed ramps and walls, unless a joint holds them: then they are moving parts (rods, cranks, arms)
+    var jointHeld = function (e) {
+        var ids = { }; ids[e.id] = 1;
+        if (e.group) A.groupMembers(e.group).forEach(function (m) { ids[m.id] = 1; });
+        return A.doc.ents.some(function (j) { return j.type === 'joint' && j.kind !== 'fixate' && (ids[j.a] || ids[j.b]); });
+    };
+    P.autoKind = function (e) { return isClosed(e) ? 'dynamic' : isOpen(e) ? (jointHeld(e) ? 'dynamic' : 'static') : 'none'; };
     P.kind = function (e) {
         if (e.group && A.group(e.group)) return P.canBeBody(e) && A.visible(e) ? P.groupKind(A.group(e.group)) : 'none';
         if (!P.canBeBody(e) || !A.visible(e)) return 'none';
@@ -55,7 +61,7 @@
     };
     P.props = function (e) { return Object.assign({}, P.bodyDefaults, e.phys || {}); };
     // a group is one solid body made of all its shapes
-    P.groupAuto = function (g) { return A.groupMembers(g.id).some(isClosed) ? 'dynamic' : 'static'; };
+    P.groupAuto = function (g) { var mem = A.groupMembers(g.id); return mem.some(isClosed) || (mem.length && jointHeld(mem[0])) ? 'dynamic' : 'static'; };
     P.groupKind = function (g) { var b = g.phys && g.phys.body; return !b || b === 'auto' ? P.groupAuto(g) : b; };
     P.groupProps = function (g) { return Object.assign({}, P.bodyDefaults, g.phys || {}); };
 
@@ -571,7 +577,7 @@
                     var objs = under.filter(function (e) { return P.kind(e) === 'dynamic'; }).concat(under.filter(function (e) { return P.kind(e) !== 'dynamic'; }));
                     if (!objs.length) { A.toast('Tap on a shape to put the ' + T.label.toLowerCase() + ' on it', 'warn'); continue; }
                     if (kind === 'glue' && objs.length < 2) { A.toast('Glue needs two overlapping shapes. To fix one shape in place use Fixate', 'warn'); continue; }
-                    var second = kind === 'fixate' ? null : (objs[1] && P.kind(objs[1]) !== 'static' ? objs[1] : (objs[1] && kind === 'glue' ? objs[1] : null));
+                    var second = kind === 'fixate' ? null : objs[1] || null; // join the two shapes under the tap (a line counts too)
                     lastJ = addJoint(kind, p, null, objs[0], second);
                     continue;
                 }
@@ -634,7 +640,7 @@
         var others = function (pt) { return P.bodiesAt(pt).filter(function (e) { return e.group !== g.id; }); };
         var made = null, p2, o;
         if (kind === 'fixate') made = addJoint(kind, p, null, anchor, null);
-        else if (kind === 'hinge' || kind === 'motor') { o = others(p)[0]; made = addJoint(kind, p, null, anchor, o && P.kind(o) !== 'static' ? o : null); }
+        else if (kind === 'hinge' || kind === 'motor') { o = others(p)[0]; made = addJoint(kind, p, null, anchor, o || null); }
         else if (kind === 'glue') {
             o = others(p)[0];
             if (!o) { A.toast('Glue needs another shape overlapping the group where you tap. To pin the group in place use Fixate', 'warn'); return; }
