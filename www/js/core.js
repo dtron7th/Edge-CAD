@@ -23,7 +23,7 @@
         lwt: true, precision: 2, ltscale: 1, textH: 2.5, dimH: 2.5, hatchScale: 1, hatchPattern: 'ANSI31',
         polygonSides: 6, filletR: 0, chamferD1: 1, chamferD2: 1, offsetD: 10,
         style: 'devin-dark', customStyles: {}, ribbon: true, cmdline: true, side: 'explorer', right: true,
-        crosshair: true, gripSize: 8, aperture: 12, uiScale: 'auto'
+        crosshair: true, gripSize: 8, aperture: 12, uiScale: 'auto', groupSel: true
     };
     App.loadSettings = function () {
         var s = {};
@@ -49,7 +49,7 @@
             name: name || ('Drawing' + docCounter + '.ecad'),
             ents: [], layers: [{ name: '0', color: '#ffffff', lw: 'default', lt: 'Continuous', on: true, locked: false }],
             cur: { layer: '0', color: 'bylayer', lw: 'bylayer', lt: 'bylayer' },
-            view: { cx: 0, cy: 0, scale: 4 }, nextId: 1, undo: [], redo: [], sel: [], dirty: false, saved: false
+            view: { cx: 0, cy: 0, scale: 4 }, groups: [], nextGroup: 1, nextId: 1, undo: [], redo: [], sel: [], dirty: false, saved: false
         };
         if (data) App.loadInto(d, data);
         App.docs.push(d);
@@ -62,8 +62,12 @@
         d.layers = data.layers && data.layers.length ? data.layers : d.layers;
         d.cur = Object.assign(d.cur, data.current || {});
         if (!d.layers.some(function (l) { return l.name === d.cur.layer; })) d.cur.layer = d.layers[0].name;
+        // keep saved ids (joints refer to the shapes they hold by id); number them only if missing or repeated
+        var seen = {}, keep = d.ents.every(function (e) { var ok = e.id > 0 && !seen[e.id]; seen[e.id] = 1; return ok; });
         d.nextId = 1;
-        d.ents.forEach(function (e) { e.id = d.nextId++; if (!e.layer) e.layer = '0'; if (!e.color) e.color = 'bylayer'; if (!e.lw) e.lw = 'bylayer'; if (!e.lt) e.lt = 'bylayer'; });
+        d.ents.forEach(function (e) { if (keep) d.nextId = Math.max(d.nextId, e.id + 1); else e.id = d.nextId++; if (!e.layer) e.layer = '0'; if (!e.color) e.color = 'bylayer'; if (!e.lw) e.lw = 'bylayer'; if (!e.lt) e.lt = 'bylayer'; });
+        d.groups = (data.groups || []).filter(function (g) { return g && g.id; });
+        d.nextGroup = data.nextGroup || d.groups.length + 1;
         if (data.view) d.view = data.view;
         d.needsExtents = !data.view;
     };
@@ -86,8 +90,8 @@
         d = d || App.doc;
         return {
             app: 'Edge CAD', format: 'ecad', version: 1, name: d.name,
-            layers: d.layers, current: d.cur, view: d.view,
-            entities: d.ents.map(function (e) { var c = E.clone(e); delete c.id; return c; })
+            layers: d.layers, current: d.cur, view: d.view, groups: d.groups || [], nextGroup: d.nextGroup || 1,
+            entities: d.ents.map(function (e) { return E.clone(e); })
         };
     };
 
@@ -115,27 +119,27 @@
     // ---------- entity edits & undo ----------
     App.snapshot = function () {
         var d = App.doc;
-        d.undo.push(JSON.stringify({ ents: d.ents, layers: d.layers, cur: d.cur, nextId: d.nextId }));
+        d.undo.push(JSON.stringify({ ents: d.ents, layers: d.layers, cur: d.cur, nextId: d.nextId, groups: d.groups || [] }));
         if (d.undo.length > 150) d.undo.shift();
         d.redo = [];
     };
     function restore(s) {
         var d = App.doc, o = JSON.parse(s);
-        d.ents = o.ents; d.layers = o.layers; d.cur = o.cur; d.nextId = o.nextId;
+        d.ents = o.ents; d.layers = o.layers; d.cur = o.cur; d.nextId = o.nextId; d.groups = o.groups || [];
         d.sel = d.sel.filter(function (id) { return d.ents.some(function (e) { return e.id === id; }); });
     }
     App.undo = function () {
         var d = App.doc;
         if (App.req) App.cancel();
         if (!d.undo.length) { App.log('Nothing to undo'); return; }
-        d.redo.push(JSON.stringify({ ents: d.ents, layers: d.layers, cur: d.cur, nextId: d.nextId }));
+        d.redo.push(JSON.stringify({ ents: d.ents, layers: d.layers, cur: d.cur, nextId: d.nextId, groups: d.groups || [] }));
         restore(d.undo.pop());
         App.changed(); App.log('Undo');
     };
     App.redoCmd = function () {
         var d = App.doc;
         if (!d.redo.length) { App.log('Nothing to redo'); return; }
-        d.undo.push(JSON.stringify({ ents: d.ents, layers: d.layers, cur: d.cur, nextId: d.nextId }));
+        d.undo.push(JSON.stringify({ ents: d.ents, layers: d.layers, cur: d.cur, nextId: d.nextId, groups: d.groups || [] }));
         restore(d.redo.pop());
         App.changed(); App.log('Redo');
     };
@@ -169,13 +173,36 @@
         return true;
     };
     App.byId = function (id) { var d = App.doc; for (var i = 0; i < d.ents.length; i++) if (d.ents[i].id === id) return d.ents[i]; return null; };
+    // ---------- groups (AutoCAD GROUP): members carry e.group = group id ----------
+    App.group = function (gid, d) { d = d || App.doc; return (d.groups || []).filter(function (g) { return g.id === gid; })[0] || null; };
+    App.groupMembers = function (gid) { return App.doc.ents.filter(function (e) { return e.group === gid; }); };
+    App.expandGroups = function (list) {
+        if (!App.settings.groupSel) return list;
+        var out = list.slice(), have = {};
+        out.forEach(function (e) { have[e.id] = 1; });
+        list.forEach(function (e) {
+            if (!e.group) return;
+            App.groupMembers(e.group).forEach(function (m) { if (!have[m.id] && App.pickable(m)) { have[m.id] = 1; out.push(m); } });
+        });
+        return out;
+    };
+    // the one group the selection is exactly made of, or null
+    App.selectedGroup = function () {
+        var sel = App.selected();
+        if (!sel.length || !sel[0].group) return null;
+        var gid = sel[0].group;
+        if (!sel.every(function (e) { return e.group === gid; })) return null;
+        return App.groupMembers(gid).length === sel.length ? App.group(gid) : null;
+    };
     App.selected = function () { return App.doc.sel.map(App.byId).filter(Boolean); };
     App.setSel = function (list) { App.doc.sel = list.map(function (e) { return e.id; }); App.emit('sel'); App.redraw(); };
     App.clearSel = function () { if (App.doc.sel.length) { App.doc.sel = []; App.emit('sel'); App.redraw(); } };
 
     var sessionTimer = null;
     App.changed = function () {
-        App.doc.dirty = true;
+        var dd = App.doc;
+        if (dd.groups && dd.groups.length) dd.groups = dd.groups.filter(function (g) { return dd.ents.some(function (e) { return e.group === g.id; }); });
+        dd.dirty = true;
         App.emit('change');
         App.redraw();
         clearTimeout(sessionTimer);
@@ -591,6 +618,20 @@
             c.globalAlpha = 0.35; App.drawEntity(c, e, { color: App.css['--select'], widen: 4, noDash: true });
             c.globalAlpha = 1; App.drawEntity(c, e, { color: App.css['--select'], dash: [6, 4] });
         });
+        // dashed box around each fully selected group (like AutoCAD's group bounding box)
+        if (d.groups && d.groups.length && sel.length) {
+            d.groups.forEach(function (g) {
+                var mem = d.ents.filter(function (e) { return e.group === g.id; });
+                if (!mem.length || !mem.every(function (e) { return selIds[e.id]; })) return;
+                var b = App.extents(mem); if (!b) return;
+                var p1 = App.w2s({ x: b.x1, y: b.y2 }), p2 = App.w2s({ x: b.x2, y: b.y1 });
+                c.save(); c.setLineDash([4, 4]); c.strokeStyle = App.css['--select']; c.globalAlpha = 0.8; c.lineWidth = 1;
+                c.strokeRect(Math.round(p1.x) - 6.5, Math.round(p1.y) - 6.5, p2.x - p1.x + 13, p2.y - p1.y + 13);
+                c.font = '11px "Segoe UI", Roboto, sans-serif'; c.fillStyle = App.css['--select']; c.textBaseline = 'bottom';
+                c.fillText(g.name, Math.round(p1.x) - 6, Math.round(p1.y) - 9);
+                c.restore();
+            });
+        }
         // grips (noun-verb selection only)
         if ((!App.req || App.req.kind === 'gripdest') && !sim) {
             var gs = App.settings.gripSize * (App.mouse.touch ? 1.4 : 1);
@@ -877,10 +918,12 @@
             if (gh) { App.gripEdit(gh); return; }
             var e = App.pickAt(sx, sy);
             if (e) {
-                var d = App.doc, i = d.sel.indexOf(e.id);
-                if (ev && ev.shiftKey && i >= 0) d.sel.splice(i, 1);
-                else if (i < 0) d.sel.push(e.id);
-                else if (App.mouse.touch) d.sel.splice(i, 1);
+                var d = App.doc, i = d.sel.indexOf(e.id), set = App.expandGroups([e]);
+                var remove = (ev && ev.shiftKey && i >= 0) || (i >= 0 && App.mouse.touch);
+                set.forEach(function (x) {
+                    var k = d.sel.indexOf(x.id);
+                    if (remove) { if (k >= 0) d.sel.splice(k, 1); } else if (k < 0) d.sel.push(x.id);
+                });
                 App.emit('sel'); App.redraw();
             } else App.clearSel();
             return;
@@ -903,8 +946,9 @@
             case 'select':
                 var s = App.pickAt(sx, sy, r.opts.filter);
                 if (s) {
-                    var k = r.picked.indexOf(s);
-                    if (k >= 0 && (ev && ev.shiftKey || App.mouse.touch)) r.picked.splice(k, 1); else if (k < 0) r.picked.push(s);
+                    var k = r.picked.indexOf(s), grp = App.expandGroups([s]).filter(function (x) { return !r.opts.filter || r.opts.filter(x); });
+                    if (k >= 0 && (ev && ev.shiftKey || App.mouse.touch)) grp.forEach(function (x) { var j = r.picked.indexOf(x); if (j >= 0) r.picked.splice(j, 1); });
+                    else grp.forEach(function (x) { if (r.picked.indexOf(x) < 0) r.picked.push(x); });
                     App.emit('prompt', r);
                     if (r.opts.single) { App.finishReq(r.picked.slice()); return; }
                 }
@@ -1017,7 +1061,8 @@
             if (di.grip && !di.moved) return;
             if (App.win) {
                 var w = App.win; App.win = null;
-                var list = App.windowSelect(w.a, w.b, App.req && App.req.opts.filter);
+                var list = App.expandGroups(App.windowSelect(w.a, w.b, App.req && App.req.opts.filter));
+                if (App.req && App.req.opts.filter) list = list.filter(App.req.opts.filter);
                 if (App.req && App.req.kind === 'select') {
                     list.forEach(function (x) { if (App.req.picked.indexOf(x) < 0) App.req.picked.push(x); });
                     App.emit('prompt', App.req);

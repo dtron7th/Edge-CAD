@@ -249,7 +249,8 @@
             ['MOVE', 'Move', 'move'], ['COPY', 'Copy', 'copy'], ['ROTATE', 'Rotate', 'rotate'], ['MIRROR', 'Mirror', 'mirror'], ['SCALE', 'Scale', 'scale'], ['STRETCH', 'Stretch', 'stretch'], '-',
             ['TRIM', 'Trim', 'trim'], ['EXTEND', 'Extend', 'extend'], ['OFFSET', 'Offset', 'offset'], ['FILLET', 'Fillet', 'fillet'], ['CHAMFER', 'Chamfer', 'chamfer'], '-',
             ['ARRAYRECT', 'Rectangular Array', 'arrayrect'], ['ARRAYPOLAR', 'Polar Array', 'arraypolar'], '-',
-            ['JOIN', 'Join', 'join'], ['BREAKATPOINT', 'Break at Point', 'break'], ['EXPLODE', 'Explode', 'explode'], ['ERASE', 'Erase', 'erase'], ['MATCHPROP', 'Match Properties', 'matchprop']
+            ['JOIN', 'Join', 'join'], ['BREAKATPOINT', 'Break at Point', 'break'], ['EXPLODE', 'Explode', 'explode'], ['ERASE', 'Erase', 'erase'], ['MATCHPROP', 'Match Properties', 'matchprop'], '-',
+            ['GROUP', 'Group', 'group'], ['UNGROUP', 'Ungroup', 'ungroup'], ['GROUPEDIT', 'Group Edit', 'groupedit'], ['GROUPSEL', 'Group Selection On/Off', 'groupsel']
         ],
         Layers: [
             { label: 'Layer Properties', icon: 'layerprops', cmd: 'LAYER' }, { label: 'New layer', icon: 'plus', fn: function () { UI.newLayer(); } }, '-',
@@ -322,6 +323,10 @@
             { title: 'Properties', items: [
                 { large: 'MATCHPROP', label: 'Match Properties', icon: 'matchprop' },
                 { custom: function () { return h('div', { class: 'R_Col' }, [colorCombo(), lwCombo(), ltCombo()]); } }
+            ] },
+            { title: 'Groups', items: [
+                { large: 'GROUP', label: 'Group', icon: 'group' },
+                { col: [['UNGROUP', 'Ungroup', 'ungroup'], ['GROUPEDIT', 'Group Edit', 'groupedit'], ['GROUPSEL', 'Group Selection On/Off', 'groupsel']] }
             ] },
             { title: 'Utilities', items: [
                 { split: 'DIST', label: 'Measure', icon: 'dist', menu: [['DIST', 'Distance', 'dist'], ['AREA', 'Area', 'area'], ['ID', 'ID Point', 'id']] },
@@ -482,6 +487,7 @@
         $$('[data-combo=lt]').forEach(function (b) { b.innerHTML = ''; b.append(h('span', { style: 'width:18px;border-top:2px dashed var(--icon);display:inline-block' }), h('span', { class: 'Combo_Text', text: same('lt') ? (src.lt === 'bylayer' ? 'ByLayer' : src.lt) : '*varies*' }), icon('chevdown')); });
         $$('.R_Large[data-toggle]').forEach(function (b) { b.classList.toggle('On', !!A.settings[b.dataset.toggle]); });
         $$('.R_Small[data-cmd=PAN]').forEach(function (b) { b.classList.toggle('On', A.panMode); });
+        $$('[data-cmd=GROUPSEL]').forEach(function (b) { b.classList.toggle('On', !!A.settings.groupSel); });
     }
     function buildRibbon() {
         var tabs = $('#ribbonTabs'), panels = $('#ribbonPanels');
@@ -761,12 +767,13 @@
         all.forEach(function (e) { types[e.type] = (types[e.type] || 0) + 1; });
         if (propFilter !== 'all' && !types[propFilter]) propFilter = 'all';
         var sel = propFilter === 'all' ? all : all.filter(function (e) { return e.type === propFilter; });
-        var head = h('select', {}, [h('option', { value: 'all', text: all.length ? (all.length === 1 ? E.typeName[all[0].type] : 'All (' + all.length + ')') : 'No selection' })].concat(
+        var sg = all.length ? A.selectedGroup() : null;
+        var head = h('select', {}, [h('option', { value: 'all', text: sg ? 'Group: ' + sg.name + ' (' + all.length + ')' : all.length ? (all.length === 1 ? E.typeName[all[0].type] : 'All (' + all.length + ')') : 'No selection' })].concat(
             Object.keys(types).length > 1 ? Object.keys(types).map(function (t) { return h('option', { value: t, text: E.typeName[t] + ' (' + types[t] + ')', selected: propFilter === t }); }) : []));
         head.addEventListener('change', function () { propFilter = head.value; renderProps(); });
         body.appendChild(h('div', { class: 'Prop_Head' }, [head]));
         var group = function (title, rows) {
-            body.appendChild(h('div', { class: 'Prop_Group' }, [h('div', { class: 'Prop_Group_Title', text: title })].concat(rows)));
+            body.appendChild(h('div', { class: 'Prop_Group' + (title ? '' : ' Plain') }, [title ? h('div', { class: 'Prop_Group_Title', text: title }) : null].concat(rows)));
         };
         var target = sel.length ? sel : null;
         var getv = function (k) { var src = target ? target : [d.cur]; var v = src[0][k]; return src.every(function (e) { return e[k] === v; }) ? v : null; };
@@ -789,7 +796,9 @@
             se.addEventListener('change', function () { fn(se.value); renderProps(); });
             return se;
         } };
-        if (target && target.length === 1) {
+        var selGroup = target && propFilter === 'all' ? A.selectedGroup() : null;
+        if (selGroup) { if (PH) PH.groupRows(selGroup, helpers); }
+        else if (target && target.length === 1) {
             if (target[0].type === 'joint') { if (PH) PH.jointRows(target[0], helpers); }
             else { geometryRows(target[0], group, row); if (PH) PH.bodyRows(target[0], helpers); }
         }

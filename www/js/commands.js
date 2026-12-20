@@ -8,7 +8,17 @@
     var fmt = function (v) { return E.fmt(v); };
 
     function ghosts(ents, m) { return ents.map(function (e) { var c = E.transform(E.clone(e), m); c.ghost = false; return c; }); }
-    function addAll(list) { list.forEach(function (e) { delete e.id; A.add(e); }); }
+    // copies of grouped objects go into new groups of their own (like AutoCAD's copied groups)
+    function addAll(list) {
+        var map = {}, d = A.doc;
+        list.forEach(function (e) {
+            if (e.group) {
+                if (!map[e.group]) { var g = A.newGroup(); map[e.group] = g.id; }
+                e.group = map[e.group];
+            }
+            delete e.id; A.add(e);
+        });
+    }
 
     // ================= DRAW =================
     def('LINE', ['L'], async function () {
@@ -611,6 +621,65 @@
         else E.setGrip(e, g, p);
         A.changed();
     }, { label: 'Grip edit' });
+
+    // ================= GROUPS (AutoCAD GROUP / UNGROUP / GROUPEDIT / PICKSTYLE) =================
+    A.newGroup = function (name) {
+        var d = A.doc;
+        d.groups = d.groups || []; d.nextGroup = d.nextGroup || 1;
+        var n = d.nextGroup++;
+        while (d.groups.some(function (g) { return g.id === 'g' + n; })) n = d.nextGroup++;
+        var g = { id: 'g' + n, name: name || ('Group' + n) };
+        d.groups.push(g);
+        return g;
+    };
+    def('GROUP', ['G'], async function () {
+        var sel = await A.getSelection('Select objects to group');
+        if (!sel) return;
+        if (sel.length < 2) { A.log('Select at least two objects to make a group', 'warn'); return; }
+        A.snapshot();
+        var g = A.newGroup();
+        sel.forEach(function (e) { e.group = g.id; });
+        A.changed();
+        A.setSel(sel);
+        A.log('Group "' + g.name + '" created with ' + sel.length + ' objects');
+    }, { label: 'GROUP' });
+    def('UNGROUP', ['UNG'], async function () {
+        var sel = await A.getSelection('Select a group to ungroup', { filter: function (e) { return !!e.group; } });
+        if (!sel) return;
+        var names = {};
+        A.snapshot();
+        sel.forEach(function (e) { var g = A.group(e.group); if (g) names[g.name] = 1; delete e.group; });
+        A.changed();
+        A.log('Ungrouped: ' + Object.keys(names).join(', '));
+    }, { label: 'UNGROUP' });
+    def('GROUPEDIT', ['GE'], async function () {
+        var s = await A.getEntity('Select a group', { filter: function (e) { return !!e.group; } });
+        if (!s) return;
+        var g = A.group(s.e.group);
+        A.setSel(A.groupMembers(g.id));
+        var k = await A.getKeyword('Group "' + g.name + '"', ['Add', 'Remove', 'Rename'], 'Add');
+        A.clearSel();
+        if (!k) return;
+        if (k.kw === 'Rename') {
+            var nm = await A.getString('New group name', { def: g.name });
+            if (nm) { A.snapshot(); g.name = nm; A.changed(); A.log('Renamed to "' + nm + '"'); }
+            return;
+        }
+        var was = A.settings.groupSel; A.settings.groupSel = false; // pick single objects while editing
+        try {
+            var list = await A.getSelection(k.kw === 'Add' ? 'Select objects to add' : 'Select objects to remove', { fresh: true, filter: k.kw === 'Remove' ? function (e) { return e.group === g.id; } : null });
+            if (!list) return;
+            A.snapshot();
+            list.forEach(function (e) { if (k.kw === 'Add') e.group = g.id; else delete e.group; });
+            A.changed();
+            A.log(list.length + (k.kw === 'Add' ? ' added to "' : ' removed from "') + g.name + '"');
+        } finally { A.settings.groupSel = was; }
+    }, { label: 'GROUP EDIT' });
+    def('GROUPSEL', ['PICKSTYLE'], function () {
+        A.settings.groupSel = !A.settings.groupSel; A.saveSettings(); A.redraw();
+        A.log('Group selection ' + (A.settings.groupSel ? 'on: picking one object selects its whole group' : 'off: objects in groups are picked one at a time'));
+        A.emit('settings');
+    }, { instant: true, label: 'Group Selection On/Off' });
 
     // ================= UTILITIES =================
     def('DIST', ['DI', 'MEASUREGEOM', 'MEA'], async function () {

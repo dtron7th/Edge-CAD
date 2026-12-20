@@ -103,6 +103,11 @@ window.ICONS = (function () {
         pdynamic: s('<circle class="a" cx="12" cy="8" r="5"/><path d="M12 15v6M9 18l3 3 3-3"/>'),
         pstatic: s('<rect class="a" x="5" y="5" width="14" height="10" rx="1"/><path d="M3 19h18M6 19l-2 2M11 19l-2 2M16 19l-2 2M21 19l-2 2"/>'),
         pnone: s('<circle cx="12" cy="12" r="8"/><path class="r" d="M6.5 17.5l11-11"/>'),
+        group: s('<rect x="2.5" y="2.5" width="19" height="19" rx="1.5" stroke-dasharray="3 2"/><circle class="a" cx="9" cy="9" r="3.5"/><rect class="a" x="11" y="12" width="7" height="6"/>'),
+        ungroup: s('<rect x="2.5" y="2.5" width="9" height="9" rx="1" stroke-dasharray="3 2"/><rect x="12.5" y="12.5" width="9" height="9" rx="1" stroke-dasharray="3 2"/><circle class="a" cx="7" cy="7" r="2.3"/><rect class="a" x="14.8" y="14.8" width="4.4" height="4.4"/>'),
+        groupedit: s('<rect x="2.5" y="2.5" width="15" height="15" rx="1.5" stroke-dasharray="3 2"/><circle class="a" cx="8" cy="8" r="2.8"/><path class="y" d="M13 21l1-3.5 6-6 2.5 2.5-6 6z"/>'),
+        groupsel: s('<rect x="2.5" y="2.5" width="19" height="19" rx="1.5" stroke-dasharray="3 2"/><circle class="a" cx="8" cy="9" r="3"/><path d="M11 11l8 3-3.5 1.2L14 19z"/>'),
+        eyedropper: s('<path d="M16.2 3.8a2.6 2.6 0 0 1 3.7 0l.3.3a2.6 2.6 0 0 1 0 3.7l-2.6 2.6-4-4z"/><path d="M12.2 5.2l6.6 6.6"/><path class="a" d="M14.4 8.6L6 17a2.4 2.4 0 0 0-.6 1.1l-.4 1.3 1.3-.4a2.4 2.4 0 0 0 1.1-.6l8.4-8.4"/><path class="a" d="M8.5 14.5h4.5"/><path class="a" d="M3 20.5c0 .8.6 1.2 1 1.2s1-.4 1-1.2c0-.6-1-1.8-1-1.8s-1 1.2-1 1.8z"/>'),
         cube: '<svg class="ic logo" viewBox="11.83 13.83 104.35 104.35" aria-hidden="true"><g><polygon points="22.4,42.0 64.0,18.0 105.6,42.0 64.0,66.0" fill-opacity="1"/><polygon points="22.4,42.0 64.0,66.0 64.0,114.0 22.4,90.0" fill-opacity="0.62"/><polygon points="64.0,66.0 105.6,42.0 105.6,90.0 64.0,114.0" fill-opacity="0.34"/></g></svg>'
     };
 })();

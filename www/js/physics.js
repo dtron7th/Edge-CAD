@@ -48,11 +48,16 @@
     P.canBeBody = function (e) { return isClosed(e) || isOpen(e); };
     P.autoKind = function (e) { return isClosed(e) ? 'dynamic' : isOpen(e) ? 'static' : 'none'; };
     P.kind = function (e) {
+        if (e.group && A.group(e.group)) return P.canBeBody(e) && A.visible(e) ? P.groupKind(A.group(e.group)) : 'none';
         if (!P.canBeBody(e) || !A.visible(e)) return 'none';
         var b = e.phys && e.phys.body;
         return !b || b === 'auto' ? P.autoKind(e) : b;
     };
     P.props = function (e) { return Object.assign({}, P.bodyDefaults, e.phys || {}); };
+    // a group is one solid body made of all its shapes
+    P.groupAuto = function (g) { return A.groupMembers(g.id).some(isClosed) ? 'dynamic' : 'static'; };
+    P.groupKind = function (g) { var b = g.phys && g.phys.body; return !b || b === 'auto' ? P.groupAuto(g) : b; };
+    P.groupProps = function (g) { return Object.assign({}, P.bodyDefaults, g.phys || {}); };
 
     // objects under a point, top first (for placing joints)
     P.bodiesAt = function (pt) {
@@ -64,7 +69,7 @@
             if (e.type === 'circle') inside = G.dist(e.c, pt) <= e.r + tol;
             else if (isClosed(e)) { var lp = E.loop(e); inside = (lp && G.pointInPoly(pt, lp)) || E.hitDist(e, pt) <= tol; }
             else inside = E.hitDist(e, pt) <= tol;
-            if (inside) out.push(e);
+            if (inside && !(e.group && out.some(function (o) { return o.group === e.group; }))) out.push(e);
         }
         return out;
     };
@@ -131,51 +136,66 @@
         ground = world.createBody();
         bodies = {}; joints = {}; followers = {};
         var minD = 0.012, minY = Infinity, count = 0;
+        // units: each grouped set of shapes is one body; every other shape is its own body
+        var units = [], byGroup = {};
         d.ents.forEach(function (e) {
+            if (e.type === 'joint') return;
+            var g = e.group && A.group(e.group);
+            if (g) {
+                if (!byGroup[g.id]) { byGroup[g.id] = { kind: P.groupKind(g), props: P.groupProps(g), ents: [], group: g }; units.push(byGroup[g.id]); }
+                byGroup[g.id].ents.push(e);
+                return;
+            }
             var k = P.kind(e);
-            if (k === 'none') return;
-            var pr = P.props(e), fix = { density: Math.max(0.001, +pr.density || 1), friction: +pr.friction, restitution: +pr.bounce };
-            var b = E.bbox(e); minY = Math.min(minY, b.y1);
-            try {
-                var body, p0;
-                if (e.type === 'circle') {
-                    p0 = { x: e.c.x, y: e.c.y };
-                    body = world.createBody({ type: k, position: m(p0), angularDamping: 0.05 });
-                    body.createFixture(new pl.Circle(V(0, 0), e.r / upm), fix);
-                } else if (isClosed(e)) {
+            if (k !== 'none') units.push({ kind: k, props: P.props(e), ents: [e] });
+        });
+        units.forEach(function (u) {
+            if (u.kind === 'none') return;
+            var pr = u.props, fix = { density: Math.max(0.001, +pr.density || 1), friction: +pr.friction, restitution: +pr.bounce };
+            var circles = [], tris = [], chains = [], solid = u.ents.filter(function (e) { return A.visible(e) && P.canBeBody(e); });
+            if (!solid.length) return;
+            solid.forEach(function (e) {
+                var b = E.bbox(e); minY = Math.min(minY, b.y1);
+                if (e.type === 'circle') { circles.push({ x: e.c.x / upm, y: e.c.y / upm, r: e.r / upm }); return; }
+                if (isClosed(e)) {
                     var lp = E.loop(e).map(function (p) { return { x: p.x / upm, y: p.y / upm }; });
                     if (G.polyArea(lp) < 0) lp.reverse();
                     lp = simplify(lp, minD);
-                    if (lp.length < 3) return;
-                    var c = centroid(lp);
-                    p0 = { x: c.x * upm, y: c.y * upm };
-                    body = world.createBody({ type: k, position: V(c.x, c.y), angularDamping: 0.05 });
-                    var local = lp.map(function (p) { return { x: p.x - c.x, y: p.y - c.y }; });
-                    var made = 0;
-                    triangulate(local).forEach(function (t) {
-                        if (Math.abs(G.polyArea(t)) < 2e-6) return;
-                        try { body.createFixture(new pl.Polygon(t.map(function (q) { return V(q.x, q.y); })), fix); made++; } catch (err) { /* sliver */ }
-                    });
-                    if (!made) { world.destroyBody(body); return; }
-                } else {
-                    p0 = { x: 0, y: 0 };
-                    body = world.createBody({ type: k, position: V(0, 0) });
-                    E.prims(e).forEach(function (prim) {
-                        var s = G.samplePrim(prim, [], 0.02).map(function (q) { return { x: q.x / upm, y: q.y / upm }; });
-                        var out = [];
-                        s.forEach(function (q) { if (!out.length || G.dist(out[out.length - 1], q) >= minD) out.push(q); });
-                        if (out.length < 2) return;
-                        body.createFixture(new pl.Chain(out.map(function (q) { return V(q.x, q.y); }), false), fix);
-                    });
+                    if (lp.length >= 3) triangulate(lp).forEach(function (t) { if (Math.abs(G.polyArea(t)) >= 2e-6) tris.push(t); });
+                    return;
                 }
-                if (body) { bodies[e.id] = { body: body, p0: p0, e: e }; count++; }
-            } catch (err) { console.warn('physics body skipped', e.type, err); }
+                E.prims(e).forEach(function (prim) {
+                    var sm = G.samplePrim(prim, [], 0.02).map(function (q) { return { x: q.x / upm, y: q.y / upm }; }), o = [];
+                    sm.forEach(function (q) { if (!o.length || G.dist(o[o.length - 1], q) >= minD) o.push(q); });
+                    if (o.length >= 2) chains.push(o);
+                });
+            });
+            // body origin: center of mass of the solid parts (or the middle of the outline for thin shapes)
+            var ax = 0, ay = 0, aa = 0;
+            circles.forEach(function (c) { var a = Math.PI * c.r * c.r; ax += c.x * a; ay += c.y * a; aa += a; });
+            tris.forEach(function (t) { var a = Math.abs(G.polyArea(t)), c = centroid(t); ax += c.x * a; ay += c.y * a; aa += a; });
+            var o;
+            if (aa > 0) o = { x: ax / aa, y: ay / aa };
+            else if (u.kind === 'static') o = { x: 0, y: 0 };
+            else { var bb = A.extents(solid); o = { x: (bb.x1 + bb.x2) / 2 / upm, y: (bb.y1 + bb.y2) / 2 / upm }; }
+            try {
+                var body = world.createBody({ type: u.kind, position: V(o.x, o.y), angularDamping: 0.05 }), made = 0;
+                circles.forEach(function (c) { body.createFixture(new pl.Circle(V(c.x - o.x, c.y - o.y), c.r), fix); made++; });
+                tris.forEach(function (t) { try { body.createFixture(new pl.Polygon(t.map(function (q) { return V(q.x - o.x, q.y - o.y); })), fix); made++; } catch (err) { /* sliver */ } });
+                chains.forEach(function (ch) { try { body.createFixture(new pl.Chain(ch.map(function (q) { return V(q.x - o.x, q.y - o.y); }), false), fix); made++; } catch (err) { /* too short */ } });
+                if (!made) { world.destroyBody(body); return; }
+                var p0 = { x: o.x * upm, y: o.y * upm };
+                // every member (text, dimensions and hatches too) moves with the body
+                u.ents.forEach(function (e) { bodies[e.id] = { body: body, p0: p0, e: e }; });
+                count++;
+            } catch (err) { console.warn('physics body skipped', err); }
         });
         // hatches ride along with the shape they fill
         d.ents.forEach(function (h) {
-            if (h.type !== 'hatch') return;
+            if (h.type !== 'hatch' || bodies[h.id]) return;
             var hb = E.bbox(h);
             Object.keys(bodies).forEach(function (id) {
+                if (bodies[id].e.type === 'hatch') return;
                 var bb = E.bbox(bodies[id].e), tol = Math.max(hb.x2 - hb.x1, hb.y2 - hb.y1) * 0.02 + 1e-6;
                 if (Math.abs(bb.x1 - hb.x1) < tol && Math.abs(bb.y1 - hb.y1) < tol && Math.abs(bb.x2 - hb.x2) < tol && Math.abs(bb.y2 - hb.y2) < tol) followers[h.id] = +id;
             });
@@ -416,6 +436,7 @@
     function describe(id) {
         if (id == null) return 'background';
         var e = A.byId(id);
+        if (e && e.group && A.group(e.group)) return 'group "' + A.group(e.group).name + '"';
         return e ? E.typeName[e.type] : 'background';
     }
     P.describe = describe;
@@ -477,6 +498,82 @@
     A.define('PHYSDYNAMIC', [], setBody('dynamic'), { label: 'Make Dynamic' });
     A.define('PHYSSTATIC', [], setBody('static'), { label: 'Make Static' });
     A.define('PHYSNONE', [], setBody('none'), { label: 'No Physics' });
+
+    // ---------- joints on groups (Properties panel: Apply to group, or the eyedropper) ----------
+    P.groupJointKind = 'hinge';
+    P.groupCenter = function (g) {
+        var b = A.extents(A.groupMembers(g.id));
+        return b ? { x: (b.x1 + b.x2) / 2, y: (b.y1 + b.y2) / 2 } : { x: 0, y: 0 };
+    };
+    P.jointsOf = function (g) {
+        var ids = {};
+        A.groupMembers(g.id).forEach(function (e) { ids[e.id] = 1; });
+        return A.doc.ents.filter(function (j) { return j.type === 'joint' && (ids[j.a] || ids[j.b]); });
+    };
+    A.define('JOINTGROUP', [], async function (arg) {
+        arg = arg || {};
+        var kind = arg.kind || P.groupJointKind, T = P.TYPES[kind], g = arg.gid ? A.group(arg.gid) : null, p;
+        if (arg.pick || !g) {
+            // eyedropper: tap the group in the drawing; the joint goes where you tap
+            var s = await A.getEntity('Eyedropper: tap a group to add a ' + T.label.toLowerCase(), { filter: function (e) { return !!e.group && e.type !== 'joint'; } });
+            if (!s) return;
+            g = A.group(s.e.group); p = s.p;
+        } else p = P.groupCenter(g);
+        var mem = A.groupMembers(g.id), anchor = mem.filter(P.canBeBody)[0] || mem[0];
+        var others = function (pt) { return P.bodiesAt(pt).filter(function (e) { return e.group !== g.id; }); };
+        var made = null, p2, o;
+        if (kind === 'fixate') made = addJoint(kind, p, null, anchor, null);
+        else if (kind === 'hinge' || kind === 'motor') { o = others(p)[0]; made = addJoint(kind, p, null, anchor, o && P.kind(o) !== 'static' ? o : null); }
+        else if (kind === 'glue') {
+            o = others(p)[0];
+            if (!o) { A.toast('Glue needs another shape overlapping the group where you tap. To pin the group in place use Fixate', 'warn'); return; }
+            made = addJoint(kind, p, null, anchor, o);
+        } else {
+            p2 = await A.getPoint(T.label + ': ' + (kind === 'slider' ? 'tap a point in the direction the group slides' : 'tap the other end (a shape or the background)'), {
+                base: p, preview: function (q) { return [{ type: 'joint', kind: kind, p: p, p2: q, params: P.defaults[kind] }]; }
+            });
+            if (!p2 || G.dist(p, p2) < 1e-9) return;
+            o = kind === 'slider' ? null : others(p2)[0] || null;
+            made = addJoint(kind, p, p2, anchor, o);
+        }
+        if (made) A.setSel(A.groupMembers(g.id)); // back to the group: its joints and their settings show in Properties
+    }, { label: 'Joint on group' });
+
+    P.groupRows = function (g, r) {
+        var h = A.ui.h, I = window.ICONS, mem = A.groupMembers(g.id);
+        var nm = h('input', { type: 'text', value: g.name });
+        nm.addEventListener('keydown', function (ev) { ev.stopPropagation(); if (ev.key === 'Enter') nm.blur(); });
+        nm.addEventListener('change', function () { if (nm.value.trim()) { A.snapshot(); g.name = nm.value.trim(); A.changed(); } });
+        r.group('Group', [r.row('Name', nm), r.row('Objects', r.ro(String(mem.length)))]);
+        // the group's body
+        var pr = P.groupProps(g), body = [];
+        var setp = function (k, v) { A.snapshot(); g.phys = Object.assign({}, P.groupProps(g)); g.phys[k] = v; A.changed(); };
+        var nv = function (label, k, min) { return r.row(label, r.num(g, function () { return +P.groupProps(g)[k]; }, function (v) { if (v >= min) { g.phys = Object.assign({}, P.groupProps(g)); g.phys[k] = v; } })); };
+        body.push(r.row('Body', r.sel([['auto', P.groupAuto(g) === 'dynamic' ? 'Auto (dynamic)' : 'Auto (static)'], ['dynamic', 'Dynamic (falls)'], ['static', 'Static (fixed)'], ['none', 'No physics']], pr.body, function (v) { setp('body', v); })));
+        if (P.groupKind(g) !== 'none') body.push(nv('Density', 'density', 0.001), nv('Friction', 'friction', 0), nv('Bounciness', 'bounce', 0));
+        body.push(h('div', { class: 'Empty_Note', text: 'All the shapes in this group move together as one solid body.' }));
+        r.group('Group physics', body);
+        // add a joint to the group
+        var kindSel = r.sel(Object.keys(P.TYPES).map(function (k) { return [k, P.TYPES[k].label]; }), P.groupJointKind, function (v) { P.groupJointKind = v; });
+        var apply = h('button', { class: 'Button Primary', html: (I[P.TYPES[P.groupJointKind].icon] || '') + '<span>Apply to group</span>', title: 'Put the joint at the middle of the group' });
+        apply.addEventListener('click', function () { A.run('JOINTGROUP', { kind: P.groupJointKind, gid: g.id }); });
+        var drop = h('button', { class: 'Button Eyedropper', html: I.eyedropper, title: 'Eyedropper: tap a group in the drawing to give it this joint' });
+        drop.addEventListener('click', function () { A.run('JOINTGROUP', { kind: P.groupJointKind, pick: true }); });
+        r.group('Add joint to group', [
+            r.row('Joint', kindSel),
+            h('div', { class: 'Joint_Apply' }, [apply, drop]),
+            h('div', { class: 'Empty_Note', text: P.TYPES[P.groupJointKind].label + ': Apply puts it at the middle of the group. Or tap the eyedropper, then tap any group in the drawing to put it right where you tap.' })
+        ]);
+        // joints already on the group, each with its settings
+        P.jointsOf(g).forEach(function (j) {
+            P.jointRows(j, r);
+            var del = h('button', { class: 'Button Danger', text: 'Remove ' + P.TYPES[j.kind].label.toLowerCase() });
+            del.addEventListener('click', function () { A.snapshot(); A.remove(j); A.setSel(A.groupMembers(g.id)); });
+            var pick = h('button', { class: 'Button', text: 'Select joint' });
+            pick.addEventListener('click', function () { A.setSel([j]); });
+            r.group('', [h('div', { class: 'Joint_Apply' }, [pick, del])]);
+        });
+    };
 
     // ---------- properties panel rows ----------
     // r = { row, num, ro, group, sel, check, refresh } from the properties panel
