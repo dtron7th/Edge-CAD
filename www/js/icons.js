@@ -90,6 +90,19 @@ window.ICONS = (function () {
         enter: s('<path d="M20 5v7a3 3 0 0 1-3 3H5"/><path d="M9 11l-4 4 4 4"/>'),
         keyboard: s('<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>'),
         history: s('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>'),
+        jhinge: s('<rect x="3" y="12" width="12" height="8" rx="1"/><rect class="a" x="9" y="4" width="12" height="8" rx="1"/><circle class="y" cx="12" cy="12" r="2.6"/>'),
+        jmotor: s('<circle cx="12" cy="12" r="5"/><circle class="y" cx="12" cy="12" r="1.6"/><path class="r" d="M20 10a8.5 8.5 0 1 1-3.2-5.6"/><path class="r" d="M17.5 2.5l-.8 2.2 2.3.4"/>'),
+        jspring: s('<path class="a" d="M3 20l3-3 2 4 3-7 3 7 3-7 2 4 3-3"/><circle class="y" cx="3" cy="20" r="1.6"/><circle class="y" cx="21" cy="15" r="1.6"/>'),
+        jslider: s('<rect x="8" y="9" width="8" height="6" rx="1"/><path class="a" d="M2 12h4M18 12h4M4 10l-2 2 2 2M20 10l2 2-2 2"/>'),
+        jrope: s('<path class="y" d="M4 4c4 8 12 4 16 16"/><circle cx="4" cy="4" r="1.8"/><rect class="a" x="16" y="17" width="6" height="5" rx="1"/>'),
+        jfixate: s('<rect x="3" y="9" width="18" height="10" rx="1"/><path class="r" d="M9 4l6 6M15 4l-6 6"/>'),
+        jglue: s('<rect x="3" y="11" width="10" height="9" rx="1"/><rect class="a" x="10" y="5" width="11" height="9" rx="1"/><path class="y" d="M10 11h3v3"/>'),
+        play: s('<path class="f" d="M7 4.5v15l12.5-7.5z"/>'),
+        pause: s('<rect class="f" x="6" y="4.5" width="4" height="15" rx="1"/><rect class="f" x="14" y="4.5" width="4" height="15" rx="1"/>'),
+        stop: s('<rect class="f" x="5.5" y="5.5" width="13" height="13" rx="1.5" style="fill:#ff5a52"/>'),
+        pdynamic: s('<circle class="a" cx="12" cy="8" r="5"/><path d="M12 15v6M9 18l3 3 3-3"/>'),
+        pstatic: s('<rect class="a" x="5" y="5" width="14" height="10" rx="1"/><path d="M3 19h18M6 19l-2 2M11 19l-2 2M16 19l-2 2M21 19l-2 2"/>'),
+        pnone: s('<circle cx="12" cy="12" r="8"/><path class="r" d="M6.5 17.5l11-11"/>'),
         cube: '<svg class="ic logo" viewBox="11.83 13.83 104.35 104.35" aria-hidden="true"><g><polygon points="22.4,42.0 64.0,18.0 105.6,42.0 64.0,66.0" fill-opacity="1"/><polygon points="22.4,42.0 64.0,66.0 64.0,114.0 22.4,90.0" fill-opacity="0.62"/><polygon points="64.0,66.0 105.6,42.0 105.6,90.0 64.0,114.0" fill-opacity="0.34"/></g></svg>'
     };
 })();

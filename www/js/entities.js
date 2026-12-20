@@ -92,9 +92,15 @@
             case 'hatch':
                 e.loops.forEach(function (lp) { pushPoly(out, lp.concat([lp[0]])); });
                 break;
+            case 'joint':
+                out.push(G.arcPrim(e.p.x, e.p.y, jointR(), 0, TAU, true));
+                if (e.p2) out.push(G.segPrim(e.p, e.p2));
+                break;
         }
         return out;
     };
+    // joints are drawn at a fixed size on screen; this is that size in drawing units
+    function jointR() { var A = window.EdgeCAD; return 10 / (A && A.doc ? A.doc.view.scale : 1); }
     function pushPoly(out, pts) { for (var i = 1; i < pts.length; i++) out.push(G.segPrim(pts[i - 1], pts[i])); }
 
     E.plineSegPrim = function (e, i) {
@@ -109,6 +115,7 @@
     E.samples = function (e) {
         var out = [];
         if (e.type === 'point') return [e.p];
+        if (e.type === 'joint') return e.p2 ? [e.p, e.p2] : [e.p];
         if (e.type === 'text') return E.prims(e).map(function (p) { return p.a; });
         E.prims(e).forEach(function (p) { G.samplePrim(p, out, 0.05); });
         return out;
@@ -147,6 +154,11 @@
 
     E.hitDist = function (e, q) {
         if (e.type === 'point') return G.dist(e.p, q);
+        if (e.type === 'joint') {
+            var jd = Math.max(0, G.dist(e.p, q) - jointR());
+            if (e.p2 && e.kind !== 'slider') jd = Math.min(jd, G.distSeg(q, e.p, e.p2), Math.max(0, G.dist(e.p2, q) - jointR()));
+            return jd;
+        }
         if (e.type === 'text') {
             var lp = E.prims(e).map(function (p) { return p.a; });
             if (G.pointInPoly(q, lp)) return 0;
@@ -210,6 +222,7 @@
             case 'point': add(e.p, 'node'); break;
             case 'text': add(e.p, 'node'); break;
             case 'dim': add(e.p1, 'node'); add(e.p2, 'node'); break;
+            case 'joint': add(e.p, 'node'); if (e.p2) add(e.p2, 'node'); break;
         }
         return out;
     };
@@ -235,6 +248,7 @@
             case 'point': add(e.p, 'move'); break;
             case 'text': add(e.p, 'move'); break;
             case 'dim': add(e.p1, 'p1'); add(e.p2, 'p2'); add(e.o, 'o'); break;
+            case 'joint': add(e.p, 'jp'); if (e.p2) add(e.p2, 'jp2'); break;
         }
         return g;
     };
@@ -257,6 +271,8 @@
             case 'p1': e.p1 = { x: p.x, y: p.y }; break;
             case 'p2': e.p2 = { x: p.x, y: p.y }; break;
             case 'o': e.o = { x: p.x, y: p.y }; break;
+            case 'jp': e.p = { x: p.x, y: p.y }; break;
+            case 'jp2': e.p2 = { x: p.x, y: p.y }; break;
         }
     };
 
@@ -299,6 +315,7 @@
                 break;
             case 'dim': A(e.p1); A(e.p2); A(e.o); e.h *= s; if (e.r) e.r *= s; break;
             case 'hatch': e.loops.forEach(function (lp) { lp.forEach(A); }); e.scale *= s; e.angle = G.deg(rotOf(G.rad(e.angle || 0))); break;
+            case 'joint': A(e.p); if (e.p2) A(e.p2); if (e.params && e.params.length) e.params.length *= s; break;
         }
         return e;
     };
@@ -360,6 +377,6 @@
 
     E.typeName = {
         line: 'Line', circle: 'Circle', arc: 'Arc', pline: 'Polyline', ellipse: 'Ellipse', spline: 'Spline',
-        point: 'Point', text: 'Text', dim: 'Dimension', hatch: 'Hatch'
+        point: 'Point', text: 'Text', dim: 'Dimension', hatch: 'Hatch', joint: 'Joint'
     };
 })(window.E = window.E || {});

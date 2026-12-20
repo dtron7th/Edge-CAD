@@ -256,6 +256,12 @@
             { label: 'Make Object\'s Layer Current', icon: 'layermatch', cmd: 'LAYMCUR' }, { label: 'Change to Current Layer', icon: 'layers', cmd: 'LAYMCH' },
             { label: 'Layer Off', icon: 'layeroff', cmd: 'LAYOFF' }, { label: 'Turn All Layers On', icon: 'layeron', cmd: 'LAYON' }
         ],
+        Physics: [
+            ['JOINTHINGE', 'Hinge', 'jhinge'], ['JOINTMOTOR', 'Motor', 'jmotor'], ['JOINTSPRING', 'Spring', 'jspring'], ['JOINTSLIDER', 'Slider', 'jslider'],
+            ['JOINTROPE', 'Rope', 'jrope'], ['JOINTFIXATE', 'Fixate', 'jfixate'], ['JOINTGLUE', 'Glue', 'jglue'], '-',
+            ['PLAY', 'Play', 'play'], ['PAUSE', 'Pause', 'pause'], ['STOP', 'Stop', 'stop'], '-',
+            ['PHYSDYNAMIC', 'Make Dynamic', 'pdynamic'], ['PHYSSTATIC', 'Make Static', 'pstatic'], ['PHYSNONE', 'No Physics', 'pnone']
+        ],
         Help: [
             { label: 'All commands', icon: 'search', fn: function () { UI.setSide('commands'); } },
             { label: 'Touch & keyboard tips', icon: 'keyboard', fn: function () { UI.tips(); } },
@@ -355,6 +361,20 @@
             { title: 'Interface', items: [
                 { col: [['@side', 'Side Panel', 'sidebar'], ['@right', 'Properties', 'rightbar'], ['@cmdline', 'Command Line', 'keyboard']] },
                 { large: 'SETTINGS', label: 'Styles & Settings', icon: 'settings' }
+            ] }
+        ] },
+        { tab: 'Physics', panels: [
+            { title: 'Joints', items: [
+                { large: 'JOINTHINGE', label: 'Hinge', icon: 'jhinge' }, { large: 'JOINTMOTOR', label: 'Motor', icon: 'jmotor' },
+                { large: 'JOINTSPRING', label: 'Spring', icon: 'jspring' }, { large: 'JOINTSLIDER', label: 'Slider', icon: 'jslider' },
+                { large: 'JOINTROPE', label: 'Rope', icon: 'jrope' }, { large: 'JOINTFIXATE', label: 'Fixate', icon: 'jfixate' },
+                { large: 'JOINTGLUE', label: 'Glue', icon: 'jglue' }
+            ] },
+            { title: 'Simulation', items: [
+                { large: 'PLAY', label: 'Play', icon: 'play' }, { large: 'PAUSE', label: 'Pause', icon: 'pause' }, { large: 'STOP', label: 'Stop', icon: 'stop' }
+            ] },
+            { title: 'Bodies', items: [
+                { col: [['PHYSDYNAMIC', 'Dynamic', 'pdynamic'], ['PHYSSTATIC', 'Static', 'pstatic'], ['PHYSNONE', 'No Physics', 'pnone']] }
             ] }
         ] },
         { tab: 'Output', panels: [
@@ -482,7 +502,7 @@
             var body = h('div', { class: 'R_Panel_Body' });
             p.items.forEach(function (it) {
                 if (it.large) {
-                    var lb = h('button', { class: 'R_Large', title: it.label + '  (' + it.large + ')' }, [icon(it.icon), h('span', { text: it.label })]);
+                    var lb = h('button', { class: 'R_Large', 'data-cmd': it.large, title: it.label + '  (' + it.large + ')' }, [icon(it.icon), h('span', { text: it.label })]);
                     lb.addEventListener('click', function () { A.run(it.large); });
                     body.appendChild(lb);
                 } else if (it.toggle) {
@@ -502,6 +522,7 @@
             panels.appendChild(h('div', { class: 'R_Panel' }, [body, h('div', { class: 'R_Panel_Title' }, [h('span', { text: p.title })])]));
         });
         refreshCombos();
+        A.emit('sim');
     }
 
     // ================= tabs =================
@@ -763,7 +784,16 @@
         var lwSel = h('select', {}, (getv('lw') == null ? [h('option', { text: '*varies*', value: '' })] : []).concat(['bylayer'].concat(A.LINEWEIGHTS).map(function (v) { return h('option', { value: v, text: lwLabel(v), selected: String(v) === String(getv('lw')) }); })));
         lwSel.addEventListener('change', function () { if (!lwSel.value) return; var v = lwSel.value; setv('lw', v === 'bylayer' || v === 'default' ? v : +v); });
         group(target ? 'General' : 'General (new objects)', [row('Color', colBtn), row('Layer', laySel), row('Linetype', ltSel), row('Lineweight', lwSel)]);
-        if (target && target.length === 1) geometryRows(target[0], group, row);
+        var PH = A.physics, helpers = { row: row, num: num, ro: ro, group: group, sel: function (opts, val, fn) {
+            var se = h('select', {}, opts.map(function (o) { return h('option', { value: o[0], text: o[1], selected: String(val) === o[0] }); }));
+            se.addEventListener('change', function () { fn(se.value); renderProps(); });
+            return se;
+        } };
+        if (target && target.length === 1) {
+            if (target[0].type === 'joint') { if (PH) PH.jointRows(target[0], helpers); }
+            else { geometryRows(target[0], group, row); if (PH) PH.bodyRows(target[0], helpers); }
+        }
+        if (!target && PH) PH.worldRows(helpers);
         if (!target) {
             var v = d.view;
             group('View', [
@@ -1229,6 +1259,7 @@
         A.on('doc', function () { buildTabs(); renderSide(); renderProps(); refreshCombos(); buildStatus(); });
         A.on('change', function () { buildTabs(); if (A.settings.side === 'explorer' || A.settings.side === 'layers') renderSide(); renderProps(); refreshCombos(); });
         A.on('sel', function () { renderProps(); refreshCombos(); });
+        A.on('sim', function () { renderProps(); });
         A.on('layers', function () { if (A.settings.side === 'layers') renderSide(); renderProps(); refreshCombos(); buildStatus(); });
         A.on('files', function () { if (A.settings.side === 'explorer') renderSide(); });
         A.on('settings', function () { buildStatus(); refreshCombos(); });

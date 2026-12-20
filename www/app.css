@@ -312,6 +312,19 @@ select { background: var(--panel); border: 1px solid var(--border); border-radiu
 .Check { display: flex; align-items: center; gap: 8px; height: 30px; cursor: pointer; }
 .Check input { width: 18px; height: 18px; accent-color: var(--accent); }
 
+/* simulation bar (over the drawing while the physics simulation runs) */
+.Sim_Bar { position: absolute; top: 12px; left: 12px; z-index: 6; display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 12px; background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--border); border-radius: 20px; box-shadow: 0 8px 24px #0007; backdrop-filter: blur(8px); }
+.Sim_Dot { width: 9px; height: 9px; border-radius: 50%; background: #2ee66b; box-shadow: 0 0 8px #2ee66b; animation: simpulse 1.2s infinite; }
+.Sim_Bar.Paused .Sim_Dot { background: #ffb347; box-shadow: none; animation: none; }
+@keyframes simpulse { 50% { opacity: .35; } }
+.Sim_Time { font: 12px var(--mono); min-width: 92px; padding: 0 6px; }
+.Sim_Btn { width: 36px; height: 32px; border-radius: 16px; display: flex; align-items: center; justify-content: center; }
+.Sim_Btn:hover { background: var(--panel2); }
+.Sim_Btn .ic { width: 17px; height: 17px; }
+.Sim_Bar:not(.Paused) .Sim_Play, .Sim_Bar.Paused .Sim_Pause { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+body.Simulating #cv { cursor: grab; }
+body.Simulating .Command_Line { opacity: .55; }
+
 /* update window */
 .Update { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; background: #0009; animation: fade .2s; }
 .Update_Box { width: min(400px, calc(100vw - 40px)); padding: 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); box-shadow: 0 20px 60px #000c; animation: pop .25s cubic-bezier(0, 1, 0, 1); }

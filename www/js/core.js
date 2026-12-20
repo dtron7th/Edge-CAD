@@ -2,6 +2,10 @@
 (function () {
     'use strict';
     var TAU = G.TAU;
+    // mouse wheel button anywhere in the app: no browser autoscroll, middle-click paste or "open in new window".
+    // Navigation code still gets the pointer events (they come before these).
+    document.addEventListener('mousedown', function (e) { if (e.button === 1) { e.preventDefault(); } }, true);
+    document.addEventListener('auxclick', function (e) { if (e.button === 1) { e.preventDefault(); } }, true);
     var App = window.EdgeCAD = {
         version: '1.0',
         docs: [], doc: null, tab: 'doc',
@@ -395,6 +399,7 @@
             if (lt[0] * k < 2) dash = [];
         }
         c.setLineDash(o.dash || dash);
+        if (e.type === 'joint') { if (App.physics) App.physics.drawJoint(c, e, o); return; }
         if (e.type === 'point') {
             var p = App.w2s(e.p);
             c.beginPath(); c.arc(p.x, p.y, 2, 0, TAU); c.fill();
@@ -567,12 +572,13 @@
         var selIds = {};
         d.sel.forEach(function (id) { selIds[id] = true; });
         if (App.req && App.req.kind === 'select') App.req.picked.forEach(function (e) { selIds[e.id] = true; });
-        var vb = { x1: App.s2w(0, App.ch).x, y1: App.s2w(0, App.ch).y, x2: App.s2w(App.cw, 0).x, y2: App.s2w(App.cw, 0).y };
+        var PH = App.physics, sim = PH && PH.active;
+        if (sim) PH.drawGround(c);
         d.ents.forEach(function (e) {
             var L = App.layer(e.layer);
             if (L.on === false) return;
             c.globalAlpha = L.locked ? 0.45 : 1;
-            App.drawEntity(c, e);
+            App.drawEntity(c, sim ? PH.shown(e) : e);
         });
         c.globalAlpha = 1;
         // rollover highlight
@@ -586,7 +592,7 @@
             c.globalAlpha = 1; App.drawEntity(c, e, { color: App.css['--select'], dash: [6, 4] });
         });
         // grips (noun-verb selection only)
-        if (!App.req || App.req.kind === 'gripdest') {
+        if ((!App.req || App.req.kind === 'gripdest') && !sim) {
             var gs = App.settings.gripSize * (App.mouse.touch ? 1.4 : 1);
             App.selected().forEach(function (e) {
                 if (!App.pickable(e)) return;
@@ -933,13 +939,14 @@
             var q = at(e);
             samples = [];
             if (App.settings.smoothView && count() === 0) App.stopFling && App.stopFling();
-            cv.setPointerCapture(e.pointerId);
+            try { cv.setPointerCapture(e.pointerId); } catch (x) { /* the pointer is already gone */ }
             App.mouse.touch = e.pointerType !== 'mouse';
             pts[e.pointerId] = { x: q.x, y: q.y };
             if (document.activeElement && document.activeElement.blur && document.activeElement.tagName === 'INPUT' && !App.mouse.touch) {
                 // keep the command line focused on desktop so typing still goes there
             }
             if (count() === 2) {
+                if (App.physics && App.physics.dragging()) App.physics.pointerUp();
                 var a = Object.values(pts);
                 gesture = { d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y), m: { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2 } };
                 samples = [];
@@ -948,8 +955,14 @@
             }
             if (count() > 2) return;
             if (e.button === 2) { downInfo = { right: true, x: q.x, y: q.y }; return; }
+            if (e.button === 1) e.preventDefault(); // wheel button: pan only, no browser autoscroll / paste
             var pan = e.button === 1 || App.panMode || App.spaceDown;
-            downInfo = { x: q.x, y: q.y, t: Date.now(), moved: false, pan: pan, last: { x: q.x, y: q.y } };
+            if (App.physics && App.physics.active) {
+                // running: drag objects with a finger or the mouse; drag empty space to pan
+                if (e.button === 0 && App.physics.pointerDown(App.s2w(q.x, q.y))) { downInfo = { sim: true }; return; }
+                pan = true;
+            }
+            downInfo = { x: q.x, y: q.y, t: Date.now(), moved: false, pan: pan, mid: e.button === 1, last: { x: q.x, y: q.y } };
             App.mouse.inside = true;
             if (!App.req && !App.cmd && !pan && e.button === 0) {
                 var gh = App.gripAt(q.x, q.y);
@@ -970,6 +983,7 @@
             }
             if (e.pointerType === 'mouse') App.mouse.touch = false;
             App.mouse.inside = true;
+            if (downInfo && downInfo.sim) { App.physics.pointerMove(App.s2w(q.x, q.y)); return; }
             if (downInfo && !downInfo.right) {
                 var dx = q.x - downInfo.x, dy = q.y - downInfo.y;
                 if (!downInfo.moved && Math.hypot(dx, dy) > (App.mouse.touch ? 10 : 4)) downInfo.moved = true;
@@ -993,9 +1007,13 @@
             if (gesture) { if (count() < 2) { gesture = null; downInfo = null; release(); } return; }
             if (!had || !downInfo) return;
             var di = downInfo; downInfo = null;
+            if (di.sim) { App.physics.pointerUp(); return; }
+            if (App.physics && App.physics.active) { if (di.pan && di.moved) release(); return; }
             if (e.type === 'pointercancel') { App.win = null; App.redraw(); return; }
             if (di.right) { App.submit(''); return; }
             if (di.pan && di.moved) { release(); return; }
+            // wheel button: it only pans; a click without moving never picks a point or an object
+            if (di.mid) { if (di.moved) release(); App.redraw(); return; }
             if (di.grip && !di.moved) return;
             if (App.win) {
                 var w = App.win; App.win = null;
@@ -1028,7 +1046,8 @@
             move(q.x, q.y);
         }, { passive: false });
         cv.addEventListener('dblclick', function (e) { if (e.button === 1) App.zoomExtents(); });
-        cv.addEventListener('auxclick', function (e) { if (e.button === 1 && e.detail === 2) App.zoomExtents(); });
+        cv.addEventListener('mousedown', function (e) { if (e.button === 1) e.preventDefault(); });
+        cv.addEventListener('auxclick', function (e) { if (e.button === 1) { e.preventDefault(); if (e.detail === 2) App.zoomExtents(); } });
     }
     function windowMode() { return !App.req || App.req.kind === 'select'; }
     function move(sx, sy) {
