@@ -609,15 +609,51 @@
                 });
             });
             body.appendChild(h('div', { class: 'Empty_Note', text: 'Type any command name or alias (like L, C, TR, O, F) in the command line and press Enter. Enter on an empty line repeats the last command.' }));
-        } else if (name === 'ai') {
-            $('#sideTitle').textContent = 'EDGE AI';
-            body.appendChild(h('div', { class: 'AI_Box' }, [icon('ai'), h('h3', { text: 'Advanced AI is coming to Edge CAD' }),
-                h('p', { text: 'This panel is where the Edge AI agent will work beside your drawing.' }),
-                h('ul', {}, ['Describe a part and let AI draw it', 'Clean up and dimension sketches', 'Physics and particle systems for your drawings', 'Ask questions about any drawing'].map(function (t) { return h('li', { text: t }); }))]));
-            body.appendChild(h('div', { class: 'AI_Input' }, [h('span', { text: 'Ask Edge AI to draw something...' }), h('span', { text: 'Coming soon', style: 'align-self:flex-end;font-size:11px' })]));
         }
     }
     UI.renderSide = renderSide;
+
+    // ================= Edge AI (bottom of the right panel) =================
+    function renderAI() {
+        var body = $('#aiBody');
+        if (!body || body.dataset.done) return;
+        body.dataset.done = '1';
+        body.appendChild(h('div', { class: 'AI_Box' }, [icon('ai'), h('h3', { text: 'Advanced AI is coming to Edge CAD' }),
+            h('p', { text: 'This is where the Edge AI agent will work beside your drawing.' }),
+            h('ul', {}, ['Describe a part and let AI draw it', 'Clean up and dimension sketches', 'Physics and particle systems for your drawings', 'Ask questions about any drawing'].map(function (t) { return h('li', { text: t }); }))]));
+        body.appendChild(h('div', { class: 'AI_Input' }, [h('span', { text: 'Ask Edge AI to draw something...' }), h('span', { text: 'Coming soon', style: 'align-self:flex-end;font-size:11px' })]));
+    }
+    function applyAI() {
+        var r = $('#right'), s = A.settings;
+        r.classList.toggle('AI_Collapsed', !!s.aiCollapsed);
+        $('#aiCollapse').title = s.aiCollapsed ? 'Expand' : 'Collapse';
+        if (s.aiH) r.style.setProperty('--ai-h', s.aiH + 'px'); else r.style.removeProperty('--ai-h');
+    }
+    UI.showAI = function () {
+        A.settings.right = true; A.settings.aiCollapsed = false; A.saveSettings();
+        layout();
+        var b = $('#aiPanel'); b.classList.remove('Flash'); void b.offsetWidth; b.classList.add('Flash');
+    };
+    function bindSplit() {
+        var sp = $('#rightSplit'), r = $('#right'), drag = null;
+        sp.addEventListener('pointerdown', function (e) {
+            if (A.settings.aiCollapsed) return;
+            e.preventDefault(); sp.setPointerCapture(e.pointerId); sp.classList.add('Drag');
+            drag = { y: e.clientY, h: $('#aiPanel').offsetHeight };
+        });
+        sp.addEventListener('pointermove', function (e) {
+            if (!drag) return;
+            var k = UI.zoom || 1, total = r.clientHeight;
+            var hgt = Math.max(36, Math.min(total - 120, drag.h - (e.clientY - drag.y) / k));
+            A.settings.aiH = Math.round(hgt); r.style.setProperty('--ai-h', A.settings.aiH + 'px');
+        });
+        var end = function () { if (!drag) return; drag = null; sp.classList.remove('Drag'); A.saveSettings(); };
+        sp.addEventListener('pointerup', end); sp.addEventListener('pointercancel', end);
+        sp.addEventListener('dblclick', function () { A.settings.aiH = 0; A.saveSettings(); applyAI(); });
+        var toggle = function (e) { if (e) e.stopPropagation(); A.settings.aiCollapsed = !A.settings.aiCollapsed; A.saveSettings(); applyAI(); };
+        $('#aiCollapse').addEventListener('click', toggle);
+        $('#aiHeader').addEventListener('click', function (e) { if (!e.target.closest('button')) toggle(); });
+    }
     UI.newLayer = async function () {
         var n = 1, d = A.doc;
         while (d.layers.some(function (l) { return l.name === 'Layer' + n; })) n++;
@@ -1056,7 +1092,7 @@
         $$('[data-act=toggle-ribbon]').forEach(function (b) { b.classList.toggle('On', s.ribbon); });
         $$('[data-act=toggle-right]').forEach(function (b) { b.classList.toggle('On', s.right); });
         $$('[data-act=toggle-side]').forEach(function (b) { b.classList.toggle('On', !!s.side); });
-        renderSide(); renderProps();
+        renderSide(); renderProps(); applyAI();
         setTimeout(A.resize, 0);
     }
     UI.layout = layout;
@@ -1162,6 +1198,7 @@
     function init() {
         hydrateIcons(document);
         UI.applyScale();
+        if (A.settings.side === 'ai') A.settings.side = null;
         window.addEventListener('resize', function () { clearTimeout(init.rt); init.rt = setTimeout(function () { if (A.settings.uiScale === 'auto') UI.applyScale(); else { UI.narrowCheck(); } }, 150); });
         if (innerWidth / (UI.scalePercent() / 100) < 1150) {
             // on a small screen the panels are drawers: start with the drawing area clear
@@ -1173,7 +1210,7 @@
             A.saveSettings();
         }
         UI.applyStyle(A.settings.style);
-        buildMenuBar(); buildNav(); bindCommandLine(); bindSearch();
+        buildMenuBar(); buildNav(); bindCommandLine(); bindSearch(); renderAI(); bindSplit();
         $$('[data-side]').forEach(function (b) { b.addEventListener('click', function () { UI.setSide(A.settings.side === b.dataset.side ? null : b.dataset.side); }); });
         $$('[data-act]').forEach(function (b) {
             b.addEventListener('click', function () {
@@ -1182,7 +1219,7 @@
                 else if (a === 'toggle-right') UI.toggle('right');
                 else if (a === 'toggle-ribbon') UI.toggle('ribbon');
                 else if (a === 'settings') UI.openSettings();
-                else if (a === 'side-ai') UI.setSide('ai');
+                else if (a === 'show-ai') UI.showAI();
             });
         });
         A.attach($('#cv'));

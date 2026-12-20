@@ -31,7 +31,7 @@
             <button class="Icon_Button" data-act="toggle-ribbon" title="Show or hide the ribbon" aria-label="Ribbon" data-icon="bottombar"></button>
             <button class="Icon_Button" data-act="toggle-right" title="Show or hide properties" aria-label="Properties" data-icon="rightbar"></button>
             <span class="Avatar" title="Edge CAD">EC</span>
-            <button class="Pill_Button" data-act="side-ai" title="Edge AI is coming soon">Edge AI <span class="Pill_Tag">Soon</span></button>
+            <button class="Pill_Button" data-act="show-ai" title="Edge AI is coming soon">Edge AI <span class="Pill_Tag">Soon</span></button>
         </div>
     </header>
 
@@ -41,7 +41,7 @@
             <button class="Activity_Button" data-side="explorer" title="Explorer: drawings" data-icon="files"></button>
             <button class="Activity_Button" data-side="layers" title="Layer properties" data-icon="layers"></button>
             <button class="Activity_Button" data-side="commands" title="All commands" data-icon="search"></button>
-            <button class="Activity_Button" data-side="ai" title="Edge AI (coming soon)" data-icon="ai"><span class="Badge">1</span></button>
+            <button class="Activity_Button" data-act="show-ai" title="Edge AI (coming soon)" data-icon="ai"><span class="Badge">1</span></button>
             <div class="Activity_Spacer"></div>
             <button class="Activity_Button" data-act="settings" title="Settings" data-icon="settings"></button>
         </nav>
@@ -79,10 +79,17 @@
             <div class="Settings_Page" id="settingsPage" hidden></div>
         </section>
 
-        <!-- ================= PROPERTIES (right) ================= -->
+        <!-- ================= RIGHT PANEL: properties on top, Edge AI below (drag the divider) ================= -->
         <aside class="Right_Panel" id="right">
-            <div class="Panel_Header"><span>PROPERTIES</span><div class="Panel_Actions"><button class="Icon_Button Small" data-act="toggle-right" title="Close" data-icon="close"></button></div></div>
-            <div class="Panel_Body" id="propsBody"></div>
+            <div class="Right_Top">
+                <div class="Panel_Header"><span>PROPERTIES</span><div class="Panel_Actions"><button class="Icon_Button Small" data-act="toggle-right" title="Close" data-icon="close"></button></div></div>
+                <div class="Panel_Body" id="propsBody"></div>
+            </div>
+            <div class="Right_Split" id="rightSplit" title="Drag to resize"><span></span></div>
+            <div class="Right_Bottom" id="aiPanel">
+                <div class="Panel_Header AI_Header" id="aiHeader"><span class="AI_Title"><span data-icon="ai"></span>EDGE AI</span><div class="Panel_Actions"><button class="Icon_Button Small" id="aiCollapse" title="Collapse" data-icon="chevdown"></button></div></div>
+                <div class="Panel_Body" id="aiBody"></div>
+            </div>
         </aside>
     </div>
 
