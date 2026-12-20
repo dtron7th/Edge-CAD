@@ -19,7 +19,7 @@
         lwt: true, precision: 2, ltscale: 1, textH: 2.5, dimH: 2.5, hatchScale: 1, hatchPattern: 'ANSI31',
         polygonSides: 6, filletR: 0, chamferD1: 1, chamferD2: 1, offsetD: 10,
         style: 'devin-dark', customStyles: {}, ribbon: true, cmdline: true, side: 'explorer', right: true,
-        crosshair: true, gripSize: 8, aperture: 12
+        crosshair: true, gripSize: 8, aperture: 12, uiScale: 'auto'
     };
     App.loadSettings = function () {
         var s = {};
@@ -269,12 +269,24 @@
         App.resize();
         bindInput(canvas);
     };
+    // UI Scale: the page is zoomed with CSS zoom (like Barn IDE). The canvas keeps working in its own
+    // unzoomed CSS pixels; pointer positions are divided by the measured zoom.
+    App.uiZoom = 1;
+    App.measureZoom = function () {
+        var c = App.canvas;
+        if (!c || !c.clientWidth) return App.uiZoom;
+        var r = c.getBoundingClientRect();
+        App.uiZoom = r.width / c.clientWidth || 1;
+        return App.uiZoom;
+    };
     App.resize = function () {
-        var c = App.canvas, r = c.parentElement.getBoundingClientRect();
+        var c = App.canvas, p = c.parentElement;
         dpr = window.devicePixelRatio || 1;
-        App.cw = Math.max(1, r.width); App.ch = Math.max(1, r.height);
-        c.width = Math.round(App.cw * dpr); c.height = Math.round(App.ch * dpr);
+        App.cw = Math.max(1, p.clientWidth); App.ch = Math.max(1, p.clientHeight);
         c.style.width = App.cw + 'px'; c.style.height = App.ch + 'px';
+        var k = App.measureZoom();
+        App.px = dpr * k; // device pixels per canvas pixel
+        c.width = Math.round(App.cw * App.px); c.height = Math.round(App.ch * App.px);
         if (App.doc && App.doc.needsExtents) { App.doc.needsExtents = false; App.zoomExtents(); }
         App.draw();
     };
@@ -487,7 +499,8 @@
     App.draw = function () {
         if (!ctx || !App.doc) return;
         var c = ctx, d = App.doc;
-        c.setTransform(dpr, 0, 0, dpr, 0, 0);
+        var px = App.px || dpr;
+        c.setTransform(px, 0, 0, px, 0, 0);
         c.globalAlpha = 1;
         c.fillStyle = App.css['--canvas'] || '#1b1f26';
         c.fillRect(0, 0, App.cw, App.ch);
@@ -838,13 +851,20 @@
 
     // ---------- input ----------
     function bindInput(cv) {
-        var pts = {}, downInfo = null, gesture = null;
+        var pts = {}, downInfo = null, gesture = null, rect = null;
+        // position inside the canvas in canvas pixels, whatever the UI Scale is
+        var at = function (e) {
+            if (!rect || e.type === 'pointerdown' || e.type === 'wheel') rect = cv.getBoundingClientRect();
+            var k = App.uiZoom || 1;
+            return { x: (e.clientX - rect.left) / k, y: (e.clientY - rect.top) / k };
+        };
         var count = function () { return Object.keys(pts).length; };
         cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
         cv.addEventListener('pointerdown', function (e) {
+            var q = at(e);
             cv.setPointerCapture(e.pointerId);
             App.mouse.touch = e.pointerType !== 'mouse';
-            pts[e.pointerId] = { x: e.offsetX, y: e.offsetY };
+            pts[e.pointerId] = { x: q.x, y: q.y };
             if (document.activeElement && document.activeElement.blur && document.activeElement.tagName === 'INPUT' && !App.mouse.touch) {
                 // keep the command line focused on desktop so typing still goes there
             }
@@ -855,18 +875,19 @@
                 return;
             }
             if (count() > 2) return;
-            if (e.button === 2) { downInfo = { right: true, x: e.offsetX, y: e.offsetY }; return; }
+            if (e.button === 2) { downInfo = { right: true, x: q.x, y: q.y }; return; }
             var pan = e.button === 1 || App.panMode || App.spaceDown;
-            downInfo = { x: e.offsetX, y: e.offsetY, t: Date.now(), moved: false, pan: pan, last: { x: e.offsetX, y: e.offsetY } };
+            downInfo = { x: q.x, y: q.y, t: Date.now(), moved: false, pan: pan, last: { x: q.x, y: q.y } };
             App.mouse.inside = true;
             if (!App.req && !App.cmd && !pan && e.button === 0) {
-                var gh = App.gripAt(e.offsetX, e.offsetY);
+                var gh = App.gripAt(q.x, q.y);
                 if (gh) { downInfo.grip = true; App.gripEdit(gh); } // drag the grip, or tap it then tap the new spot
             }
-            move(e.offsetX, e.offsetY);
+            move(q.x, q.y);
         });
         cv.addEventListener('pointermove', function (e) {
-            if (pts[e.pointerId]) pts[e.pointerId] = { x: e.offsetX, y: e.offsetY };
+            var q = at(e);
+            if (pts[e.pointerId]) pts[e.pointerId] = { x: q.x, y: q.y };
             if (gesture && count() >= 2) {
                 var a = Object.values(pts), d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y), m = { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2 };
                 var v = App.doc.view;
@@ -879,23 +900,24 @@
             if (e.pointerType === 'mouse') App.mouse.touch = false;
             App.mouse.inside = true;
             if (downInfo && !downInfo.right) {
-                var dx = e.offsetX - downInfo.x, dy = e.offsetY - downInfo.y;
+                var dx = q.x - downInfo.x, dy = q.y - downInfo.y;
                 if (!downInfo.moved && Math.hypot(dx, dy) > (App.mouse.touch ? 10 : 4)) downInfo.moved = true;
                 if (downInfo.moved && downInfo.pan) {
                     var vv = App.doc.view;
-                    vv.cx -= (e.offsetX - downInfo.last.x) / vv.scale; vv.cy += (e.offsetY - downInfo.last.y) / vv.scale;
-                    downInfo.last = { x: e.offsetX, y: e.offsetY };
+                    vv.cx -= (q.x - downInfo.last.x) / vv.scale; vv.cy += (q.y - downInfo.last.y) / vv.scale;
+                    downInfo.last = { x: q.x, y: q.y };
                     App.redraw(); App.emit('view');
                     return;
                 }
                 if (downInfo.moved && windowMode() && !downInfo.grip) {
-                    if (!App.win) App.win = { a: { x: downInfo.x, y: downInfo.y }, b: { x: e.offsetX, y: e.offsetY } };
-                    if (App.win) App.win.b = { x: e.offsetX, y: e.offsetY };
+                    if (!App.win) App.win = { a: { x: downInfo.x, y: downInfo.y }, b: { x: q.x, y: q.y } };
+                    if (App.win) App.win.b = { x: q.x, y: q.y };
                 }
             }
-            move(e.offsetX, e.offsetY);
+            move(q.x, q.y);
         });
         var up = function (e) {
+            var q = at(e);
             var had = !!pts[e.pointerId];
             delete pts[e.pointerId];
             if (gesture) { if (count() < 2) { gesture = null; downInfo = null; } return; }
@@ -920,7 +942,7 @@
                 App.redraw();
                 return;
             }
-            pick(e.offsetX, e.offsetY, e);
+            pick(q.x, q.y, e);
             if (App.mouse.touch && !App.req) { App.mouse.inside = false; App.snapHit = null; App.redraw(); }
         };
         cv.addEventListener('pointerup', up);
@@ -929,10 +951,11 @@
             if (e.pointerType === 'mouse' && !downInfo) { App.mouse.inside = false; App.hover = null; App.snapHit = null; App.redraw(); }
         });
         cv.addEventListener('wheel', function (e) {
+            var q = at(e);
             e.preventDefault();
             var f = Math.pow(1.0018, -e.deltaY * (e.deltaMode === 1 ? 30 : 1));
-            App.zoomAt(e.offsetX, e.offsetY, f);
-            move(e.offsetX, e.offsetY);
+            App.zoomAt(q.x, q.y, f);
+            move(q.x, q.y);
         }, { passive: false });
         cv.addEventListener('dblclick', function (e) { if (e.button === 1) App.zoomExtents(); });
         cv.addEventListener('auxclick', function (e) { if (e.button === 1 && e.detail === 2) App.zoomExtents(); });

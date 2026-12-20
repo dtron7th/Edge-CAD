@@ -49,17 +49,60 @@
         A.readCss();
     };
 
+    // ================= UI scale (like Barn IDE's UI Scale) =================
+    // The whole interface is zoomed: menus, ribbon, panels, dialogs. 'auto' picks a size from the screen.
+    UI.zoom = 1;
+    UI.autoScale = function () {
+        var coarse = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+        if (!coarse) return 100;
+        // tablets: aim for a layout about 1180px wide so buttons are a comfortable size to tap
+        var z = Math.round(innerWidth / 1180 * 20) * 5;
+        return Math.max(100, Math.min(160, z));
+    };
+    UI.scalePercent = function () {
+        var v = A.settings.uiScale;
+        return v === 'auto' || !+v ? UI.autoScale() : Math.max(50, Math.min(200, Math.round(+v)));
+    };
+    UI.applyScale = function () {
+        var z = UI.scalePercent() / 100, root = document.documentElement.style;
+        root.zoom = z === 1 ? '' : String(z);
+        root.setProperty('--z', String(z));
+        UI.closePopups && UI.closePopups();
+        requestAnimationFrame(function () {
+            UI.zoom = A.measureZoom ? A.measureZoom() : z;
+            UI.narrowCheck();
+            if (A.resize) A.resize();
+        });
+    };
+    // narrow screens (after scaling): the side panel and properties slide over the drawing instead of squeezing it
+    UI.narrowCheck = function () {
+        var narrow = innerWidth / (UI.zoom || 1) < 1150;
+        var was = document.body.classList.contains('Narrow');
+        document.body.classList.toggle('Narrow', narrow);
+        return narrow && !was;
+    };
+    UI.setScale = function (v) {
+        A.settings.uiScale = v; A.saveSettings(); UI.applyScale();
+        A.toast('UI scale ' + UI.scalePercent() + '%' + (v === 'auto' ? ' (auto)' : ''));
+        if (A.tab === 'settings') setTimeout(buildSettings, 50);
+    };
+    A.define('UISCALEUP', [], function () { UI.setScale(Math.min(200, UI.scalePercent() + 10)); }, { instant: true, label: 'Increase UI Scale' });
+    A.define('UISCALEDOWN', [], function () { UI.setScale(Math.max(50, UI.scalePercent() - 10)); }, { instant: true, label: 'Decrease UI Scale' });
+    A.define('UISCALERESET', ['UISCALE'], function () { UI.setScale('auto'); }, { instant: true, label: 'Reset UI Scale' });
+
     // ================= popups =================
     var layer = function () { return $('#popups'); };
     UI.closePopups = function () { layer().innerHTML = ''; $$('.Open').forEach(function (e) { e.classList.remove('Open'); }); };
     function place(el, anchor, opts) {
         opts = opts || {};
         layer().appendChild(el);
-        var r = anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : anchor, w = el.offsetWidth, hh = el.offsetHeight;
+        // screen positions are zoomed by the UI Scale; work in screen pixels, then divide for CSS
+        var k = UI.zoom || 1;
+        var r = anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : anchor, w = el.offsetWidth * k, hh = el.offsetHeight * k;
         var x = opts.right ? r.right - w : r.left, y = r.bottom + 4;
         if (x + w > innerWidth - 6) x = innerWidth - w - 6;
         if (y + hh > innerHeight - 6) y = Math.max(6, r.top - hh - 4);
-        el.style.left = Math.max(6, x) + 'px'; el.style.top = y + 'px';
+        el.style.left = Math.max(6, x) / k + 'px'; el.style.top = y / k + 'px';
     }
     document.addEventListener('pointerdown', function (e) {
         if (!e.target.closest('.Menu, .Color_Picker, .Modal_Back, [data-menu], .R_Split_Arrow, .R_Combo, .Prop_Btn, .Var_Row button, .Swatch_Btn, .Search_Results, #cmdSearch')) UI.closePopups();
@@ -192,7 +235,9 @@
             { label: 'Ribbon', icon: 'bottombar', fn: function () { UI.toggle('ribbon'); }, check: 'ribbon' },
             { label: 'Side panel', icon: 'sidebar', fn: function () { UI.toggleSide(); }, checkFn: function () { return !!A.settings.side; } },
             { label: 'Properties', icon: 'rightbar', fn: function () { UI.toggle('right'); }, check: 'right' },
-            { label: 'Command line', icon: 'keyboard', fn: function () { UI.toggle('cmdline'); }, check: 'cmdline' }
+            { label: 'Command line', icon: 'keyboard', fn: function () { UI.toggle('cmdline'); }, check: 'cmdline' }, '-',
+            { label: 'Increase UI Scale', icon: 'zoomin', cmd: 'UISCALEUP', key: 'Ctrl+=' }, { label: 'Decrease UI Scale', icon: 'zoomout', cmd: 'UISCALEDOWN', key: 'Ctrl+-' },
+            { label: 'Reset UI Scale (auto)', icon: 'zoomext', cmd: 'UISCALERESET', key: 'Ctrl+0' }
         ],
         Draw: [
             ['LINE', 'Line', 'line'], ['PLINE', 'Polyline', 'pline'], ['CIRCLE', 'Circle', 'circle'], ['ARC', 'Arc', 'arc'], ['RECTANG', 'Rectangle', 'rect'],
@@ -969,7 +1014,19 @@
             setRow('Linetype scale', 'Scale of dashes for Dashed, Center, Hidden...', numIn('ltscale', 0.0001)),
             setRow('Grip size', 'Size of the blue grips on selected objects', numIn('gripSize', 4, 1))
         ])]));
+        var pct = UI.scalePercent(), isAuto = s.uiScale === 'auto';
+        var scaleIn = h('input', { type: 'number', min: 50, max: 200, step: 5, value: pct, inputmode: 'numeric', style: 'width:76px' });
+        scaleIn.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') scaleIn.blur(); });
+        scaleIn.addEventListener('change', function () { var v = parseInt(scaleIn.value, 10); if (v >= 50 && v <= 200) UI.setScale(v); else scaleIn.value = UI.scalePercent(); });
+        var scaleRange = h('input', { type: 'range', min: 50, max: 200, step: 5, value: pct, style: 'width:160px;accent-color:var(--accent)' });
+        scaleRange.addEventListener('input', function () { scaleIn.value = scaleRange.value; });
+        scaleRange.addEventListener('change', function () { UI.setScale(+scaleRange.value); });
+        var stepBtn = function (txt, d) { var b = h('button', { class: 'Button', text: txt, style: 'width:34px;padding:0' }); b.addEventListener('click', function () { UI.setScale(Math.max(50, Math.min(200, UI.scalePercent() + d))); }); return b; };
+        var autoBtn = h('button', { class: 'Button' + (isAuto ? ' Primary' : ''), text: 'Auto' });
+        autoBtn.addEventListener('click', function () { UI.setScale('auto'); });
+        var scaleCtl = h('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end' }, [stepBtn('\u2212', -10), scaleRange, stepBtn('+', 10), scaleIn, h('span', { text: '%' }), autoBtn]);
         inner.appendChild(h('div', { class: 'Set_Section' }, [h('h2', { text: 'Interface' }), h('div', { class: 'Set_Card' }, [
+            setRow('UI Scale', 'Scales the whole Edge CAD interface in percent: menus, ribbon, panels and dialogs. 100 is normal size; try 80 to fit more on screen or 125 for bigger buttons. Auto picks a size for this screen' + (isAuto ? ' (now ' + pct + '%).' : '.') + ' Ctrl + / Ctrl \u2212 / Ctrl 0 also work.', scaleCtl),
             setRow('Ribbon', 'AutoCAD style tool ribbon', sw('ribbon', layout)),
             setRow('Command line', 'Floating command line at the bottom of the drawing', sw('cmdline', layout)),
             setRow('Properties panel', 'Right-hand properties palette', sw('right', layout))
@@ -1061,6 +1118,9 @@
         if (globalKeys(e)) return;
         var k = e.key, ctrl = e.ctrlKey || e.metaKey;
         if (ctrl) {
+            if (k === '=' || k === '+') { e.preventDefault(); A.run('UISCALEUP'); return; }
+            if (k === '-') { e.preventDefault(); A.run('UISCALEDOWN'); return; }
+            if (k === '0') { e.preventDefault(); A.run('UISCALERESET'); return; }
             var map = { z: 'UNDO', y: 'REDO', s: e.shiftKey ? 'SAVEAS' : 'SAVE', o: 'OPEN', n: 'NEW', a: 'SELECTALL', c: 'COPYCLIP', v: 'PASTECLIP', w: 'CLOSE', p: '@search' };
             var c = map[k.toLowerCase()];
             if (c) { e.preventDefault(); if (c === '@search') UI.focusSearch(); else A.run(c); }
@@ -1101,6 +1161,12 @@
     function hydrateIcons(root) { $$('[data-icon]', root).forEach(function (el) { if (!el.firstChild || el.dataset.icon !== el.dataset.done) { el.innerHTML = I[el.dataset.icon] || ''; el.dataset.done = el.dataset.icon; } }); }
     function init() {
         hydrateIcons(document);
+        UI.applyScale();
+        window.addEventListener('resize', function () { clearTimeout(init.rt); init.rt = setTimeout(function () { if (A.settings.uiScale === 'auto') UI.applyScale(); else { UI.narrowCheck(); } }, 150); });
+        if (innerWidth / (UI.scalePercent() / 100) < 1150) {
+            // on a small screen the panels are drawers: start with the drawing area clear
+            A.settings.side = null; A.settings.right = false;
+        }
         if (!localStorage.getItem('edgecad.settings')) {
             // first launch: on a tablet-sized screen start with the side panel closed so the drawing area is big
             A.settings.side = innerWidth >= 1400 ? 'explorer' : null;

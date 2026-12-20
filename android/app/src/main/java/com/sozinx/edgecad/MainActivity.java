@@ -12,6 +12,11 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Android's own font size setting would only enlarge the text inside the web view, not the buttons around it,
+        // so labels overlap. Keep text at 100%; Edge CAD's Settings > UI Scale sizes the whole interface instead.
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().getSettings().setTextZoom(100);
+        }
         fullScreen();
     }
 

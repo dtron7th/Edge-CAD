@@ -46,7 +46,8 @@ button { background: none; border: none; cursor: pointer; }
 .ic .g { fill: var(--icon-accent); stroke: none; }
 .ic.logo { fill: var(--text); stroke: none; }
 
-.App { display: flex; flex-direction: column; width: 100vw; height: 100dvh; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+:root { --z: 1; }
+.App { display: flex; flex-direction: column; width: calc(100vw / var(--z)); height: calc(100vh / var(--z)); height: calc(100dvh / var(--z)); padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
 
 /* ================= title bar ================= */
 .Bar_Title { height: 40px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 8px; background: var(--bar); border-bottom: 1px solid var(--border); }
@@ -335,6 +336,13 @@ select { background: var(--panel); border: 1px solid var(--border); border-radiu
 .AI_Box ul { color: var(--text-dim); font-size: 12px; padding-left: 16px; display: flex; flex-direction: column; gap: 4px; }
 .AI_Input { margin: 0 14px; height: 84px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel2); padding: 10px; color: var(--text-dim); font-size: 12px; display: flex; flex-direction: column; justify-content: space-between; opacity: 0.7; }
 
+/* narrow screens (set by the UI Scale code): side panel and properties slide over the drawing */
+.Body { position: relative; }
+body.Narrow .Side_Panel { position: absolute; left: 48px; top: 0; bottom: 0; z-index: 30; width: min(280px, calc(100% - 60px)); box-shadow: 12px 0 30px #0008; }
+body.Narrow .Right_Panel { position: absolute; right: 0; top: 0; bottom: 0; z-index: 30; width: min(280px, calc(100% - 60px)); box-shadow: -12px 0 30px #0008; }
+body.Narrow .Bar_Name { display: none; }
+body.Narrow .Bar_Title_Center { flex-basis: 220px; }
+
 /* responsive: tablets in portrait / narrow windows */
 @media (max-width: 1100px) {
     .Right_Panel { width: 230px; }
@@ -343,7 +351,9 @@ select { background: var(--panel); border: 1px solid var(--border); border-radiu
 }
 @media (max-width: 1150px) { .Command_Search kbd { display: none; } }
 @media (max-width: 900px) {
-    .Menu_Bar, .Bar_Name, kbd { display: none; }
+    .Bar_Name, kbd { display: none; }
+    .Menu_Item { padding: 0 6px; }
+    .Pill_Tag { display: none; }
     .Bar_Title_Center { flex-basis: 260px; }
     .Status_Coords { min-width: 120px; }
 }
