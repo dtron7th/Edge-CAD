@@ -167,13 +167,22 @@
                 E.prims(e).forEach(function (prim) {
                     var sm = G.samplePrim(prim, [], 0.02).map(function (q) { return { x: q.x / upm, y: q.y / upm }; }), o = [];
                     sm.forEach(function (q) { if (!o.length || G.dist(o[o.length - 1], q) >= minD) o.push(q); });
-                    if (o.length >= 2) chains.push(o);
+                    if (o.length < 2) return;
+                    if (u.kind !== 'dynamic') { chains.push(o); return; }
+                    // a moving line is a thin solid bar (chains have no mass, so they could not turn)
+                    var ht = Math.max(1.5, (+e.lw > 0 ? +e.lw * 2 : 0)) / upm;
+                    for (var i = 1; i < o.length; i++) {
+                        var a = o[i - 1], q = o[i], L = G.dist(a, q);
+                        if (L < 1e-6) continue;
+                        var ang = Math.atan2(q.y - a.y, q.x - a.x), hx = L / 2 + ht;
+                        tris.push({ bar: true, c: { x: (a.x + q.x) / 2, y: (a.y + q.y) / 2 }, hx: hx, hy: ht, ang: ang });
+                    }
                 });
             });
             // body origin: center of mass of the solid parts (or the middle of the outline for thin shapes)
             var ax = 0, ay = 0, aa = 0;
             circles.forEach(function (c) { var a = Math.PI * c.r * c.r; ax += c.x * a; ay += c.y * a; aa += a; });
-            tris.forEach(function (t) { var a = Math.abs(G.polyArea(t)), c = centroid(t); ax += c.x * a; ay += c.y * a; aa += a; });
+            tris.forEach(function (t) { var a = t.bar ? 4 * t.hx * t.hy : Math.abs(G.polyArea(t)), c = t.bar ? t.c : centroid(t); ax += c.x * a; ay += c.y * a; aa += a; });
             var o;
             if (aa > 0) o = { x: ax / aa, y: ay / aa };
             else if (u.kind === 'static') o = { x: 0, y: 0 };
@@ -181,7 +190,7 @@
             try {
                 var body = world.createBody({ type: u.kind, position: V(o.x, o.y), angularDamping: 0.05 }), made = 0;
                 circles.forEach(function (c) { body.createFixture(new pl.Circle(V(c.x - o.x, c.y - o.y), c.r), fix); made++; });
-                tris.forEach(function (t) { try { body.createFixture(new pl.Polygon(t.map(function (q) { return V(q.x - o.x, q.y - o.y); })), fix); made++; } catch (err) { /* sliver */ } });
+                tris.forEach(function (t) { if (t.bar) { try { body.createFixture(new pl.Box(t.hx, t.hy, V(t.c.x - o.x, t.c.y - o.y), t.ang), fix); made++; } catch (err) { /* tiny */ } return; } try { body.createFixture(new pl.Polygon(t.map(function (q) { return V(q.x - o.x, q.y - o.y); })), fix); made++; } catch (err) { /* sliver */ } });
                 chains.forEach(function (ch) { try { body.createFixture(new pl.Chain(ch.map(function (q) { return V(q.x - o.x, q.y - o.y); }), false), fix); made++; } catch (err) { /* too short */ } });
                 if (!made) { world.destroyBody(body); return; }
                 var p0 = { x: o.x * upm, y: o.y * upm };
@@ -199,6 +208,22 @@
                 var bb = E.bbox(bodies[id].e), tol = Math.max(hb.x2 - hb.x1, hb.y2 - hb.y1) * 0.02 + 1e-6;
                 if (Math.abs(bb.x1 - hb.x1) < tol && Math.abs(bb.y1 - hb.y1) < tol && Math.abs(bb.x2 - hb.x2) < tol && Math.abs(bb.y2 - hb.y2) < tol) followers[h.id] = +id;
             });
+        });
+        // parts that spin on a pin to the background (cranks, wheels, arms) sweep a circle:
+        // put the ground below that circle so a turning crank never scrapes it
+        d.ents.forEach(function (j) {
+            if (j.type !== 'joint' || (j.kind !== 'hinge' && j.kind !== 'motor')) return;
+            var ba = j.a != null && bodies[j.a], bb = j.b != null && bodies[j.b];
+            if (!!ba === !!bb) return;
+            var body = (ba || bb).body;
+            if (body.getType() !== 'dynamic') return;
+            var r = 0;
+            Object.keys(bodies).forEach(function (id) {
+                if (bodies[id].body !== body) return;
+                var b = E.bbox(bodies[id].e);
+                [[b.x1, b.y1], [b.x2, b.y1], [b.x1, b.y2], [b.x2, b.y2]].forEach(function (q) { r = Math.max(r, Math.hypot(q[0] - j.p.x, q[1] - j.p.y)); });
+            });
+            minY = Math.min(minY, j.p.y - r);
         });
         P.groundY = null;
         if (W.ground && isFinite(minY)) {
