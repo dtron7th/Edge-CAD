@@ -625,3 +625,7 @@ body.P_Brush #cv { cursor: cell; }
 .MT_ChemKeys { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 14px; border-bottom: 1px solid var(--border); }
 .MT_ChemKeys button { min-width: 34px; height: 30px; padding: 0 8px; border-radius: 6px; background: var(--panel2); border: 1px solid var(--border); font: 15px "Cambria Math", "Segoe UI Symbol", var(--font); }
 .MT_ChemKeys button:hover { border-color: var(--accent); }
+.Chem.Sel_Mode .Ch_View { cursor: crosshair; }
+.Ch_N.Sel .Ch_H { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, #fff 55%, var(--accent)); }
+.Ch_SelCount { color: #fff !important; background: color-mix(in srgb, var(--accent) 30%, #222) !important; border-color: var(--accent) !important; }
+@media (max-width: 1150px) { .Ch_Tog span { display: none; } .Ch_Tog { padding: 0 8px; } .Ch_Crumb > span:not(.Ch_Tag), .Ch_Crumb > i { display: none; } }

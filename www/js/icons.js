@@ -82,6 +82,8 @@ window.ICONS = (function () {
         math: s('<path d="M17 4H7l5.5 8L7 20h10"/><path class="a" d="M16.5 10.5l4 4M20.5 10.5l-4 4M3 8.5h4M5 6.5v4"/>'),
         psim: s('<path d="M4 9v9.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V9"/><path class="a" d="M4 16.5c2.5-1.6 5-1.6 8 0s5.5 1.6 8 0"/><circle class="a" cx="8" cy="4.5" r="1"/><circle class="a" cx="12.5" cy="3" r="1"/><circle class="a" cx="11" cy="7.5" r="1"/><circle class="a" cx="15.5" cy="6.5" r="1"/><circle cx="8.5" cy="18.5" r=".6"/><circle cx="14" cy="19" r=".6"/>'),
         newsheet: s('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path class="a" d="M12 11v6M9 14h6"/>'),
+        marquee: s('<path d="M4 8V5a1 1 0 0 1 1-1h3M12 4h2M18 4h1a1 1 0 0 1 1 1v1M20 10v2M4 12v2M4 18v1a1 1 0 0 0 1 1h1M10 20h2"/><path class="a" d="M14 14l7 2.5-3 1.2-1.2 3z"/>'),
+        selall: s('<rect x="3.5" y="3.5" width="7" height="7" rx="1.2"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.2"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.2"/><rect class="a" x="13.5" y="13.5" width="7" height="7" rx="1.2"/>'),
         send: s('<path d="M4 12l16-8-6 16-2.5-6.5z"/><path class="a" d="M11.5 13.5L20 4"/>'),
         plus: s('<path d="M12 5v14M5 12h14"/>'),
         trash: s('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),

@@ -51,7 +51,7 @@
     var ORDER = ['Source', 'Material', 'Force', 'Interaction', 'Appearance', 'Math', 'Output'];
 
     // ---------- state ----------
-    var el = null, view = { x: 80, y: 60, s: 1 }, sel = {}, undo = [], redo = [], ai = true, snap = true, zoomK = 1;
+    var el = null, view = { x: 80, y: 60, s: 1 }, sel = {}, undo = [], redo = [], ai = true, snap = true, zoomK = 1, selMode = false;
     // the drawing keeps a book of sheets; each sheet is its own node graph
     var book = function () {
         var d = A.doc;
@@ -249,7 +249,7 @@
         try { v.setPointerCapture(e.pointerId); } catch (err) { /* ok */ }
         var ids = Object.keys(ptrs);
         if (ids.length === 2) { // pinch
-            clearTimeout(lp); temp = null;
+            clearTimeout(lp); temp = null; el.querySelector('.Ch_Box').style.display = 'none';
             var a = ptrs[ids[0]], b = ptrs[ids[1]];
             act = { type: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y), s0: view.s, c0: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, v0: { x: view.x, y: view.y } };
             return;
@@ -267,15 +267,16 @@
         }
         if (nd) {
             var nid = +nd.dataset.id;
-            if (e.shiftKey || e.ctrlKey || e.metaKey) { if (sel[nid]) delete sel[nid]; else sel[nid] = 1; }
-            else if (!sel[nid]) { sel = {}; sel[nid] = 1; }
+            var toggle = e.shiftKey || e.ctrlKey || e.metaKey || selMode, was = !!sel[nid];
+            if (toggle) { if (was) delete sel[nid]; else sel[nid] = 1; }
+            else if (!was) { sel = {}; sel[nid] = 1; }
             markSel();
             var start = {}; graph().nodes.forEach(function (n) { if (sel[n.id]) start[n.id] = { x: n.x, y: n.y }; });
-            act = { type: 'move', p0: p, start: start, moved: false };
+            act = { type: 'move', p0: p, start: start, moved: false, id: nid, narrow: !toggle && was };
             return;
         }
         // empty space: pan (touch / mouse); shift = box select; long-press = Add menu
-        if (e.shiftKey) { act = { type: 'box', p0: p }; return; }
+        if (e.shiftKey || selMode) { act = { type: 'box', p0: p, add: e.shiftKey || selMode }; return; }
         act = { type: 'pan', p0: p, v0: { x: view.x, y: view.y }, moved: false, tap: true };
         clearTimeout(lp);
         lp = setTimeout(function () { if (act && act.type === 'pan' && !act.moved) { act = null; openMenu(p); } }, 520);
@@ -323,6 +324,7 @@
         if (act.type === 'pinch') { if (!Object.keys(ptrs).length) act = null; return; }
         if (act.type === 'pan' && act.tap && !act.moved) { sel = {}; markSel(); }
         if (act.type === 'move' && act.moved) changed();
+        if (act.type === 'move' && !act.moved && act.narrow) { sel = {}; sel[act.id] = 1; markSel(); } // tap one node of a selection: select just it
         if (act.type === 'wire') {
             var hit = document.elementFromPoint(e.clientX, e.clientY), sk = hit && hit.closest('.Ch_Sk'), nd = hit && hit.closest('.Ch_N');
             if (sk && nd) {
@@ -334,6 +336,7 @@
             if (act.pushed && !act.done) changed(); // wire pulled off and dropped: it stays removed
             temp = null; render();
         }
+        if (act.type === 'box' && !act.p1 && !e.shiftKey) { sel = {}; markSel(); }
         if (act.type === 'box' && act.p1) {
             el.querySelector('.Ch_Box').style.display = 'none';
             var a = toWorld(act.p0), b = toWorld(act.p1), x1 = Math.min(a.x, b.x), x2 = Math.max(a.x, b.x), y1 = Math.min(a.y, b.y), y2 = Math.max(a.y, b.y);
@@ -346,6 +349,7 @@
         el.querySelectorAll('.Ch_N').forEach(function (d) { d.classList.toggle('Sel', !!sel[d.dataset.id]); });
         var any = Object.keys(sel).length;
         el.querySelectorAll('[data-g=del],[data-g=dup]').forEach(function (b) { b.disabled = !any; });
+        var sc = el.querySelector('.Ch_SelCount'); sc.hidden = !any; sc.textContent = any + ' selected';
         wires();
     }
     function delSel() {
@@ -733,13 +737,15 @@
         var g = graph(); view = g.view ? { x: g.view.x, y: g.view.y, s: g.view.s } : { x: 80, y: 60, s: 1 };
         undo = []; redo = []; sel = {};
         if (window.innerWidth / (zoomK || 1) < 760) ai = false;
+        selMode = false;
         el = h('div', { class: 'Chem' + (ai ? '' : ' No_AI') });
         el.innerHTML =
             '<div class="Ch_Bar">' +
             '<div class="Ch_Crumb">' + I.chem + '<span>Chemistry</span><i>›</i><b>' + esc(A.doc.name || 'Drawing') + '</b><span class="Ch_Tag">Particles</span></div>' +
             '<div class="Ch_Pill"><button data-g="add" class="Ch_Add" title="Add node (Shift+A)"><b>+</b> Add</button><button data-g="sheet" class="Ch_Add" title="Create a new sheet (a new, empty graph)">' + I.newsheet + ' New sheet</button><select class="Ch_SheetSel" title="Sheets"></select></div>' +
             '<div class="Ch_Pill"><button data-g="undo" title="Undo (Ctrl+Z)">' + I.undo + '</button><button data-g="redo" title="Redo (Ctrl+Y)">' + I.redo + '</button></div>' +
-            '<div class="Ch_Pill"><button data-g="dup" title="Duplicate (Ctrl+D)" disabled>' + I.copy + '</button><button data-g="del" title="Delete (Del)" disabled>' + (I.erase || I.close) + '</button></div>' +
+            '<button data-g="selmode" class="Ch_Tog" title="Select mode: drag a box around nodes, tap nodes to add or remove them (two fingers still pan)">' + I.marquee + '<span>Select</span></button>' +
+            '<div class="Ch_Pill"><button data-g="selall" title="Select all (Ctrl+A)">' + I.selall + '</button><button data-g="dup" title="Duplicate (Ctrl+D)" disabled>' + I.copy + '</button><button data-g="del" title="Delete (Del)" disabled>' + (I.erase || I.close) + '</button></div>' +
             '<div class="Ch_Pill"><button data-g="out" title="Zoom out (−)">' + I.zoomout + '</button><span class="Ch_Zoom">100%</span><button data-g="in" title="Zoom in (+)">' + I.zoomin + '</button><button data-g="fit" title="Frame all (F)">' + I.zoomext + '</button></div>' +
             '<button data-g="snap" class="Ch_Tog' + (snap ? ' On' : '') + '" title="Snap nodes to the grid">' + I.snap + '<span>Snap</span></button>' +
             '<button data-g="ai" class="Ch_Tog' + (ai ? ' On' : '') + '" title="Show or hide the AI chat">' + I.ai + '<span>AI</span></button>' +
@@ -747,7 +753,7 @@
             '<span class="Ch_Grow"></span><button data-g="export" class="Ch_Export" title="Send the particles made by each Particle System node to the drawing">' + I.psim + '<span>Export to drawing</span></button><button data-g="close" class="Ch_X" title="Close (Esc)">' + I.close + '</button></div>' +
             '<div class="Ch_Main"><div class="Ch_View" tabindex="-1"><div class="Ch_World"><svg class="Ch_Wires" width="1" height="1"></svg></div><div class="Ch_Box"></div>' +
             '<div class="Ch_Empty" hidden>' + I.chem + '<p>Build particles with nodes</p><p class="Dim">Tap <b>+ Add</b>, long-press the grid, or ask the AI on the right.<br>Wire an <b>Element</b> into an <b>Emitter</b>, add forces, and end in a <b>Particle System</b>.</p></div>' +
-            '<div class="Ch_Foot"><span class="Ch_Count"></span><span class="Ch_Hint">drag a socket to connect · drag the grid to pan · pinch or wheel to zoom · long-press to add</span></div>' +
+            '<div class="Ch_Foot"><span class="Ch_Count"></span><span class="Ch_Count Ch_SelCount" hidden></span><span class="Ch_Hint">tap a node to select · Select (or Shift-drag) for a box · drag a socket to connect · drag the grid to pan · pinch to zoom · long-press to add</span></div>' +
             '</div>' +
             '<div class="Ch_AI"><div class="Ch_AI_Head">' + I.ai + '<b>Edge AI</b><span>Particles</span></div>' +
             '<div class="Ch_Log"></div>' +
@@ -781,6 +787,8 @@
             else if (a === 'in') zoomAt(c, 1.2); else if (a === 'out') zoomAt(c, 1 / 1.2); else if (a === 'fit') fit();
             else if (a === 'snap') { snap = !snap; b.classList.toggle('On', snap); }
             else if (a === 'sheet') newSheet();
+            else if (a === 'selmode') { selMode = !selMode; b.classList.toggle('On', selMode); el.classList.toggle('Sel_Mode', selMode); }
+            else if (a === 'selall') { graph().nodes.forEach(function (n) { sel[n.id] = 1; }); markSel(); }
             else if (a === 'math') openMath();
             else if (a === 'ai') { ai = !ai; el.classList.toggle('No_AI', !ai); b.classList.toggle('On', ai); setTimeout(wires, 30); }
         });
