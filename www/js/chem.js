@@ -167,6 +167,7 @@
         view.x = p.x - (p.x - view.x) * k; view.y = p.y - (p.y - view.y) * k; view.s = s; applyView(); wires();
     }
     function fit() {
+        if (!el) return;
         var ns = el.querySelectorAll('.Ch_N'), v = el.querySelector('.Ch_View');
         if (!ns.length) { view = { x: 80, y: 60, s: 1 }; applyView(); return; }
         var x1 = 1e9, y1 = 1e9, x2 = -1e9, y2 = -1e9;
@@ -573,7 +574,7 @@
             '<div class="Ch_Pill"><button data-g="out" title="Zoom out (−)">' + I.zoomout + '</button><span class="Ch_Zoom">100%</span><button data-g="in" title="Zoom in (+)">' + I.zoomin + '</button><button data-g="fit" title="Frame all (F)">' + I.zoomext + '</button></div>' +
             '<button data-g="snap" class="Ch_Tog' + (snap ? ' On' : '') + '" title="Snap nodes to the grid">' + I.snap + '<span>Snap</span></button>' +
             '<button data-g="ai" class="Ch_Tog' + (ai ? ' On' : '') + '" title="Show or hide the AI chat">' + I.ai + '<span>AI</span></button>' +
-            '<span class="Ch_Grow"></span><button data-g="close" class="Ch_X" title="Close (Esc)">' + I.close + '</button></div>' +
+            '<span class="Ch_Grow"></span><button data-g="export" class="Ch_Export" title="Send the particles made by each Particle System node to the drawing">' + I.psim + '<span>Export to drawing</span></button><button data-g="close" class="Ch_X" title="Close (Esc)">' + I.close + '</button></div>' +
             '<div class="Ch_Main"><div class="Ch_View" tabindex="-1"><div class="Ch_World"><svg class="Ch_Wires" width="1" height="1"></svg></div><div class="Ch_Box"></div>' +
             '<div class="Ch_Empty" hidden>' + I.chem + '<p>Build particles with nodes</p><p class="Dim">Tap <b>+ Add</b>, long-press the grid, or ask the AI on the right.<br>Wire an <b>Element</b> into an <b>Emitter</b>, add forces, and end in a <b>Particle System</b>.</p></div>' +
             '<div class="Ch_Foot"><span class="Ch_Count"></span><span class="Ch_Hint">drag a socket to connect · drag the grid to pan · pinch or wheel to zoom · long-press to add</span></div>' +
@@ -597,6 +598,13 @@
             var b = e.target.closest('[data-g]'); if (!b) return;
             var a = b.dataset.g, c = { x: v.clientWidth / 2, y: v.clientHeight / 2 };
             if (a === 'close') close();
+            else if (a === 'export') {
+                if (!A.particleSim) return;
+                var names = A.particleSim.exportGraph(graph());
+                if (!names.length) { A.toast('Nothing to export: wire an Emitter into a Particle System node first', 'warn'); return; }
+                A.toast('Exported ' + names.join(', ') + ' — find ' + (names.length > 1 ? 'them' : 'it') + ' in the Particles panel (flask icon, left bar) and drag into the drawing');
+                b.classList.add('Done'); setTimeout(function () { b.classList.remove('Done'); }, 1200);
+            }
             else if (a === 'add') openMenu({ x: c.x - 120, y: 16 });
             else if (a === 'undo') doUndo(); else if (a === 'redo') doRedo();
             else if (a === 'del') delSel(); else if (a === 'dup') dupSel();

@@ -581,3 +581,32 @@ body.Narrow .Bar_Title_Center { flex-basis: 220px; }
     .Ch_Hint { display: none; }
     .MT_Tabs { width: 130px; }
 }
+
+/* ===================== particles: library panel, emitters, sim bar ===================== */
+.R_Large[data-cmd=PARTSIM] { width: 78px; }
+.Ch_Export { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 13px; margin-right: 6px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 12.5px; font-weight: 600; flex-shrink: 0; }
+.Ch_Export .ic { width: 17px; height: 17px; stroke: #fff; }
+.Ch_Export .ic .a { stroke: #fff; fill: #fff; }
+.Ch_Export:hover { filter: brightness(1.12); }
+.Ch_Export.Done { background: #2e9e4f; }
+.P_Card { display: flex; align-items: center; gap: 9px; margin: 4px 10px; padding: 8px 6px 8px 10px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--border); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.P_Card:hover { border-color: color-mix(in srgb, var(--accent) 60%, var(--border)); }
+.P_Card.On { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.P_Sw { width: 22px; height: 22px; border-radius: 50%; flex-shrink: 0; box-shadow: 0 0 0 2px #0006, 0 0 10px currentColor; }
+.P_Txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.P_Txt b { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.P_Txt span { font-size: 11px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.P_Ghost { position: fixed; z-index: 90; pointer-events: none; display: flex; align-items: center; gap: 7px; padding: 6px 11px 6px 7px; border-radius: 999px; background: var(--panel); border: 1px solid var(--accent); box-shadow: 0 10px 26px #000a; font-size: 12px; }
+.P_Ghost span { width: 14px; height: 14px; border-radius: 50%; }
+.Get_Area { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.Get_Area .ic { width: 15px; height: 15px; }
+.Prop_Note { padding: 2px 12px 8px; font-size: 11px; line-height: 1.45; color: var(--text-dim); }
+.P_Bar { flex-wrap: wrap; max-width: calc(100% - 90px); border-radius: 16px; }
+.P_Bar.Below { top: 58px; }
+.P_Count { font: 11.5px var(--mono); color: var(--text-dim); padding-right: 4px; }
+.P_Sep { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
+.P_Tog { height: 28px; padding: 0 10px; border-radius: 14px; font-size: 12px; color: var(--text-dim); border: 1px solid transparent; }
+.P_Tog:hover { background: var(--panel2); color: var(--text); }
+.P_Tog.On { color: #fff; background: color-mix(in srgb, var(--accent) 25%, transparent); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+.P_Read { font: 11.5px var(--mono); color: var(--text-dim); padding: 0 8px; white-space: nowrap; }
+body.P_Brush #cv { cursor: cell; }

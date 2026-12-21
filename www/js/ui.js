@@ -262,7 +262,7 @@
             ['JOINTROPE', 'Rope', 'jrope'], ['JOINTFIXATE', 'Fixate', 'jfixate'], ['JOINTGLUE', 'Glue', 'jglue'], '-',
             ['PLAY', 'Play', 'play'], ['PAUSE', 'Pause', 'pause'], ['STOP', 'Stop', 'stop'], '-',
             ['PHYSDYNAMIC', 'Make Dynamic', 'pdynamic'], ['PHYSSTATIC', 'Make Static', 'pstatic'], ['PHYSNONE', 'No Physics', 'pnone'], '-',
-            ['CHEMISTRY', 'Chemistry (Particles)…', 'chem']
+            ['CHEMISTRY', 'Chemistry (Particles)…', 'chem'], ['PARTSIM', 'Start particle simulation', 'psim'], ['PARTSTOP', 'Stop particle simulation', 'stop']
         ],
         Help: [
             { label: 'All commands', icon: 'search', fn: function () { UI.setSide('commands'); } },
@@ -383,7 +383,9 @@
                 { col: [['PHYSDYNAMIC', 'Dynamic', 'pdynamic'], ['PHYSSTATIC', 'Static', 'pstatic'], ['PHYSNONE', 'No Physics', 'pnone']] }
             ] },
             { title: 'Particles', items: [
-                { large: 'CHEMISTRY', label: 'Chemistry', icon: 'chem' }
+                { large: 'CHEMISTRY', label: 'Chemistry', icon: 'chem' },
+                { large: 'PARTSIM', label: 'Start particle simulation', icon: 'psim' },
+                { col: [['PARTSTOP', 'Stop particles', 'stop'], ['PLACEPARTICLE', 'Place particle', 'point']] }
             ] }
         ] },
         { tab: 'Output', panels: [
@@ -592,6 +594,7 @@
         UI.lastSide = name;
         body.innerHTML = ''; act.innerHTML = '';
         var actBtn = function (ic, title, fn) { var b = h('button', { class: 'Icon_Button Small', title: title }, [icon(ic)]); b.addEventListener('click', fn); act.appendChild(b); };
+        if (name === 'particles') { $('#sideTitle').textContent = 'PARTICLES'; if (A.particleSim) A.particleSim.renderSide(body, actBtn); hydrateIcons(body); return; }
         if (name === 'explorer') {
             $('#sideTitle').textContent = 'EXPLORER';
             actBtn('newfile', 'New drawing', function () { A.run('NEW'); });
@@ -772,7 +775,7 @@
         if (propFilter !== 'all' && !types[propFilter]) propFilter = 'all';
         var sel = propFilter === 'all' ? all : all.filter(function (e) { return e.type === propFilter; });
         var sg = all.length ? A.selectedGroup() : null;
-        var head = h('select', {}, [h('option', { value: 'all', text: sg ? 'Group: ' + sg.name + ' (' + all.length + ')' : all.length ? (all.length === 1 ? E.typeName[all[0].type] : 'All (' + all.length + ')') : 'No selection' })].concat(
+        var head = h('select', {}, [h('option', { value: 'all', text: sg ? 'Group: ' + sg.name + ' (' + all.length + ')' : all.length ? (all.length === 1 ? (all[0].particle ? 'Particle emitter' : E.typeName[all[0].type]) : 'All (' + all.length + ')') : 'No selection' })].concat(
             Object.keys(types).length > 1 ? Object.keys(types).map(function (t) { return h('option', { value: t, text: E.typeName[t] + ' (' + types[t] + ')', selected: propFilter === t }); }) : []));
         head.addEventListener('change', function () { propFilter = head.value; renderProps(); });
         body.appendChild(h('div', { class: 'Prop_Head' }, [head]));
@@ -804,10 +807,11 @@
         if (selGroup) { if (PH) PH.groupRows(selGroup, helpers); }
         else if (target && target.length === 1) {
             if (target[0].type === 'joint') { if (PH) PH.jointRows(target[0], helpers); }
-            else { geometryRows(target[0], group, row); if (PH) { PH.bodyRows(target[0], helpers); PH.jointList(PH.attachedJoints(target), helpers, target); } }
+            else { geometryRows(target[0], group, row); if (A.particleSim && A.particleSim.isEmitter(target[0])) A.particleSim.emitterRows(target[0], helpers); if (PH) { PH.bodyRows(target[0], helpers); PH.jointList(PH.attachedJoints(target), helpers, target); } }
         }
         else if (target && PH) PH.multiRows(target, helpers);
         if (!target && PH) PH.worldRows(helpers);
+        if (!target && A.particleSim) A.particleSim.worldRows(helpers);
         if (!target) {
             var v = d.view;
             group('View', [
@@ -1272,7 +1276,7 @@
         A.attach($('#cv'));
         if (!A.restoreSession()) A.newDoc();
         A.on('doc', function () { buildTabs(); renderSide(); renderProps(); refreshCombos(); buildStatus(); });
-        A.on('change', function () { buildTabs(); if (A.settings.side === 'explorer' || A.settings.side === 'layers') renderSide(); renderProps(); refreshCombos(); });
+        A.on('change', function () { buildTabs(); if (A.settings.side === 'explorer' || A.settings.side === 'layers' || A.settings.side === 'particles') renderSide(); renderProps(); refreshCombos(); });
         A.on('sel', function () { renderProps(); refreshCombos(); });
         A.on('sim', function () { renderProps(); });
         A.on('layers', function () { if (A.settings.side === 'layers') renderSide(); renderProps(); refreshCombos(); buildStatus(); });

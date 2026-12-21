@@ -429,6 +429,7 @@
         }
         c.setLineDash(o.dash || dash);
         if (e.type === 'joint') { if (App.physics) App.physics.drawJoint(c, e, o); return; }
+        if (e.type === 'point' && e.particle && App.particleSim) { App.particleSim.drawEmitter(c, e, col, o); return; }
         if (e.type === 'point') {
             var p = App.w2s(e.p);
             c.beginPath(); c.arc(p.x, p.y, 2, 0, TAU); c.fill();
@@ -610,6 +611,7 @@
             App.drawEntity(c, sim ? PH.shown(e) : e);
         });
         c.globalAlpha = 1;
+        if (App.particleSim) App.particleSim.draw(c);
         if (PH) PH.drawJointOutlines(c, sim);
         // rollover highlight
         if (App.hover && !selIds[App.hover.id] && App.visible(App.hover)) {
