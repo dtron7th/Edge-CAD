@@ -69,6 +69,7 @@
         d.groups = (data.groups || []).filter(function (g) { return g && g.id; });
         d.nextGroup = data.nextGroup || d.groups.length + 1;
         if (data.view) d.view = data.view;
+        d.chem = data.chem && data.chem.nodes ? data.chem : null; // Chemistry window particle graph
         d.needsExtents = !data.view;
     };
     App.setDoc = function (d) {
@@ -91,6 +92,7 @@
         return {
             app: 'Edge CAD', format: 'ecad', version: 1, name: d.name,
             layers: d.layers, current: d.cur, view: d.view, groups: d.groups || [], nextGroup: d.nextGroup || 1,
+            chem: d.chem && d.chem.nodes && d.chem.nodes.length ? JSON.parse(JSON.stringify(d.chem)) : undefined,
             entities: d.ents.map(function (e) { return E.clone(e); })
         };
     };

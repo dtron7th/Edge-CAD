@@ -261,7 +261,8 @@
             ['JOINTHINGE', 'Hinge', 'jhinge'], ['JOINTMOTOR', 'Motor', 'jmotor'], ['JOINTSPRING', 'Spring', 'jspring'], ['JOINTSLIDER', 'Slider', 'jslider'],
             ['JOINTROPE', 'Rope', 'jrope'], ['JOINTFIXATE', 'Fixate', 'jfixate'], ['JOINTGLUE', 'Glue', 'jglue'], '-',
             ['PLAY', 'Play', 'play'], ['PAUSE', 'Pause', 'pause'], ['STOP', 'Stop', 'stop'], '-',
-            ['PHYSDYNAMIC', 'Make Dynamic', 'pdynamic'], ['PHYSSTATIC', 'Make Static', 'pstatic'], ['PHYSNONE', 'No Physics', 'pnone']
+            ['PHYSDYNAMIC', 'Make Dynamic', 'pdynamic'], ['PHYSSTATIC', 'Make Static', 'pstatic'], ['PHYSNONE', 'No Physics', 'pnone'], '-',
+            ['CHEMISTRY', 'Chemistry (Particles)…', 'chem']
         ],
         Help: [
             { label: 'All commands', icon: 'search', fn: function () { UI.setSide('commands'); } },
@@ -380,6 +381,9 @@
             ] },
             { title: 'Bodies', items: [
                 { col: [['PHYSDYNAMIC', 'Dynamic', 'pdynamic'], ['PHYSSTATIC', 'Static', 'pstatic'], ['PHYSNONE', 'No Physics', 'pnone']] }
+            ] },
+            { title: 'Particles', items: [
+                { large: 'CHEMISTRY', label: 'Chemistry', icon: 'chem' }
             ] }
         ] },
         { tab: 'Output', panels: [
@@ -1192,6 +1196,7 @@
         return false;
     }
     document.addEventListener('keydown', function (e) {
+        if (document.body.classList.contains('Chem_Open')) return; // the Chemistry window has its own keys
         if (e.target.closest && e.target.closest('input, textarea, select, .Modal')) return;
         if (globalKeys(e)) return;
         var k = e.key, ctrl = e.ctrlKey || e.metaKey;
