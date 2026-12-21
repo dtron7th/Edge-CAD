@@ -22,7 +22,7 @@
             { id: 'burst', label: 'Burst once', kind: 'bool', def: false }] },
         element: { title: 'Element', cat: 'Material', ins: [], outs: [{ id: 'mat', label: 'Material', t: 'material' }], fields: [
             { id: 'el', label: 'Element', kind: 'elem', def: 'H' }, num('size', 'Size', 2), { id: 'color', label: 'Color', kind: 'color', def: '' }] },
-        molecule: { title: 'Molecule', cat: 'Material', ins: [{ id: 'a', label: 'Part A', t: 'material' }, { id: 'b', label: 'Part B', t: 'material' }], outs: [{ id: 'mat', label: 'Material', t: 'material' }], fields: [
+        molecule: { title: 'Molecule', cat: 'Material', ins: [{ id: 'a', label: 'Part A', t: 'material' }, { id: 'b', label: 'Part B', t: 'material' }, { id: 'c', label: 'Part C', t: 'material' }, { id: 'd', label: 'Part D', t: 'material' }], outs: [{ id: 'mat', label: 'Material', t: 'material' }], fields: [
             { id: 'formula', label: 'Formula', kind: 'text', def: 'H₂O' }, num('size', 'Size', 3), { id: 'color', label: 'Color', kind: 'color', def: '#4aa3ff' }] },
         material: { title: 'Custom Material', cat: 'Material', ins: [], outs: [{ id: 'mat', label: 'Material', t: 'material' }], fields: [
             { id: 'name', label: 'Name', kind: 'text', def: 'Particle' }, num('density', 'Density', 1), num('size', 'Size', 2),
@@ -52,11 +52,16 @@
 
     // ---------- state ----------
     var el = null, view = { x: 80, y: 60, s: 1 }, sel = {}, undo = [], redo = [], ai = true, snap = true, zoomK = 1;
-    var graph = function () {
+    // the drawing keeps a book of sheets; each sheet is its own node graph
+    var book = function () {
         var d = A.doc;
-        if (!d.chem || !d.chem.nodes) d.chem = { nodes: [], links: [], next: 1 };
+        if (!d.chem) d.chem = { sheets: [], cur: 0 };
+        if (!d.chem.sheets) { var old = d.chem; d.chem = { sheets: [{ name: 'Sheet 1', nodes: old.nodes || [], links: old.links || [], next: old.next || 1, view: old.view }], cur: 0 }; }
+        if (!d.chem.sheets.length) d.chem.sheets.push({ name: 'Sheet 1', nodes: [], links: [], next: 1 });
+        if (!(d.chem.cur >= 0 && d.chem.cur < d.chem.sheets.length)) d.chem.cur = 0;
         return d.chem;
     };
+    var graph = function () { var b = book(); return b.sheets[b.cur]; };
     var nodeById = function (id) { return graph().nodes.filter(function (n) { return n.id === id; })[0]; };
     var val = function (n, f) { return n.v && n.v[f.id] !== undefined ? n.v[f.id] : f.def; };
     var linkTo = function (id, pin) { return graph().links.filter(function (l) { return l.to[0] === id && l.to[1] === pin; })[0]; };
@@ -67,7 +72,37 @@
         var d = A.doc; d.dirty = true; A.emit('change');
         clearTimeout(saveT); saveT = setTimeout(function () { A.saveSession(); }, 600);
     }
-    function restore(s) { var g = JSON.parse(s); A.doc.chem = g; sel = {}; render(); changed(); }
+    function restore(s) { var b = book(), g = JSON.parse(s); g.name = b.sheets[b.cur].name; b.sheets[b.cur] = g; sel = {}; render(); changed(); }
+    function setSheet(i) {
+        var b = book(); if (i === b.cur || !b.sheets[i]) { sheetsUI(); return; }
+        b.cur = i; undo = []; redo = []; sel = {}; closeMenu();
+        var g = graph(); view = g.view ? { x: g.view.x, y: g.view.y, s: g.view.s } : { x: 80, y: 60, s: 1 };
+        render(); changed(); if (!g.view && g.nodes.length) setTimeout(fit, 30);
+    }
+    function newSheet() {
+        var b = book(), n = b.sheets.length + 1, names = b.sheets.map(function (s) { return s.name; });
+        while (names.indexOf('Sheet ' + n) >= 0) n++;
+        b.sheets.push({ name: 'Sheet ' + n, nodes: [], links: [], next: 1 });
+        setSheet(b.sheets.length - 1);
+        A.toast('New sheet: Sheet ' + n);
+    }
+    function sheetsUI() {
+        if (!el) return;
+        var b = book(), s = el.querySelector('.Ch_SheetSel');
+        s.innerHTML = b.sheets.map(function (sh, i) { return '<option value="' + i + '"' + (i === b.cur ? ' selected' : '') + '>' + esc(sh.name) + (sh.nodes.length ? '  (' + sh.nodes.length + ')' : '') + '</option>'; }).join('') +
+            '<option disabled>──────────</option><option value="new">＋ New sheet</option><option value="rename">Rename sheet…</option>' + (b.sheets.length > 1 ? '<option value="delete">Delete this sheet</option>' : '');
+        s.value = String(b.cur);
+    }
+    function sheetMenu(v) {
+        var b = book(), sh = b.sheets[b.cur];
+        if (v === 'new') newSheet();
+        else if (v === 'rename') { var nm = prompt('Sheet name', sh.name); if (nm && nm.trim()) { sh.name = nm.trim(); changed(); } sheetsUI(); }
+        else if (v === 'delete') {
+            if (sh.nodes.length && !confirm('Delete “' + sh.name + '” and its ' + sh.nodes.length + ' nodes?')) { sheetsUI(); return; }
+            b.sheets.splice(b.cur, 1); b.cur = Math.max(0, b.cur - 1); var c = b.cur; b.cur = -1; setSheet(c);
+        }
+        else setSheet(+v);
+    }
     function doUndo() { if (!undo.length) return; redo.push(JSON.stringify(graph())); restore(undo.pop()); }
     function doRedo() { if (!redo.length) return; undo.push(JSON.stringify(graph())); restore(redo.pop()); }
 
@@ -128,6 +163,7 @@
         });
         el.querySelector('.Ch_Empty').hidden = !!g.nodes.length;
         el.querySelector('.Ch_Count').textContent = g.nodes.length + ' node' + (g.nodes.length === 1 ? '' : 's');
+        sheetsUI();
         bindFields();
         applyView();
         requestAnimationFrame(wires);
@@ -454,8 +490,10 @@
         back.close = close;
         return back;
     }
-    function openTable(pick) {
-        var cur = null, body = h('div', { class: 'PT_Body' }), grid = h('div', { class: 'PT_Grid' }), info = h('div', { class: 'PT_Info' });
+    // the periodic table: used inside the Math window and when picking an element for a node
+    // opts: onCell(e) on every tap, useLabel(e) / onUse(e) for the button on the info card
+    function buildTable(opts) {
+        var body = h('div', { class: 'PT_Body' }), grid = h('div', { class: 'PT_Grid' }), info = h('div', { class: 'PT_Info' });
         var legend = h('div', { class: 'PT_Legend' }), search = h('input', { type: 'text', class: 'PT_Search', placeholder: 'Search element, symbol or number' });
         Object.keys(D.CATS).forEach(function (k) { legend.appendChild(h('button', { 'data-cat': k, html: '<span style="background:' + D.CATS[k].color + '"></span>' + D.CATS[k].name })); });
         var cells = D.ELEMENTS.map(function (e) {
@@ -468,26 +506,21 @@
         for (var g = 1; g <= 18; g++) grid.appendChild(h('div', { class: 'PT_GNum', style: 'grid-column:' + g + ';grid-row:1/2', text: g }));
         grid.appendChild(info);
         var show = function (e) {
-            cur = e;
             cells.forEach(function (c) { c.classList.toggle('Cur', +c.dataset.z === e.z); });
             info.style.setProperty('--ec', D.CATS[e.cat].color);
             info.innerHTML = '<div class="PT_Big"><i>' + e.z + '</i><b>' + e.sym + '</b><em>' + e.mass + '</em></div><div class="PT_Facts"><h4>' + esc(e.name) + '</h4>' +
                 '<div><span>Category</span>' + D.CATS[e.cat].name + '</div><div><span>Atomic mass</span>' + e.mass + ' u</div>' +
                 '<div><span>Group / Period</span>' + (e.group || '—') + ' / ' + e.period + '</div><div><span>Block · State</span>' + e.block + '-block · ' + e.phase + '</div>' +
-                '<div class="PT_Act"><button class="Button Primary" data-use>' + (pick ? 'Use ' + e.sym + ' in node' : 'Add ' + e.sym + ' to graph') + '</button></div></div>';
-            info.querySelector('[data-use]').addEventListener('click', function () {
-                if (pick) pick(e);
-                else { push(); var v = el.querySelector('.Ch_View'), wp = toWorld({ x: v.clientWidth / 2 - 100, y: v.clientHeight / 2 - 80 }); var n = addNode('element', Math.round(wp.x / 16) * 16, Math.round(wp.y / 16) * 16, { el: e.sym }); sel = {}; sel[n.id] = 1; render(); changed(); }
-                win.close();
-            });
+                '<div class="PT_Act"><button class="Button Primary" data-use>' + opts.useLabel(e) + '</button></div></div>';
+            info.querySelector('[data-use]').addEventListener('click', function () { opts.onUse(e); });
         };
-        grid.addEventListener('click', function (ev) { var c = ev.target.closest('.PT_Cell'); if (c) show(D.ELEMENTS[c.dataset.z - 1]); });
+        grid.addEventListener('click', function (ev) { var c = ev.target.closest('.PT_Cell'); if (!c) return; var e = D.ELEMENTS[c.dataset.z - 1]; show(e); if (opts.onCell) opts.onCell(e); });
         legend.addEventListener('click', function (ev) {
-            var b = ev.target.closest('[data-cat]'); if (!b) return;
-            var on = !b.classList.contains('On');
+            var bt = ev.target.closest('[data-cat]'); if (!bt) return;
+            var on = !bt.classList.contains('On');
             legend.querySelectorAll('button').forEach(function (x) { x.classList.remove('On'); });
-            b.classList.toggle('On', on);
-            cells.forEach(function (c) { c.classList.toggle('Dim', on && D.ELEMENTS[c.dataset.z - 1].cat !== b.dataset.cat); });
+            bt.classList.toggle('On', on);
+            cells.forEach(function (c) { c.classList.toggle('Dim', on && D.ELEMENTS[c.dataset.z - 1].cat !== bt.dataset.cat); });
         });
         search.addEventListener('keydown', function (ev) { ev.stopPropagation(); });
         search.addEventListener('input', function () {
@@ -499,9 +532,122 @@
             if (first) show(first);
         });
         body.appendChild(h('div', { class: 'PT_Top' }, [search, legend]));
+        if (opts.top) body.appendChild(opts.top);
         body.appendChild(h('div', { class: 'PT_Scroll' }, [grid]));
-        var win = overlay('PT_Win', (I.ptable || '') + '<span>Periodic Table of the Elements</span>' + (pick ? '<span class="Ch_Pick">Tap an element to use it</span>' : ''), body);
         show(D.BY.H);
+        return body;
+    }
+    function addElementNode(e) {
+        push(); var v = el.querySelector('.Ch_View'), wp = toWorld({ x: v.clientWidth / 2 - 100, y: v.clientHeight / 2 - 80 });
+        var n = addNode('element', Math.round(wp.x / 16) * 16, Math.round(wp.y / 16) * 16, { el: e.sym }); sel = {}; sel[n.id] = 1; render(); changed();
+    }
+    function openTable(pick) { // pick an element for a node
+        var win, body = buildTable({ useLabel: function (e) { return pick ? 'Use ' + e.sym + ' in node' : 'Add ' + e.sym + ' to graph'; }, onUse: function (e) { if (pick) pick(e); else addElementNode(e); win.close(); } });
+        win = overlay('PT_Win', (I.ptable || '') + '<span>Periodic Table of the Elements</span>' + (pick ? '<span class="Ch_Pick">Tap an element to use it</span>' : ''), body);
+    }
+
+    // ---------- chemical formulas → nodes ----------
+    var SUBS = '₀₁₂₃₄₅₆₇₈₉';
+    var toSub = function (f) { return f.replace(/(\d+)/g, function (d) { return d.split('').map(function (c) { return SUBS[+c]; }).join(''); }); };
+    // standard enthalpies of formation, ΔHf° in kJ/mol (elements in their standard state are 0)
+    var DHF = { H2O: -285.8, CO2: -393.5, CO: -110.5, CH4: -74.8, C2H6: -84.7, C3H8: -103.8, C8H18: -250.1, C2H5OH: -277.7, CH3OH: -238.7, C6H12O6: -1273.3, C12H22O11: -2226.1,
+        NaCl: -411.2, NaOH: -425.6, Na2O: -414.2, HCl: -92.3, KCl: -436.7, KOH: -424.8, NH3: -45.9, NO: 90.3, NO2: 33.2, N2O: 82.1, H2SO4: -814.0, SO2: -296.8, SO3: -395.7, H2S: -20.6,
+        H2O2: -187.8, HNO3: -174.1, CaCO3: -1207.6, CaO: -635.1, 'Ca(OH)2': -985.2, MgO: -601.6, Al2O3: -1675.7, Fe2O3: -824.2, Fe3O4: -1118.4, FeO: -272.0, CuO: -157.3, ZnO: -350.5,
+        SiO2: -910.7, KNO3: -494.6, NaHCO3: -950.8, Na2CO3: -1130.7, HF: -273.3, HBr: -36.3, HI: 26.5, O3: 142.7, C2H2: 226.7, C2H4: 52.4, C6H6: 49.1, CH3COOH: -484.3, AgCl: -127.0, PbO: -219.0 };
+    function parseFormula(str) { // "Ca(OH)2·2H2O" → { atoms: {Ca:1,O:4,H:6}, order: [...] }
+        var s = String(str).replace(/[₀-₉]/g, function (c) { return SUBS.indexOf(c); }).replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]|\^?\d*[+-]$/g, '').replace(/\((aq|s|l|g)\)/gi, '').replace(/\s/g, '');
+        var parts = s.split(/[·•.*]/), atoms = {}, order = [], pos = 0, src = '';
+        var group = function () {
+            var out = {};
+            while (pos < src.length) {
+                var ch = src[pos];
+                if (ch === '(' || ch === '[') { pos++; var inner = group(); if (src[pos] !== ')' && src[pos] !== ']') throw new Error('Missing ) in ' + str); pos++; var m = /^\d+/.exec(src.slice(pos)), k = m ? +m[0] : 1; if (m) pos += m[0].length; Object.keys(inner).forEach(function (e) { out[e] = (out[e] || 0) + inner[e] * k; }); }
+                else if (ch === ')' || ch === ']') return out;
+                else { var mm = /^([A-Z][a-z]?)(\d*)/.exec(src.slice(pos)); if (!mm) throw new Error('I can’t read “' + src.slice(pos) + '” in ' + str); if (!D.BY[mm[1]]) throw new Error(mm[1] + ' isn’t an element'); pos += mm[0].length; out[mm[1]] = (out[mm[1]] || 0) + (mm[2] ? +mm[2] : 1); if (order.indexOf(mm[1]) < 0) order.push(mm[1]); }
+            }
+            return out;
+        };
+        parts.forEach(function (p) {
+            var m = /^(\d+)(.*)$/.exec(p), k = 1; if (m && /^[A-Z(\[]/.test(m[2])) { k = +m[1]; p = m[2]; }
+            src = p; pos = 0; var g = group(); if (pos < src.length) throw new Error('Extra ) in ' + str);
+            Object.keys(g).forEach(function (e) { atoms[e] = (atoms[e] || 0) + g[e] * k; });
+        });
+        if (!order.length) throw new Error('Write a formula like H₂O or 2H₂ + O₂ → 2H₂O');
+        return { atoms: atoms, order: order };
+    }
+    function parseChem(text) {
+        var t = String(text || '').trim(); if (!t) throw new Error('Write a formula first, e.g. H₂O or 2H₂ + O₂ → 2H₂O');
+        var sides = t.split(/\s*(?:→|⟶|->|=>|⇌|⇄|⟹|=)\s*/);
+        if (sides.length > 2) throw new Error('Use one arrow (→) between the reactants and the products');
+        var side = function (sd) {
+            return sd.split(/\s+\+\s+|\s*\+\s*(?=\d*\s*[A-Z(\[])/).filter(function (x) { return x.trim(); }).map(function (c) {
+                var m = /^\s*(\d+(?:\.\d+)?)?\s*(.+?)\s*$/.exec(c), coef = m[1] ? +m[1] : 1, f = m[2].replace(/\((aq|s|l|g)\)/gi, '').trim();
+                var p = parseFormula(f), clean = f.replace(/[₀-₉]/g, function (ch) { return SUBS.indexOf(ch); });
+                return { coef: coef, f: clean, pretty: toSub(clean), atoms: p.atoms, order: p.order };
+            });
+        };
+        var L = side(sides[0]), R = sides.length > 1 ? side(sides[1]) : [];
+        if (!L.length || (sides.length > 1 && !R.length)) throw new Error('Both sides of the arrow need a formula');
+        return { reactants: L, products: R };
+    }
+    function balanceNote(eq) {
+        var count = function (list) { var o = {}; list.forEach(function (c) { Object.keys(c.atoms).forEach(function (e) { o[e] = (o[e] || 0) + c.atoms[e] * c.coef; }); }); return o; };
+        var l = count(eq.reactants), r = count(eq.products), bad = [];
+        Object.keys(Object.assign({}, l, r)).forEach(function (e) { if ((l[e] || 0) !== (r[e] || 0)) bad.push(e + ' ' + (l[e] || 0) + ' → ' + (r[e] || 0)); });
+        return bad;
+    }
+    function enthalpy(eq) { // ΔH = ΣΔHf(products) − ΣΔHf(reactants), per mole of reaction as written
+        var sum = function (list) { var t = 0, ok = true; list.forEach(function (c) { var f = c.f.replace(/\s/g, ''), single = c.order.length === 1; var v = DHF[f]; if (v == null) { if (single) v = 0; else ok = false; } t += (v || 0) * c.coef; }); return ok ? t : null; };
+        var p = sum(eq.products), r = sum(eq.reactants);
+        return p == null || r == null ? null : Math.round((p - r) * 10) / 10;
+    }
+    // material chain for one compound: element nodes (one per element) → molecule (if more than one element or a multi-atom formula)
+    function materialNodes(c, x, y) {
+        var made = [];
+        if (c.order.length === 1 && c.atoms[c.order[0]] === 1) { var e1 = addNode('element', x + 256, y, { el: c.order[0] }); made.push(e1); return { out: e1, nodes: made, h: 176 }; }
+        var mol = addNode('molecule', x + 256, y, { formula: c.pretty });
+        made.push(mol);
+        var pins = ['a', 'b', 'c', 'd'];
+        c.order.slice(0, 4).forEach(function (sym, i) { var en = addNode('element', x, y + i * 176, { el: sym }); made.push(en); connect(en.id, 'mat', mol.id, pins[i]); });
+        return { out: mol, nodes: made, h: Math.max(1, Math.min(4, c.order.length)) * 176 };
+    }
+    function generate(text) {
+        var eq = parseChem(text), g = graph(), y0 = 0, x0 = 0, made = [];
+        g.nodes.forEach(function (n) { y0 = Math.max(y0, n.y + 420); });
+        if (g.nodes.length) x0 = Math.min.apply(null, g.nodes.map(function (n) { return n.x; }));
+        push();
+        var notes = [];
+        if (!eq.products.length) { // one compound: materials → emitter → particle system
+            var c = eq.reactants[0], mt = materialNodes(c, x0, y0); made = made.concat(mt.nodes);
+            var em = addNode('emitter', x0 + 544, y0, { shape: 'Point', rate: 50, speed: 1, dir: 90, spread: 30 });
+            var sys = addNode('system', x0 + 832, y0, { name: c.pretty });
+            connect(mt.out.id, 'mat', em.id, 'mat'); connect(em.id, 'out', sys.id, 'in'); made.push(em, sys);
+            if (eq.reactants.length > 1) notes.push('only the first compound was used; write an arrow (→) for a reaction');
+        } else { // reaction: reactant A and B emitters → reaction (product material) → collision → particle system
+            var y = y0, ems = [];
+            eq.reactants.slice(0, 2).forEach(function (c, i) {
+                var mt = materialNodes(c, x0, y); made = made.concat(mt.nodes);
+                var em = addNode('emitter', x0 + 544, y, { shape: 'Point', rate: 40, speed: 2, dir: i ? 180 : 0, spread: 30 });
+                connect(mt.out.id, 'mat', em.id, 'mat'); made.push(em); ems.push(em); y += Math.max(mt.h, 304) + 32;
+            });
+            var pm = materialNodes(eq.products[0], x0, y); made = made.concat(pm.nodes);
+            var dH = enthalpy(eq), pretty = eq.reactants.map(function (c) { return (c.coef !== 1 ? c.coef : '') + c.pretty; }).join(' + ') + ' → ' + eq.products.map(function (c) { return (c.coef !== 1 ? c.coef : '') + c.pretty; }).join(' + ');
+            var my = y0 + (y - y0) / 2 - 120;
+            var rx = addNode('reaction', x0 + 832, my, { eq: pretty, energy: dH == null ? 0 : dH, chance: 1 });
+            var col = addNode('collision', x0 + 1120, my, { self: true });
+            var sys2 = addNode('system', x0 + 1376, my, { name: eq.products.map(function (c) { return c.pretty; }).join(' + ') });
+            connect(ems[0].id, 'out', rx.id, 'a'); if (ems[1]) connect(ems[1].id, 'out', rx.id, 'b');
+            connect(pm.out.id, 'mat', rx.id, 'prod'); connect(rx.id, 'out', col.id, 'in'); connect(col.id, 'out', sys2.id, 'in');
+            made.push(rx, col, sys2);
+            if (dH == null) notes.push('ΔH isn’t in my table for every compound, so the Reaction node’s energy is 0; type the real value in');
+            else notes.push('ΔH = ' + dH + ' kJ/mol (' + (dH < 0 ? 'gives off heat' : dH > 0 ? 'takes in heat' : 'no heat change') + ')');
+            var bad = balanceNote(eq); if (bad.length) notes.push('not balanced: ' + bad.join(', '));
+            if (eq.reactants.length > 2) notes.push('a Reaction node takes 2 reactants, so ' + eq.reactants.slice(2).map(function (c) { return c.pretty; }).join(', ') + ' wasn’t wired in');
+            if (eq.products.length > 1) notes.push('the particles become ' + eq.products[0].pretty + ' (the first product)');
+        }
+        sel = {}; made.forEach(function (n) { sel[n.id] = 1; });
+        render(); changed(); setTimeout(fit, 40);
+        return { count: made.length, notes: notes };
     }
 
     // ---------- Math ----------
@@ -514,15 +660,30 @@
         inp.dispatchEvent(new Event('input')); inp.dispatchEvent(new Event('change'));
         return true;
     }
-    function openMath() {
-        var target = lastInput, area = 0, body = h('div', { class: 'MT_Body' }), tabs = h('div', { class: 'MT_Tabs' }), grid = h('div', { class: 'MT_Grid' });
-        var pad = h('input', { type: 'text', class: 'MT_Pad', placeholder: 'Tap symbols to write an equation…' });
+    var mathArea = 0;
+    function openMath(startArea) {
+        var target = lastInput, area = startArea != null ? startArea : mathArea, PT = D.MATH.length, body = h('div', { class: 'MT_Body' }), tabs = h('div', { class: 'MT_Tabs' }), grid = h('div', { class: 'MT_Grid' }), scroll = h('div', { class: 'MT_Scroll' }, [grid]), table = null;
+        var pad = h('input', { type: 'text', class: 'MT_Pad', placeholder: 'Write an equation or a chemical formula, e.g. 2H₂ + O₂ → 2H₂O' });
+        var gen = h('button', { class: 'Button MT_Gen', html: I.chem + '<span>Generate nodes</span>', title: 'Build the node set for the chemical formula or reaction in the box' });
         var copy = h('button', { class: 'Button', text: 'Copy' }), ins = h('button', { class: 'Button Primary', text: target ? 'Insert into field' : 'Send to chat' }), node = h('button', { class: 'Button', text: 'Add as Expression node' });
         var clear = h('button', { class: 'Button', text: 'Clear' });
         pad.addEventListener('keydown', function (ev) { ev.stopPropagation(); });
         D.MATH.forEach(function (a, i) { tabs.appendChild(h('button', { 'data-a': i, text: a.area })); });
+        tabs.appendChild(h('button', { 'data-a': PT, class: 'MT_PTab', html: I.ptable + '<span>Periodic Table</span>' }));
+        var chemRow = function () { // quick keys for writing formulas
+            var row = h('div', { class: 'MT_ChemKeys' });
+            ['₁', '₂', '₃', '₄', '₅', '₆', '₇', '₈', '₉', '₀', '(', ')', ' + ', ' → ', ' ⇌ ', '·', '⁺', '⁻', '(aq)', '(s)', '(l)', '(g)'].forEach(function (k) { row.appendChild(h('button', { 'data-k': k, text: k.trim() })); });
+            row.addEventListener('click', function (ev) { var b = ev.target.closest('[data-k]'); if (b) insertText(pad, b.dataset.k); });
+            return row;
+        };
         var fill = function () {
+            mathArea = area;
             tabs.querySelectorAll('button').forEach(function (b) { b.classList.toggle('On', +b.dataset.a === area); });
+            if (area === PT) { // periodic table: tap an element to write its symbol
+                if (!table) table = buildTable({ top: chemRow(), onCell: function (e) { insertText(pad, e.sym); }, useLabel: function (e) { return 'Add ' + e.sym + ' as Element node'; }, onUse: function (e) { addElementNode(e); win.close(); } });
+                scroll.innerHTML = ''; scroll.appendChild(table); scroll.classList.add('PT_In'); return;
+            }
+            if (scroll.firstChild !== grid) { scroll.innerHTML = ''; scroll.appendChild(grid); scroll.classList.remove('PT_In'); }
             var a = D.MATH[area];
             grid.className = 'MT_Grid' + (a.formulas ? ' Formulas' : '');
             grid.innerHTML = a.items.map(function (it, i) { return '<button data-i="' + i + '" title="' + esc(it[1]) + '"><b>' + esc(it[0]) + '</b><span>' + esc(it[1]) + '</span></button>'; }).join('');
@@ -549,9 +710,17 @@
             var v = el.querySelector('.Ch_View'), wp = toWorld({ x: v.clientWidth / 2 - 100, y: v.clientHeight / 2 - 50 });
             var n = addNode('expression', Math.round(wp.x / 16) * 16, Math.round(wp.y / 16) * 16, { expr: t }); sel = {}; sel[n.id] = 1; render(); changed(); win.close();
         });
-        body.appendChild(h('div', { class: 'MT_Top' }, [pad, clear, copy, node, ins]));
-        body.appendChild(h('div', { class: 'MT_Main' }, [tabs, h('div', { class: 'MT_Scroll' }, [grid])]));
-        var win = overlay('MT_Win', (I.math || '') + '<span>Math Symbols &amp; Equations</span>', body);
+        gen.addEventListener('click', function () {
+            try {
+                var r = generate(pad.value);
+                win.close();
+                A.toast('Made ' + r.count + ' nodes from ' + pad.value.trim() + (r.notes.length ? ' · ' + r.notes.join(' · ') : ''), r.notes.some(function (n) { return /not balanced|isn’t in|wasn’t/.test(n); }) ? 'warn' : undefined);
+            } catch (err) { A.toast(err.message || String(err), 'warn'); pad.focus(); }
+        });
+        pad.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) gen.click(); });
+        body.appendChild(h('div', { class: 'MT_Top' }, [pad, clear, copy, gen, node, ins]));
+        body.appendChild(h('div', { class: 'MT_Main' }, [tabs, scroll]));
+        var win = overlay('MT_Win', (I.math || '') + '<span>Math, Formulas &amp; Periodic Table</span>', body);
         fill();
     }
 
@@ -561,24 +730,25 @@
         if (A.physics && A.physics.active) A.physics.stop();
         if (A.req || A.cmd) A.cancel();
         zoomK = A.measureZoom ? A.measureZoom() : 1;
-        var g = graph(); if (g.view) view = { x: g.view.x, y: g.view.y, s: g.view.s };
+        var g = graph(); view = g.view ? { x: g.view.x, y: g.view.y, s: g.view.s } : { x: 80, y: 60, s: 1 };
         undo = []; redo = []; sel = {};
         if (window.innerWidth / (zoomK || 1) < 760) ai = false;
         el = h('div', { class: 'Chem' + (ai ? '' : ' No_AI') });
         el.innerHTML =
             '<div class="Ch_Bar">' +
             '<div class="Ch_Crumb">' + I.chem + '<span>Chemistry</span><i>›</i><b>' + esc(A.doc.name || 'Drawing') + '</b><span class="Ch_Tag">Particles</span></div>' +
-            '<div class="Ch_Pill"><button data-g="add" class="Ch_Add" title="Add node (Shift+A)"><b>+</b> Add</button></div>' +
+            '<div class="Ch_Pill"><button data-g="add" class="Ch_Add" title="Add node (Shift+A)"><b>+</b> Add</button><button data-g="sheet" class="Ch_Add" title="Create a new sheet (a new, empty graph)">' + I.newsheet + ' New sheet</button><select class="Ch_SheetSel" title="Sheets"></select></div>' +
             '<div class="Ch_Pill"><button data-g="undo" title="Undo (Ctrl+Z)">' + I.undo + '</button><button data-g="redo" title="Redo (Ctrl+Y)">' + I.redo + '</button></div>' +
             '<div class="Ch_Pill"><button data-g="dup" title="Duplicate (Ctrl+D)" disabled>' + I.copy + '</button><button data-g="del" title="Delete (Del)" disabled>' + (I.erase || I.close) + '</button></div>' +
             '<div class="Ch_Pill"><button data-g="out" title="Zoom out (−)">' + I.zoomout + '</button><span class="Ch_Zoom">100%</span><button data-g="in" title="Zoom in (+)">' + I.zoomin + '</button><button data-g="fit" title="Frame all (F)">' + I.zoomext + '</button></div>' +
             '<button data-g="snap" class="Ch_Tog' + (snap ? ' On' : '') + '" title="Snap nodes to the grid">' + I.snap + '<span>Snap</span></button>' +
             '<button data-g="ai" class="Ch_Tog' + (ai ? ' On' : '') + '" title="Show or hide the AI chat">' + I.ai + '<span>AI</span></button>' +
+            '<button data-g="math" class="Ch_Tog Ch_MathBtn" title="Math symbols, equations, chemical formulas and the periodic table">' + I.math + '<span>Math</span></button>' +
             '<span class="Ch_Grow"></span><button data-g="export" class="Ch_Export" title="Send the particles made by each Particle System node to the drawing">' + I.psim + '<span>Export to drawing</span></button><button data-g="close" class="Ch_X" title="Close (Esc)">' + I.close + '</button></div>' +
             '<div class="Ch_Main"><div class="Ch_View" tabindex="-1"><div class="Ch_World"><svg class="Ch_Wires" width="1" height="1"></svg></div><div class="Ch_Box"></div>' +
             '<div class="Ch_Empty" hidden>' + I.chem + '<p>Build particles with nodes</p><p class="Dim">Tap <b>+ Add</b>, long-press the grid, or ask the AI on the right.<br>Wire an <b>Element</b> into an <b>Emitter</b>, add forces, and end in a <b>Particle System</b>.</p></div>' +
             '<div class="Ch_Foot"><span class="Ch_Count"></span><span class="Ch_Hint">drag a socket to connect · drag the grid to pan · pinch or wheel to zoom · long-press to add</span></div>' +
-            '<div class="Ch_Tools"><button data-t="table" title="Periodic Table">' + I.ptable + '</button><button data-t="math" title="Math symbols &amp; equations">' + I.math + '</button></div></div>' +
+            '</div>' +
             '<div class="Ch_AI"><div class="Ch_AI_Head">' + I.ai + '<b>Edge AI</b><span>Particles</span></div>' +
             '<div class="Ch_Log"></div>' +
             '<div class="Ch_Compose"><textarea class="Ch_Input" rows="2" placeholder="Describe particles to make… e.g. “sparks from a grinder”"></textarea><button class="Ch_Send" title="Send">' + I.send + '</button></div></div></div>';
@@ -610,12 +780,11 @@
             else if (a === 'del') delSel(); else if (a === 'dup') dupSel();
             else if (a === 'in') zoomAt(c, 1.2); else if (a === 'out') zoomAt(c, 1 / 1.2); else if (a === 'fit') fit();
             else if (a === 'snap') { snap = !snap; b.classList.toggle('On', snap); }
+            else if (a === 'sheet') newSheet();
+            else if (a === 'math') openMath();
             else if (a === 'ai') { ai = !ai; el.classList.toggle('No_AI', !ai); b.classList.toggle('On', ai); setTimeout(wires, 30); }
         });
-        el.querySelector('.Ch_Tools').addEventListener('click', function (e) {
-            var b = e.target.closest('[data-t]'); if (!b) return;
-            if (b.dataset.t === 'table') openTable(null); else openMath();
-        });
+        el.querySelector('.Ch_SheetSel').addEventListener('change', function (e) { sheetMenu(e.target.value); });
         el.addEventListener('focusin', function (e) { if (e.target.matches('.Ch_N input[type=text], .Ch_Input')) lastInput = e.target; });
         el.addEventListener('click', function (e) { var c = e.target.closest('.Ch_Chip'); if (c) send(c.dataset.say === 'salt' ? 'Make salt from sodium and chlorine' : 'Make ' + c.dataset.say); });
         var inp = el.querySelector('.Ch_Input');
@@ -651,5 +820,5 @@
     }
 
     A.define('CHEMISTRY', ['CHEM', 'PARTICLES'], function () { open(); }, { instant: true, label: 'Chemistry window (particles)' });
-    A.chem = { open: open, close: close, openTable: openTable, openMath: openMath, send: send, build: build, DEF: DEF, isOpen: function () { return !!el; } };
+    A.chem = { open: open, close: close, openTable: openTable, openMath: openMath, send: send, build: build, generate: generate, parse: parseChem, enthalpy: enthalpy, newSheet: newSheet, setSheet: setSheet, DEF: DEF, isOpen: function () { return !!el; } };
 })();

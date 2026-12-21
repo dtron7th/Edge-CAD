@@ -81,6 +81,7 @@ window.ICONS = (function () {
         ptable: s('<rect x="2.5" y="4" width="3.4" height="3.4"/><rect x="18.1" y="4" width="3.4" height="3.4"/><rect x="2.5" y="8.6" width="3.4" height="3.4"/><rect class="a" x="7.1" y="8.6" width="3.4" height="3.4"/><rect class="a" x="11.7" y="8.6" width="3.4" height="3.4"/><rect x="18.1" y="8.6" width="3.4" height="3.4"/><rect x="2.5" y="13.2" width="3.4" height="3.4"/><rect class="a" x="7.1" y="13.2" width="3.4" height="3.4"/><rect class="a" x="11.7" y="13.2" width="3.4" height="3.4"/><rect x="18.1" y="13.2" width="3.4" height="3.4"/><path class="a" d="M7.1 19.5h14.4"/>'),
         math: s('<path d="M17 4H7l5.5 8L7 20h10"/><path class="a" d="M16.5 10.5l4 4M20.5 10.5l-4 4M3 8.5h4M5 6.5v4"/>'),
         psim: s('<path d="M4 9v9.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V9"/><path class="a" d="M4 16.5c2.5-1.6 5-1.6 8 0s5.5 1.6 8 0"/><circle class="a" cx="8" cy="4.5" r="1"/><circle class="a" cx="12.5" cy="3" r="1"/><circle class="a" cx="11" cy="7.5" r="1"/><circle class="a" cx="15.5" cy="6.5" r="1"/><circle cx="8.5" cy="18.5" r=".6"/><circle cx="14" cy="19" r=".6"/>'),
+        newsheet: s('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path class="a" d="M12 11v6M9 14h6"/>'),
         send: s('<path d="M4 12l16-8-6 16-2.5-6.5z"/><path class="a" d="M11.5 13.5L20 4"/>'),
         plus: s('<path d="M12 5v14M5 12h14"/>'),
         trash: s('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),

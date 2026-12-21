@@ -610,3 +610,18 @@ body.Narrow .Bar_Title_Center { flex-basis: 220px; }
 .P_Tog.On { color: #fff; background: color-mix(in srgb, var(--accent) 25%, transparent); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
 .P_Read { font: 11.5px var(--mono); color: var(--text-dim); padding: 0 8px; white-space: nowrap; }
 body.P_Brush #cv { cursor: cell; }
+
+/* Chemistry: sheets, Math button, formulas */
+.Ch_Pill .Ch_Add .ic { width: 15px; height: 15px; }
+.Ch_SheetSel { height: 28px; max-width: 150px; margin-left: 2px; padding: 0 6px; border-radius: 7px; background: #1a1a1a; border: 1px solid #333; color: #ddd; font-size: 12px; outline: none; cursor: pointer; }
+.Ch_SheetSel:focus { border-color: var(--accent); }
+.MT_Gen { display: inline-flex; align-items: center; gap: 7px; border-color: color-mix(in srgb, #4CAF50 60%, transparent) !important; color: #fff; background: color-mix(in srgb, #4CAF50 22%, var(--panel2)) !important; }
+.MT_Gen .ic { width: 16px; height: 16px; }
+.MT_Gen:hover { background: color-mix(in srgb, #4CAF50 35%, var(--panel2)) !important; }
+.MT_PTab { display: flex; align-items: center; gap: 8px; margin-top: 6px; border-top: 1px solid var(--border) !important; padding-top: 2px !important; height: 40px !important; }
+.MT_PTab .ic { width: 17px; height: 17px; }
+.MT_Scroll.PT_In { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+.MT_Scroll.PT_In .PT_Body { flex: 1; min-height: 0; }
+.MT_ChemKeys { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 14px; border-bottom: 1px solid var(--border); }
+.MT_ChemKeys button { min-width: 34px; height: 30px; padding: 0 8px; border-radius: 6px; background: var(--panel2); border: 1px solid var(--border); font: 15px "Cambria Math", "Segoe UI Symbol", var(--font); }
+.MT_ChemKeys button:hover { border-color: var(--accent); }
