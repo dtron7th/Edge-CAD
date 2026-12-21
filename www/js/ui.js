@@ -765,7 +765,13 @@
 
     // ================= properties palette =================
     var propFilter = 'all';
+    // the pinned particle thermometer sits at the top of the Properties panel
     function renderProps() {
+        renderPropsInner();
+        if (A.particleSim && A.particleSim.thermoDocked && A.particleSim.thermoDocked() && A.settings.right) A.particleSim.thermoRows($('#propsBody'));
+    }
+    UI.renderProps = function () { renderProps(); };
+    function renderPropsInner() {
         var body = $('#propsBody');
         if (!A.settings.right) return;
         body.innerHTML = '';

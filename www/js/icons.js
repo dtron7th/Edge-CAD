@@ -84,6 +84,8 @@ window.ICONS = (function () {
         newsheet: s('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path class="a" d="M12 11v6M9 14h6"/>'),
         marquee: s('<path d="M4 8V5a1 1 0 0 1 1-1h3M12 4h2M18 4h1a1 1 0 0 1 1 1v1M20 10v2M4 12v2M4 18v1a1 1 0 0 0 1 1h1M10 20h2"/><path class="a" d="M14 14l7 2.5-3 1.2-1.2 3z"/>'),
         selall: s('<rect x="3.5" y="3.5" width="7" height="7" rx="1.2"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.2"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.2"/><rect class="a" x="13.5" y="13.5" width="7" height="7" rx="1.2"/>'),
+        thermo: s('<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path class="a" d="M12 9v7.2"/><circle class="a" cx="12" cy="17.5" r="1.6"/><path d="M17 6h2M17 9h2M17 12h1.5"/>'),
+        pin: s('<path d="M9 3h6l-1 6 3 3v2H7v-2l3-3z"/><path class="a" d="M12 14v7"/>'),
         send: s('<path d="M4 12l16-8-6 16-2.5-6.5z"/><path class="a" d="M11.5 13.5L20 4"/>'),
         plus: s('<path d="M12 5v14M5 12h14"/>'),
         trash: s('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),

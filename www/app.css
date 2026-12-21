@@ -630,3 +630,29 @@ body.P_Brush #cv { cursor: cell; }
 .Ch_N.Sel .Ch_H { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, #fff 55%, var(--accent)); }
 .Ch_SelCount { color: #fff !important; background: color-mix(in srgb, var(--accent) 30%, #222) !important; border-color: var(--accent) !important; }
 @media (max-width: 1150px) { .Ch_Tog span { display: none; } .Ch_Tog { padding: 0 8px; } .Ch_Crumb > span:not(.Ch_Tag), .Ch_Crumb > i { display: none; } }
+
+/* particle thermometer */
+body.P_Thermo_Cur #cv { cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 24 24' fill='none' stroke-linecap='round' stroke-linejoin='round'><path d='M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z' fill='%23222' stroke='%23fff' stroke-width='1.6'/><path d='M12 9v7.2' stroke='%23ff5a36' stroke-width='2'/><circle cx='12' cy='17.5' r='1.8' fill='%23ff5a36'/></svg>") 12 26, crosshair; }
+.P_Thermo { width: 34px; padding: 0 !important; display: inline-flex; align-items: center; justify-content: center; }
+.P_Thermo .ic { width: 18px; height: 18px; }
+.P_Warp { height: 28px; padding: 0 6px; border-radius: 14px; background: var(--panel2); border: 1px solid var(--border); color: var(--text); font-size: 12px; outline: none; }
+.P_Check { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--text-dim); }
+.P_Check input { accent-color: var(--accent); width: 15px; height: 15px; }
+.TH_Win { position: absolute; z-index: 45; width: 262px; background: color-mix(in srgb, var(--panel) 94%, transparent); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 16px 40px #000b; backdrop-filter: blur(10px); animation: pop .18s cubic-bezier(0,1,0,1); }
+.TH_Dock { margin: 8px 10px 4px; border: 1px solid color-mix(in srgb, #ff5a36 45%, var(--border)); border-radius: 10px; background: var(--panel2); }
+.TH_Head { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 4px 0 10px; border-bottom: 1px solid var(--border); cursor: grab; touch-action: none; font-size: 12px; }
+.TH_Dock .TH_Head { cursor: default; }
+.TH_Ic .ic { width: 16px; height: 16px; }
+.TH_Grow { flex: 1; }
+.TH_Pin, .TH_X { width: 28px; height: 28px; border-radius: 7px; display: flex; align-items: center; justify-content: center; }
+.TH_Pin .ic, .TH_X .ic { width: 15px; height: 15px; }
+.TH_Pin:hover, .TH_X:hover { background: var(--panel2); }
+.TH_Pin.On { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+.TH_Body { padding: 8px 12px 10px; }
+.TH_Mat { font-size: 11.5px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.TH_Big { font: 600 28px var(--font); color: #fff; margin: 2px 0 0; font-variant-numeric: tabular-nums; }
+.TH_Alt { font: 11px var(--mono); color: var(--text-dim); margin-bottom: 6px; }
+.TH_Graph { width: 100%; height: 54px; background: #0003; border-radius: 6px; display: block; margin-bottom: 6px; }
+.TH_Rows div { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; padding: 2px 0; }
+.TH_Rows span { color: var(--text-dim); }
+.TH_Rows b { font-weight: 500; text-align: right; }

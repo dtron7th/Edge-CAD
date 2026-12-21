@@ -52,7 +52,7 @@
         if (e.group) A.groupMembers(e.group).forEach(function (m) { ids[m.id] = 1; });
         return A.doc.ents.some(function (j) { return j.type === 'joint' && j.kind !== 'fixate' && (ids[j.a] || ids[j.b]); });
     };
-    P.autoKind = function (e) { return isClosed(e) ? 'dynamic' : isOpen(e) ? (jointHeld(e) ? 'dynamic' : 'static') : 'none'; };
+    P.autoKind = function (e) { return isClosed(e) ? (!jointHeld(e) && A.particleSim && A.particleSim.holdsParticles(e) ? 'static' : 'dynamic') : isOpen(e) ? (jointHeld(e) ? 'dynamic' : 'static') : 'none'; };
     P.kind = function (e) {
         if (e.group && A.group(e.group)) return P.canBeBody(e) && A.visible(e) ? P.groupKind(A.group(e.group)) : 'none';
         if (!P.canBeBody(e) || !A.visible(e)) return 'none';
@@ -278,7 +278,7 @@
         if (!P.paused && world) {
             acc += dt * (+P.world().speed || 1);
             var steps = 0, h = 1 / 60;
-            while (acc >= h && steps < 8) { world.step(h, 8, 3); acc -= h; P.time += h; steps++; }
+            while (acc >= h && steps < 8) { P.beforeStep.forEach(function (f) { try { f(h); } catch (err) { console.warn(err); } }); world.step(h, 8, 3); acc -= h; P.time += h; steps++; }
             if (steps === 8) acc = 0;
         }
         A.draw();
@@ -314,6 +314,10 @@
         // rotate about p0, then move p0 to the body's position
         return [co, s, -s, co, pos.x * upm - (co * p0.x - s * p0.y), pos.y * upm - (s * p0.x + co * p0.y)];
     }
+    // other simulations (particles) push bodies: they add forces here before every step
+    P.beforeStep = [];
+    P.bodyOf = function (e) { var info = P.active && bodies[e.id]; return info ? info.body : null; };
+    P.planck = function () { return pl; };
     P.shown = function (e) {
         if (!P.active) return e;
         var info = bodies[e.id];
