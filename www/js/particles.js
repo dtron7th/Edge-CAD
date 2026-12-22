@@ -450,6 +450,7 @@
     // real-physics state per cell: q = latent heat stored toward a phase change (J) or condensed mass (kg, gas cells),
     // gm = gas amount (1 = air at 1 atm, 20 °C), gv = water-vapour part of gm, PC = absolute pressure (atm), wB = which rigid body a wall cell belongs to
     var KT = new Float32Array(256), GF = new Uint8Array(256), PHA = new Uint8Array(256), CC = new Float64Array(256), CPN = new Float64Array(256);
+    var qr; // latent heat already turned into released vapour (J)
     var q, gm, gv, PC, reg, wB, VOL = 1e-6, NAIR = 4e-5, RG = 8.314, HW = 1, bodiesL = [], stack = null, rN = [], rI = [], rOpen = [], rGv = [], rGv2 = [];
     var KEYS = [], IDX = {}, SPA = [], MODS = [], RX = null, srcs = [], img = null, off = null, offE = null, offP = null, raf = 0, last = 0, acc = 0, frameN = 0;
     var view = { emission: true, pressure: true, heat: false }, brush = null, brushMode = 'off', cursor = null;
@@ -524,6 +525,7 @@
             if (x >= 0 && y >= 0 && x < W && y < H) {
                 var k = x + y * W;
                 if (ty[k] !== 1) {
+                    if (GF[ty[k]] && gm[k] > 0) giveGas(k); // the gas it covers moves next door (nothing is destroyed)
                     if (ty[k] > 1) shove(k); // a moving body pushes the particle out of its way
                     if (ty[k] === 0 || ty[k] === undefined || ty[k] < 2) { if (ty[k] === 0) { T[k] = id ? T[k] : (A.settings.pAmb || T0); } ty[k] = 1; wB[k] = id; gm[k] = 0; gv[k] = 0; q[k] = 0; }
                 }
@@ -531,6 +533,10 @@
             if (x === qq.x && y === qq.y) break;
             var e2 = 2 * err; if (e2 > -dy) { err -= dy; x += sx; } if (e2 < dx) { err += dx; y += sy; }
         }
+    }
+    function giveGas(k) {
+        var x = k % W, y = (k / W) | 0, nb = [x > 0 ? k - 1 : -1, x + 1 < W ? k + 1 : -1, y > 0 ? k - W : -1, y + 1 < H ? k + W : -1];
+        for (var n = 0; n < 4; n++) { var j = nb[n]; if (j >= 0 && ty[j] !== 1 && GF[ty[j]]) { if (gm[j] < 0) gm[j] = 0; gm[j] += gm[k]; gv[j] += gv[k]; gm[k] = 0; gv[k] = 0; return; } }
     }
     function shove(k) { // move the particle in cell k to a free cell nearby
         var x = k % W, y = (k / W) | 0;
@@ -545,6 +551,21 @@
         for (var i = 1; i < pts.length; i++) wallLine(pts[i - 1], pts[i], id);
         if (E.loop(e)) wallLine(pts[pts.length - 1], pts[0], id);
     }
+    // a moving part is solid: fill its closed outline (gas only pushes on its outside)
+    function entFill(e, id) {
+        var pts = E.loop(e); if (!pts || pts.length < 3) return;
+        var y1 = 1e18, y2 = -1e18; pts.forEach(function (p) { y1 = Math.min(y1, p.y); y2 = Math.max(y2, p.y); });
+        var ca = cellOf({ x: 0, y: y2 }).y, cb = cellOf({ x: 0, y: y1 }).y;
+        for (var cy = Math.max(0, ca); cy <= Math.min(H - 1, cb); cy++) {
+            var wy = B.y2 - (cy + 0.5) * cs, xs = [];
+            for (var i = 0, j = pts.length - 1; i < pts.length; j = i++) { var a = pts[i], b = pts[j]; if ((a.y > wy) !== (b.y > wy)) xs.push(a.x + (wy - a.y) * (b.x - a.x) / (b.y - a.y)); }
+            xs.sort(function (u, v) { return u - v; });
+            for (var k = 0; k + 1 < xs.length; k += 2) {
+                var c1 = Math.max(0, Math.ceil((xs[k] - B.x1) / cs - 0.5)), c2 = Math.min(W - 1, Math.floor((xs[k + 1] - B.x1) / cs - 0.5));
+                for (var cx = c1; cx <= c2; cx++) { var c = cx + cy * W; if (ty[c] === 1) continue; if (GF[ty[c]] && gm[c] > 0) giveGas(c); if (ty[c] > 1) shove(c); ty[c] = 1; wB[c] = id; gm[c] = 0; gv[c] = 0; q[c] = 0; }
+            }
+        }
+    }
     var skipEnt = function (e) { return e.type === 'point' || e.type === 'joint' || e.type === 'text' || e.type === 'dim' || e.type === 'hatch'; };
     function rasterWalls() { // the drawing's shapes are walls; shapes on moving rigid bodies are re-drawn every step
         for (var i = 0; i < N; i++) if (ty[i] === 1) { ty[i] = 0; gm[i] = 1; wB[i] = 0; }
@@ -553,7 +574,16 @@
         A.doc.ents.forEach(function (e) {
             if (skipEnt(e)) return;
             var body = PH && PH.active && PH.bodyOf ? PH.bodyOf(e) : null;
-            if (body && body.isDynamic && body.isDynamic()) { var L = byBody.get(body); if (!L) { L = { body: body, ents: [], F: { x: 0, y: 0 }, Tq: 0, n: 0 }; byBody.set(body, L); bodiesL.push(L); } L.ents.push(e); return; }
+            if (body && body.isDynamic && body.isDynamic()) {
+                var L = byBody.get(body);
+                if (!L) {
+                    L = { body: body, ents: [], F: { x: 0, y: 0 }, Tq: 0, n: 0 }; byBody.set(body, L); bodiesL.push(L);
+                    // seal friction: a piston in a cylinder is damped by its rings (stops the gas-spring bounce)
+                    var slid = A.doc.ents.some(function (j) { return j.type === 'joint' && j.kind === 'slider' && (j.a === e.id || j.b === e.id || (e.group && A.byId(j.a) && A.byId(j.a).group === e.group)); });
+                    if (slid && body.setLinearDamping) body.setLinearDamping(Math.max(body.getLinearDamping ? body.getLinearDamping() : 0, 6));
+                }
+                L.ents.push(e); return;
+            }
             entLines(PH && PH.active ? PH.shown(e) : e, 0);
         });
         if ((A.settings.pEdges || 'open') === 'walls') { for (var x = 0; x < W; x++) for (var y = 0; y < H; y++) if (x === 0 || y === 0 || x === W - 1 || y === H - 1) { ty[x + y * W] = 1; gm[x + y * W] = 0; } }
@@ -563,8 +593,9 @@
     }
     function moveBodyWalls() {
         if (!bodiesL.length) return;
-        for (var i = 0; i < N; i++) if (wB[i] > 0) { ty[i] = 0; wB[i] = 0; gm[i] = 293.15 / Math.max(50, T[i]); gv[i] = 0; }
-        bodiesL.forEach(function (L, k) { L.ents.forEach(function (e) { entLines(A.physics.shown(e), k + 1); }); });
+        for (var i = 0; i < N; i++) if (wB[i] > 0) { ty[i] = 0; wB[i] = 0; gm[i] = -1; gv[i] = 0; }
+        bodiesL.forEach(function (L, k) { L.ents.forEach(function (e) { var sh2 = A.physics.shown(e); entLines(sh2, k + 1); entFill(sh2, k + 1); }); });
+        for (var f = 0; f < N; f++) if (gm[f] < 0) gm[f] = 0;
         // piston rings: close a gap of one or two cells between a moving part and a wall it slides along
         for (var i2 = 0; i2 < N; i2++) {
             if (wB[i2] <= 0 || ty[i2] !== 1) continue;
@@ -600,7 +631,7 @@
         cs = Math.max(bw, bh) / res; W = Math.max(8, Math.ceil(bw / cs)); H = Math.max(8, Math.ceil(bh / cs)); N = W * H;
         mPer = cs / (A.physics ? A.physics.world().upm || 100 : 100);
         ty = new Uint8Array(N); own = new Uint8Array(N); T = new Float32Array(N); vx = new Float32Array(N); vy = new Float32Array(N); life = new Float32Array(N); sh = new Uint8Array(N); st = new Uint8Array(N);
-        q = new Float32Array(N); gm = new Float32Array(N); gv = new Float32Array(N); PC = new Float32Array(N); reg = new Int32Array(N); wB = new Int16Array(N); stack = new Int32Array(N);
+        q = new Float32Array(N); qr = new Float32Array(N); gm = new Float32Array(N); gv = new Float32Array(N); PC = new Float32Array(N); reg = new Int32Array(N); wB = new Int16Array(N); stack = new Int32Array(N);
         T.fill(A.settings.pAmb || T0); gm.fill(293.15 / (A.settings.pAmb || T0)); PC.fill(1);
         VOL = mPer * mPer * mPer; NAIR = 101325 * VOL / (RG * 293.15); // one cell is a cube of mPer metres
         Aw = Math.ceil(W / AF); Ah = Math.ceil(H / AF); AP = new Float32Array(Aw * Ah); AU = new Float32Array(Aw * Ah); AV = new Float32Array(Aw * Ah); AWall = new Uint8Array(Aw * Ah);
@@ -773,7 +804,7 @@
         var t;
         t = ty[i]; ty[i] = ty[j]; ty[j] = t; t = own[i]; own[i] = own[j]; own[j] = t; t = T[i]; T[i] = T[j]; T[j] = t;
         t = vx[i]; vx[i] = vx[j]; vx[j] = t; t = vy[i]; vy[i] = vy[j]; vy[j] = t; t = life[i]; life[i] = life[j]; life[j] = t; t = sh[i]; sh[i] = sh[j]; sh[j] = t;
-        t = q[i]; q[i] = q[j]; q[j] = t; t = gm[i]; gm[i] = gm[j]; gm[j] = t; t = gv[i]; gv[i] = gv[j]; gv[j] = t; t = PC[i]; PC[i] = PC[j]; PC[j] = t;
+        t = q[i]; q[i] = q[j]; q[j] = t; t = qr[i]; qr[i] = qr[j]; qr[j] = t; t = gm[i]; gm[i] = gm[j]; gm[j] = t; t = gv[i]; gv[i] = gv[j]; gv[j] = t; t = PC[i]; PC[i] = PC[j]; PC[j] = t;
         st[j] = stamp;
     }
     // ---------- heat, phase changes, burning, reactions ----------
@@ -842,12 +873,17 @@
                 if (s.melt && Ti > s.melt) { q[i2] += (Ti - s.melt) * C2; T[i2] = Ti = s.melt; if (q[i2] >= (P.Lf || 1e5) * P.m) { var ex = q[i2] - (P.Lf || 1e5) * P.m; change(i2, s.meltTo); T[i2] = s.melt + ex / Math.max(SPA[ty[i2]].C, 1e-9) * 0 + 0.1; continue; } }
                 else if (Tb && Ti > Tb) {
                     q[i2] += (Ti - Tb) * C2; T[i2] = Ti = Tb;
+                    // vapour leaves the surface as it forms (smooth boiling, no sudden pressure kicks)
+                    if (q[i2] > qr[i2] && P.Lv) {
+                        var xs = i2 % W, js = i2 >= W && GF[ty[i2 - W]] ? i2 - W : xs > 0 && GF[ty[i2 - 1]] ? i2 - 1 : xs + 1 < W && GF[ty[i2 + 1]] ? i2 + 1 : -1;
+                        if (js >= 0) { var dn = (q[i2] - qr[i2]) / (P.Lv * P.M) / NAIR; gm[js] += dn; if (s.boilTo === 'steam') gv[js] += dn; qr[i2] = q[i2]; }
+                    }
                     if (q[i2] >= (P.Lv || 2e5) * P.m) {
                         if (s.leaves && Math.random() < 0.3) { change(i2, s.leaves); T[i2] = Tb; continue; }
                         change(i2, s.boilTo); T[i2] = Tb + 0.5; if (s.expand) addP(i2, s.expand * 0.2); continue;
                     }
                 } else if (s.freeze && Ti < s.freeze) { q[i2] -= (s.freeze - Ti) * C2; T[i2] = Ti = s.freeze; if (q[i2] <= -(P.Lf || 1e5) * P.m) { change(i2, s.freezeTo); T[i2] = s.freeze - 0.1; continue; } }
-                else if (q[i2] > 0) { var lim = Tb && Ti < Tb ? (Tb - Ti) * C2 : s.melt && Ti < s.melt ? (s.melt - Ti) * C2 : q[i2]; var e = Math.min(q[i2], lim); q[i2] -= e; T[i2] += e / C2; }
+                else if (q[i2] > 0) { var lim = Tb && Ti < Tb ? (Tb - Ti) * C2 : s.melt && Ti < s.melt ? (s.melt - Ti) * C2 : q[i2]; var e = Math.min(q[i2] - qr[i2], lim); if (e > 0) { q[i2] -= e; T[i2] += e / C2; } }
                 else if (q[i2] < 0 && s.freeze && Ti > s.freeze) { var e2 = Math.min(-q[i2], (Ti - s.freeze) * C2); q[i2] += e2; T[i2] -= e2 / C2; }
                 if (s.decomp && Ti >= s.decomp && Math.random() < 0.05) { change(i2, Math.random() < 0.5 ? 'water' : 'oxygen'); T[i2] += 100; addP(i2, 0.3); continue; }
                 if (s.det && (Ti >= s.det || (s.detP && pressureAt(i2) + PC[i2] - 1 > s.detP) || touches(i2, 4))) { explode(i2, s.power); continue; }
@@ -860,7 +896,7 @@
     }
     // ---------- gas pressure: each connected pocket of gas has one pressure (sound is much faster than anything we draw) ----------
     function regions() {
-        if (frameN % 2 === 1) return; // 30 times a second is plenty: pressure evens out much faster than anything we draw
+        if (frameN % 2 === 1 && !bodiesL.length) return; // 30 times a second is plenty, except when gas pushes moving parts (no delay then)
         var open = (A.settings.pEdges || 'open') === 'open', nr = 0;
         reg.fill(-1);
         rN.length = 0; rI.length = 0; rOpen.length = 0; rGv.length = 0; rGv2.length = 0;
@@ -923,21 +959,26 @@
             var wx = (B.x1 + (x + 0.5) * cs) / upm, wy = (B.y2 - (y + 0.5) * cs) / upm;
             L.F.x += fx; L.F.y += fy; L.Tq += wx * fy - wy * fx; L.n++;
         }
+        bodiesL.forEach(function (L) {
+            if (!L.S) L.S = { x: L.F.x, y: L.F.y, t: L.Tq };
+            var k = 1; L.S.x += (L.F.x - L.S.x) * k; L.S.y += (L.F.y - L.S.y) * k; L.S.t += (L.Tq - L.S.t) * k;
+        });
     }
     function applyBodyForces() { // called before every rigid-body step
         if (!PS.active || PS.paused || !bodiesL.length) return;
         var pl = A.physics.planck && A.physics.planck();
         bodiesL.forEach(function (L) {
-            if (!L.n || !pl) return;
-            var b = L.body, c = b.getWorldCenter();
-            b.applyForceToCenter(pl.Vec2(L.F.x, L.F.y), true);
-            b.applyTorque(L.Tq - (c.x * L.F.y - c.y * L.F.x), true); // torque of the forces about the body's centre
+            if (!L.S || !pl) return;
+            var b = L.body, c = b.getWorldCenter(), F = L.S;
+            b.applyForceToCenter(pl.Vec2(F.x, F.y), true);
+            b.applyTorque(F.t - (c.x * F.y - c.y * F.x), true); // torque of the forces about the body's centre
         });
     }
     function change(i, key) {
         var was = SPA[ty[i]], si = spIndex(key), now = SPA[si]; ty[i] = si; var s = S[key];
-        life[i] = s.life ? s.life[0] + Math.random() * (s.life[1] - s.life[0]) : 0; q[i] = 0;
-        if (now.gas && !was.gas) { gm[i] = was.m / (now.M * NAIR); gv[i] = key === 'steam' ? gm[i] : 0; } // a liquid or solid turned to gas: all of its moles
+        life[i] = s.life ? s.life[0] + Math.random() * (s.life[1] - s.life[0]) : 0;
+        var released = was.Lv && q[i] > 0 ? Math.min(1, qr[i] / (was.Lv * was.m)) : 0; q[i] = 0; qr[i] = 0;
+        if (now.gas && !was.gas) { gm[i] = was.m * (1 - released) / (now.M * NAIR); gv[i] = key === 'steam' ? gm[i] : 0; } // a liquid or solid turned to gas: the moles not released yet
         else if (!now.gas) { gm[i] = 0; gv[i] = 0; }
     }
     function touches(i, ph) { var x = i % W, y = (i / W) | 0; var nb = [x + 1 < W ? i + 1 : -1, x > 0 ? i - 1 : -1, y + 1 < H ? i + W : -1, y > 0 ? i - W : -1]; for (var k = 0; k < 4; k++) if (nb[k] >= 0 && SPA[ty[nb[k]]].ph === ph) return true; return false; }
