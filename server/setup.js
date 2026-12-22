@@ -2,23 +2,59 @@
 const { spawnSync } = require('child_process');
 const fs = require('fs'), path = require('path'), readline = require('readline/promises');
 const HERE = __dirname, FUNCS = path.join(HERE, 'functions'), CONFIG = path.join(HERE, '..', 'www', 'js', 'ai-config.js'), RC = path.join(HERE, '.firebaserc');
+const SITE = path.join(HERE, '..', '..', 'DaryleCoin', 'edge-cad-config.js'); // the website, if its folder is beside this one
 const REGION = 'us-central1';
 
 const quote = (a) => /^[\w@:.,\/=-]+$/.test(a) ? a : '"' + a + '"';
-function run(cmd, args, { cwd = HERE, read = false, ok = false } = {}) {
-    const r = spawnSync([cmd, ...args].map(quote).join(' '), { cwd, shell: true, stdio: ['inherit', read ? 'pipe' : 'inherit', read ? 'pipe' : 'inherit'], encoding: 'utf8', maxBuffer: 5e7 });
+function run(cmd, args, { cwd = HERE, read = false, ok = false, input } = {}) {
+    const r = spawnSync([cmd, ...args].map(quote).join(' '), { cwd, shell: true, input, stdio: [input == null ? 'inherit' : 'pipe', read ? 'pipe' : 'inherit', read ? 'pipe' : 'inherit'], encoding: 'utf8', maxBuffer: 5e7 });
     if (r.status !== 0 && !ok) { if (read) console.log((r.stdout || '') + (r.stderr || '')); throw new Error('That step did not finish. Fix what it says above, then run this again.'); }
     return r;
 }
 const fb = (args, o) => run('npx', ['--yes', 'firebase-tools@16', ...args], o);
 function json(args) { const r = fb([...args, '--json'], { read: true, ok: true }); try { const d = JSON.parse(r.stdout.slice(r.stdout.indexOf('{'))); return d.status === 'success' ? d.result : null; } catch (e) { return null; } }
-const step = (n, t) => console.log('\n[' + n + '/7] ' + t);
+async function stripe(sk, method, route, body) {
+    const form = new URLSearchParams(), put = (k, v) => { if (typeof v === 'object') Object.keys(v).forEach((x) => put(k ? k + '[' + x + ']' : x, v[x])); else form.append(k, String(v)); };
+    put('', body || {});
+    const get = method === 'GET', r = await fetch('https://api.stripe.com/v1' + route + (get ? '?' + form : ''), { method, body: get ? undefined : form.toString(), headers: { authorization: 'Bearer ' + sk, 'stripe-version': '2025-03-31.basil', 'content-type': 'application/x-www-form-urlencoded' } });
+    const d = await r.json();
+    if (!r.ok) throw new Error('Stripe said: ' + (d.error ? d.error.message : r.status));
+    return d;
+}
+// the $30 a month price, the messages Stripe sends to the server, and the page where people manage their plan
+async function setUpStripe(sk, hook, hookSecret, saveHookSecret) {
+    const EVENTS = ['checkout.session.completed', 'customer.subscription.created', 'customer.subscription.updated', 'customer.subscription.deleted', 'customer.subscription.paused', 'customer.subscription.resumed'];
+    if ((await stripe(sk, 'GET', '/prices', { lookup_keys: ['edge_cad_pro_monthly'], active: true })).data.length) console.log('The Edge CAD Pro price is already there.');
+    else {
+        await stripe(sk, 'POST', '/prices', { currency: 'usd', unit_amount: 3000, recurring: { interval: 'month' }, lookup_key: 'edge_cad_pro_monthly', product_data: { name: 'Edge CAD Pro' } });
+        console.log('Made Edge CAD Pro: $30.00 a month.');
+    }
+    // Stripe shows a webhook's secret only once, when it is made. The mode is kept beside it so a test one is never used live.
+    const mode = /_live_/.test(sk) ? 'live' : 'test', mark = path.join(HERE, '.stripe-mode');
+    const mine = (await stripe(sk, 'GET', '/webhook_endpoints', { limit: 100 })).data.filter((w) => w.url === hook);
+    const last = fs.existsSync(mark) ? fs.readFileSync(mark, 'utf8').trim() : '';
+    if (mine.length === 1 && mine[0].status === 'enabled' && last === mode && hookSecret()) console.log('Stripe is already connected to the server.');
+    else {
+        for (const w of mine) await stripe(sk, 'DELETE', '/webhook_endpoints/' + w.id);
+        const w = await stripe(sk, 'POST', '/webhook_endpoints', { url: hook, enabled_events: EVENTS, api_version: '2025-03-31.basil' });
+        saveHookSecret(w.secret); fs.writeFileSync(mark, mode + '\n');
+        console.log('Connected Stripe to the server (' + mode + ' mode).');
+    }
+    if (!(await stripe(sk, 'GET', '/billing_portal/configurations', { active: true, limit: 1 })).data.length) {
+        await stripe(sk, 'POST', '/billing_portal/configurations', {
+            business_profile: { privacy_policy_url: 'https://sozin-x.com/edge-cad-privacy.html', terms_of_service_url: 'https://sozin-x.com/edge-cad-terms.html' },
+            features: { invoice_history: { enabled: true }, payment_method_update: { enabled: true }, subscription_cancel: { enabled: true, mode: 'at_period_end' } }
+        });
+        console.log('Made the page where people change their card or cancel.');
+    }
+}
+const step = (n, t) => console.log('\n[' + n + '/8] ' + t);
 
 (async () => {
     const rl = () => readline.createInterface({ input: process.stdin, output: process.stdout });
     const ask = async (q) => { const r = rl(), a = (await r.question(q)).trim(); r.close(); return a; };
     if (+process.versions.node.split('.')[0] < 20) throw new Error('Node.js ' + process.versions.node + ' is too old. Install the LTS version from https://nodejs.org.');
-    console.log('This puts the Edge AI server on Firebase and connects Edge CAD to it.\nYou need a Google account with a payment card (Firebase Blaze plan), and a Claude API key from https://platform.claude.com.');
+    console.log('This puts the Edge AI server on Firebase and connects Edge CAD to it.\nYou need a Google account with a payment card (Firebase Blaze plan), a Claude API key from https://platform.claude.com,\nand a Stripe account from https://stripe.com for the $30 a month subscriptions.');
 
     step(1, 'Sign in to Google'); fb(['login']);
 
@@ -47,19 +83,33 @@ const step = (n, t) => console.log('\n[' + n + '/7] ' + t);
         fb(['functions:secrets:set', 'ANTHROPIC_API_KEY', ...P]);
     }
 
-    step(5, 'Sending the server to Firebase (this takes a few minutes)');
+    step(5, 'Edge CAD Pro payments (Stripe)');
+    const server = 'https://' + REGION + '-' + id + '.cloudfunctions.net/edgeai';
+    const secret = (name) => { const r = fb(['functions:secrets:access', name, ...P], { read: true, ok: true }); const m = /\b(?:sk|rk|whsec)_\w+/.exec(r.status === 0 ? r.stdout : ''); return m ? m[0] : ''; };
+    let sk = secret('STRIPE_SECRET_KEY');
+    if (sk) console.log('A ' + (/_live_/.test(sk) ? 'LIVE' : 'TEST') + ' Stripe key is saved.');
+    if (!sk || /^y/i.test(await ask('Change the Stripe key? (y/N) '))) {
+        console.log('Paste your Stripe secret key from https://dashboard.stripe.com/apikeys.\nStart with the TEST key (sk_test_...): you can buy Pro with a pretend card. Run this again with the LIVE key (sk_live_...) when it works.');
+        fb(['functions:secrets:set', 'STRIPE_SECRET_KEY', ...P]);
+        sk = secret('STRIPE_SECRET_KEY');
+    }
+    if (!sk) throw new Error('That does not look like a Stripe secret key (it starts with sk_test_ or sk_live_). Run this again.');
+    await setUpStripe(sk, server + '/stripe', () => secret('STRIPE_WEBHOOK_SECRET'), (v) => {
+        fb(['functions:secrets:set', 'STRIPE_WEBHOOK_SECRET', '--data-file', '-', '--force', ...P], { input: v });
+    });
+
+    step(6, 'Sending the server to Firebase (this takes a few minutes)');
     run('npm', ['install', '--no-audit', '--no-fund'], { cwd: FUNCS });
     fb(['deploy', '--only', 'auth,firestore:rules,functions', '--force', ...P]);
 
-    step(6, 'Connecting Edge CAD');
+    step(7, 'Connecting Edge CAD');
     let apps = json(['apps:list', 'WEB', ...P]) || [];
     if (!apps.length) { fb(['apps:create', 'WEB', 'Edge CAD', ...P]); apps = json(['apps:list', 'WEB', ...P]) || []; }
     const sdk = apps.length && json(['apps:sdkconfig', 'WEB', apps[0].appId, ...P]);
     const key = sdk && ((sdk.sdkConfig && sdk.sdkConfig.apiKey) || (/"?apiKey"?\s*:\s*"([^"]+)"/.exec(JSON.stringify(sdk).replace(/\\"/g, '"')) || [])[1]);
     if (!key) throw new Error('The server is up, but the Firebase web key could not be read. Run this again.');
-    const server = 'https://' + REGION + '-' + id + '.cloudfunctions.net/edgeai';
 
-    step(7, 'Checking the server');
+    step(8, 'Checking the server');
     let good = false;
     for (let i = 0; i < 6 && !good; i++) {
         try { const r = await fetch(server + '/usage'), d = await r.json(); good = r.status === 401 && d.error.code === 'signin'; } catch (e) { /* still starting */ }
@@ -68,5 +118,9 @@ const step = (n, t) => console.log('\n[' + n + '/7] ' + t);
     if (!good) throw new Error('The server did not answer at ' + server + ', so Edge CAD was left as it was. Wait a few minutes and run this again.');
     const old = fs.readFileSync(CONFIG, 'utf8');
     fs.writeFileSync(CONFIG, old.replace(/window\.EDGE_AI = .*/, () => 'window.EDGE_AI = ' + JSON.stringify({ server, firebaseKey: key }) + ';'));
-    console.log('\nDone. Edge AI is on.\n1. Set a monthly spending limit in the Claude Console: https://platform.claude.com\n2. Open www/index.html with Live Server to try it, then commit and push so tablets get it.');
+    if (fs.existsSync(path.dirname(SITE))) {
+        fs.writeFileSync(SITE, '// Where Edge CAD Pro is sold and checked. Written by "Set Up Edge AI.bat" in Edge-CAD. Both values are public; never put a secret key here.\nwindow.EDGE_CAD_PRO = ' + JSON.stringify({ server, firebaseKey: key, test: !/_live_/.test(sk) }) + ';\n');
+        console.log('The website is connected too.');
+    } else console.log('The website folder was not found beside this one. Put this in DaryleCoin/edge-cad-config.js:\nwindow.EDGE_CAD_PRO = ' + JSON.stringify({ server, firebaseKey: key, test: !/_live_/.test(sk) }) + ';');
+    console.log('\nDone. Edge AI is on.\n1. Set a monthly spending limit in the Claude Console: https://platform.claude.com\n2. Open www/index.html with Live Server to try it, then commit and push so tablets get it.\n3. Open edge-cad.html to try buying Pro' + (/_live_/.test(sk) ? '.' : ' with the test card 4242 4242 4242 4242, any future date and any code. Real cards work only after you run this again with the live key.'));
 })().catch((e) => { console.error('\n' + e.message); process.exitCode = 1; });

@@ -4,7 +4,7 @@ const { CLIENT } = require('./tools');
 
 function fakeDb() {
     const data = {}; let q = Promise.resolve();
-    const ref = (p) => ({ path: p, get: async () => ({ data: () => data[p] && structuredClone(data[p]) }) });
+    const ref = (p) => ({ path: p, get: async () => ({ data: () => data[p] && structuredClone(data[p]) }), set: async (v) => { data[p] = structuredClone(v); }, delete: async () => { delete data[p]; } });
     return { data,
         collection: (c) => ({ doc: (d) => ref(c + '/' + d), add: async (v) => { data[c + '/' + Object.keys(data).length] = v; } }),
         runTransaction: (fn) => { const run = q.then(async () => { const w = []; const r = await fn({ get: (x) => x.get(), set: (x, v) => w.push([x.path, structuredClone(v)]) }); w.forEach(([p, v]) => { data[p] = v; }); return r; }); q = run.catch(() => {}); return run; } };
@@ -17,15 +17,16 @@ const GOOD = sse([
     { type: 'content_block_stop', index: 0 },
     { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 10000 } }, { type: 'message_stop' }]);
 const body = (text, cut = 7) => new ReadableStream({ start(c) { const b = new TextEncoder().encode(text); for (let i = 0; i < b.length; i += cut) c.enqueue(b.slice(i, i + cut)); c.close(); } });
-function setup({ env = {}, user = { uid: 'u1', email: 'a@b.co', email_verified: true }, reply = () => new Response(body(GOOD), { status: 200 }) } = {}) {
+function setup({ plan = true, key = 'sk_test_1', stripe, env = {}, user = { uid: 'u1', email: 'a@b.co', email_verified: true }, reply = () => new Response(body(GOOD), { status: 200 }) } = {}) {
     const s = { db: fakeDb(), t: 1e12, sent: [], deleted: [], errors: [] };
-    s.handler = createHandler({ db: s.db, env, now: () => s.t, wait: async () => {}, log: { error: (...a) => s.errors.push(a) }, apiKey: () => 'sk-test',
+    if (plan) s.db.data['edgePlans/u1'] = { customer: 'cus_1', live: /_live_/.test(key), status: 'active', until: 9e15 };
+    s.handler = createHandler({ stripeKey: () => key, hookSecret: () => 'whsec_x', db: s.db, env, now: () => s.t, wait: async () => {}, log: { error: (...a) => s.errors.push(a) }, apiKey: () => 'sk-test',
         auth: { verifyIdToken: async (t) => { if (t !== 'ok') throw new Error('no'); return user; }, deleteUser: async (u) => s.deleted.push(u) },
-        fetch: async (url, o) => { s.sent.push({ url, headers: o.headers, body: JSON.parse(o.body) }); return reply(s.sent.length, o); } });
-    s.call = async (method, path, b, token = 'ok', onRes) => {
+        fetch: async (url, o) => { if (url.startsWith('https://api.stripe.com/')) return stripe(url, o); s.sent.push({ url, headers: o.headers, body: JSON.parse(o.body) }); return reply(s.sent.length, o); } });
+    s.call = async (method, path, b, token = 'ok', onRes, extra = {}) => {
         const res = { headers: {}, code: 200, out: '', headersSent: false, on(e, f) { if (e === 'close') this.close = f; }, status(c) { this.code = c; return this; }, set(h) { Object.assign(this.headers, h); return this; },
             write(x) { this.headersSent = true; this.out += x; if (onRes) onRes(this); }, end() { this.done = true; }, send(x) { this.out += x; this.done = true; }, json(x) { this.body = x; this.done = true; } };
-        await s.handler({ method, path, headers: { authorization: 'Bearer ' + token, origin: 'https://localhost' }, body: b }, res); return res;
+        await s.handler({ method, path, headers: { authorization: 'Bearer ' + token, origin: 'https://localhost', ...extra.headers }, body: b, rawBody: extra.raw }, res); return res;
     };
     return s;
 }
@@ -58,7 +59,7 @@ test('one message at a time: two at once cannot slip past the limit', async () =
 });
 test('needs a sign-in and a confirmed email', async () => {
     assert.equal((await setup().call('POST', '/chat', hi, 'bad')).code, 401);
-    const s = setup({ user: { uid: 'u', email: 'a@b.co', email_verified: false } }); assert.equal((await s.call('POST', '/chat', hi)).body.error.code, 'verify'); assert.equal(s.sent.length, 0);
+    const s = setup({ user: { uid: 'u1', email: 'a@b.co', email_verified: false } }); assert.equal((await s.call('POST', '/chat', hi)).body.error.code, 'verify'); assert.equal(s.sent.length, 0);
 });
 test('a stopped answer still counts, and frees the lock', async () => {
     const s = setup({ reply: (n, o) => new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(GOOD.slice(0, GOOD.indexOf('event: content_block_stop')))); o.signal.addEventListener('abort', () => c.error(new Error('aborted'))); } }), { status: 200 }) });
@@ -83,6 +84,76 @@ test('small things', async () => {
     assert.equal(pickModel('auto', 'draw a bracket'), 'sonnet'); assert.equal(pickModel('auto', 'Estimate the cost of this frame'), 'opus'); assert.equal(pickModel('sonnet', 'research'), 'sonnet');
     assert.equal(usageId('J.Doe+x@gmail.com'), usageId('jdoe@googlemail.com')); assert.notEqual(usageId('j.doe@b.co'), usageId('jdoe@b.co'));
     assert.ok(Math.abs(costOf('opus', { input_tokens: 1e6, output_tokens: 1e6, cache_read_input_tokens: 1e6, server_tool_use: { web_search_requests: 10 } }) - (4 + 20 + 0.2 + 0.1)) < 1e-9);
-    const s = setup(); assert.equal((await s.call('GET', '/usage')).body.usage.hour.percent, 0); await s.call('POST', '/delete', {}); assert.deepEqual(s.deleted, ['u1']);
-    await s.call('POST', '/report', { reason: 'wrong', answer: 'x' }); assert.ok(Object.values(s.db.data).some((v) => v.reason === 'wrong'));
+    const s = setup(); assert.equal((await s.call('GET', '/usage')).body.usage.hour.percent, 0); await s.call('POST', '/report', { reason: 'wrong', answer: 'x' }); assert.ok(Object.values(s.db.data).some((v) => v.reason === 'wrong'));
+});
+
+// ---------- Edge CAD Pro ----------
+const crypto = require('crypto');
+function fakeStripe({ live = false } = {}) {
+    const st = { customers: {}, subs: [], sessions: [], calls: [], n: 0 };
+    st.fetch = async (url, o) => {
+        const u = new URL(url), p = u.pathname.slice(3), f = Object.fromEntries(new URLSearchParams(o.body || u.search)); st.calls.push(o.method + ' ' + p);
+        const ok = (d) => new Response(JSON.stringify(d)), no = (code, param) => new Response(JSON.stringify({ error: { code, param, message: code } }), { status: 400 });
+        if (f.customer && !st.customers[f.customer]) return no('resource_missing', 'customer');
+        if (o.method === 'POST' && p === '/customers') { const id = 'cus_' + ++st.n; st.customers[id] = f; return ok({ id }); }
+        if (p === '/subscriptions') return ok({ data: st.subs.filter((s) => s.customer === f.customer) });
+        if (o.method === 'DELETE') { st.subs.find((s) => p.endsWith(s.id)).status = 'canceled'; return ok({}); }
+        if (p === '/prices') return ok({ data: [{ id: 'price_1' }] });
+        if (p === '/checkout/sessions' && o.method === 'GET') return ok({ data: st.sessions.filter((s) => s.customer === f.customer && s.status === 'open') });
+        if (p === '/checkout/sessions') { const s = { id: 'cs_' + ++st.n, url: 'https://checkout.stripe.com/' + st.n, status: 'open', ...f }; st.sessions.push(s); return ok(s); }
+        if (/expire$/.test(p)) { st.sessions.forEach((s) => { s.status = 'expired'; }); return ok({}); }
+        if (p === '/billing_portal/configurations') return ok({ data: [{ id: 'bpc_1', is_default: false }] });
+        if (p === '/billing_portal/sessions') return f.configuration === 'bpc_1' && ok({ url: 'https://billing.stripe.com/p' });
+        throw new Error(url);
+    };
+    st.pay = (s, until, status = 'active') => { s.status = 'complete'; const x = { id: 'sub_' + ++st.n, customer: s.customer, status, livemode: live, cancel_at_period_end: false, metadata: { uid: s.client_reference_id }, items: { data: [{ current_period_end: until / 1000 }] } }; st.subs.push(x); return x; };
+    return st;
+}
+const event = (s, type, object, { secret = 'whsec_x', live = false, at = s.t } = {}) => { const raw = Buffer.from(JSON.stringify({ type, livemode: live, data: { object } })), t = Math.floor(at / 1000);
+    return s.call('POST', '/stripe', null, '', null, { raw, headers: { 'stripe-signature': 't=' + t + ',v1=' + crypto.createHmac('sha256', secret).update(t + '.' + raw).digest('hex') } }); };
+const MONTH = 30 * 24 * 3600e3;
+
+test('without Pro there is no Edge AI, and Claude is never called', async () => {
+    const s = setup({ plan: false }), r = await s.call('POST', '/chat', hi); assert.equal(r.code, 402); assert.equal(r.body.error.code, 'pro'); assert.equal(s.sent.length, 0);
+});
+test('buy, use, cancel at the end of the month', async () => {
+    const st = fakeStripe(), s = setup({ plan: false, stripe: st.fetch });
+    const url = (await s.call('POST', '/subscribe')).body.url; assert.match(url, /checkout/);
+    assert.equal((await s.call('POST', '/subscribe')).body.url, url, 'a second tab gets the same checkout');
+    assert.equal(st.sessions.length, 1); assert.equal(st.sessions[0].success_url, 'https://localhost/edge-cad.html?pro=done');
+    assert.equal((await s.call('POST', '/chat', hi)).code, 402);
+    const sub = st.pay(st.sessions[0], s.t + MONTH); assert.equal((await event(s, 'checkout.session.completed', st.sessions[0])).code, 200);
+    assert.equal((await s.call('POST', '/chat', hi)).code, 200);
+    assert.equal((await s.call('POST', '/subscribe')).body.error.code, 'already');
+    assert.match((await s.call('POST', '/portal')).body.url, /billing/);
+    sub.cancel_at_period_end = true; await event(s, 'customer.subscription.updated', sub);
+    let pl = (await s.call('GET', '/usage')).body.plan; assert.deepEqual([pl.pro, pl.ending, pl.until], [true, true, s.t + MONTH]);
+    s.t += MONTH; sub.status = 'canceled'; await event(s, 'customer.subscription.deleted', sub); assert.equal((await s.call('POST', '/chat', hi)).code, 402);
+    assert.match((await s.call('POST', '/subscribe')).body.url, /checkout/, 'can come back');
+});
+test('a missed message from Stripe is healed when the person returns', async () => {
+    const st = fakeStripe(), s = setup({ plan: false, stripe: st.fetch }); await s.call('POST', '/subscribe'); st.pay(st.sessions[0], s.t + MONTH);
+    assert.equal((await s.call('POST', '/sync')).body.plan.pro, true);
+});
+test('a failed renewal stops Edge AI and leads to the card page, not a second plan', async () => {
+    const st = fakeStripe(), s = setup({ plan: false, stripe: st.fetch }); await s.call('POST', '/subscribe'); const sub = st.pay(st.sessions[0], s.t + MONTH); await s.call('POST', '/sync');
+    sub.status = 'past_due'; await event(s, 'customer.subscription.updated', sub); assert.match((await s.call('POST', '/chat', hi)).body.error.message, /did not go through/); assert.match((await s.call('POST', '/subscribe')).body.url, /billing/);
+});
+test('forged, old and wrong-mode messages do nothing', async () => {
+    const st = fakeStripe(), s = setup({ plan: false, stripe: st.fetch }); await s.call('POST', '/subscribe'); const sub = st.pay(st.sessions[0], s.t + MONTH), n = st.calls.length;
+    assert.equal((await event(s, 'customer.subscription.updated', sub, { secret: 'x' })).code, 400); assert.equal((await event(s, 'customer.subscription.updated', sub, { at: s.t - 600e3 })).code, 400);
+    assert.equal((await event(s, 'customer.subscription.updated', sub, { live: true })).code, 200); assert.equal(st.calls.length, n);
+});
+test('test cards: only on your own computer, and worthless once live', async () => {
+    const st = fakeStripe(), s = setup({ plan: false, stripe: st.fetch });
+    assert.equal((await s.call('POST', '/subscribe', null, 'ok', null, { headers: { origin: 'https://sozin-x.com' } })).body.error.code, 'soon');
+    const l = setup({ key: 'sk_live_1' }); l.db.data['edgePlans/u1'].live = false; assert.equal((await l.call('POST', '/chat', hi)).code, 402);
+});
+test('deleting the account cancels the subscription first, or does not delete', async () => {
+    const st = fakeStripe(), s = setup({ plan: false, stripe: st.fetch }); await s.call('POST', '/subscribe'); const sub = st.pay(st.sessions[0], s.t + MONTH); await s.call('POST', '/sync');
+    await s.call('POST', '/delete', {}); assert.equal(sub.status, 'canceled'); assert.deepEqual(s.deleted, ['u1']);
+    const b = setup({ stripe: async () => { throw new Error('down'); } }); assert.equal((await b.call('POST', '/delete', {})).code, 503); assert.deepEqual(b.deleted, []);
+});
+test('a customer removed in the Stripe dashboard can buy again', async () => {
+    const st = fakeStripe(), s = setup({ stripe: st.fetch }); assert.match((await s.call('POST', '/subscribe')).body.url, /checkout/);
 });

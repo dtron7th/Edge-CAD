@@ -31,7 +31,7 @@
     }
     var acct = function (what, body) { return google('https://identitytoolkit.googleapis.com/v1/accounts:' + what, body); };
     function claims(tok) { try { return JSON.parse(decodeURIComponent(escape(atob(tok.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { return {}; } }
-    function setToken(id, refresh, secs) { var c = claims(id); me = { email: c.email || (me && me.email) || '', refresh: refresh, token: id, until: Date.now() + (+secs || 3600) * 1000, verified: !!c.email_verified }; saveMe(); }
+    function setToken(id, refresh, secs) { var c = claims(id); me = { email: c.email || (me && me.email) || '', refresh: refresh, token: id, until: Date.now() + (+secs || 3600) * 1000, verified: !!c.email_verified, pro: me ? me.pro : undefined }; saveMe(); }
     async function token(force) {
         if (!me) throw signinError();
         if (force || !me.token || me.until - Date.now() < 120000) {
@@ -56,11 +56,14 @@
             var d = {}; try { d = (await r.json()).error || {}; } catch (e) { /* not from our server */ }
             if (r.status === 401 && !again) continue; // the sign-in may just have run out
             if (d.usage) U.sync(d.usage);
+            if (d.code === 'pro' && me) { me.pro = false; saveMe(); }
             if (d.code === 'verify') { me.verified = false; saveMe(); render(); }
             var x = new Error(d.message || 'Edge AI had a problem. Try again.'); x.code = d.code || 'server'; throw x;
         }
     }
-    function refreshUsage() { if (me && me.verified) api('GET', '/usage').then(function (r) { return r.json(); }).then(function (d) { U.sync(d.usage); }).catch(function () { /* shown again after the next message */ }); }
+    // usage and the plan. Edge AI is for Edge CAD Pro, bought on sozin-x.com with the same account
+    function setPlan(p) { if (!me || !p) return; var was = me.pro; me.pro = !!p.pro; saveMe(); if (was !== me.pro && !busy) render(); }
+    function refreshUsage() { if (me && me.verified) return api('GET', '/usage').then(function (r) { return r.json(); }).then(function (d) { U.sync(d.usage); setPlan(d.plan); }).catch(function (e) { if (me && me.pro === undefined) { me.pro = false; render(); } }); }
 
     // ================= Markdown (only what Claude is asked to use; everything is escaped first) =================
     var CITE = /\u0001(\d+)\u0002/g;
@@ -194,7 +197,7 @@
             if (ctl.signal.aborted) { note = 'The person stopped this answer.'; ui.note('Stopped.'); }
             else {
                 console.warn('Edge AI', e); note = 'This answer was interrupted.';
-                ui.note(e.message, e.code === 'limit' ? ['See usage', U.open] : null);
+                ui.note(e.message, e.code === 'limit' ? ['See usage', U.open] : e.code === 'pro' ? ['See details', render] : null);
                 if (e.code === 'history') container = null;
             }
         }
@@ -217,7 +220,9 @@
     function render() {
         root.innerHTML = ''; view = {};
         $('#aiNew').hidden = $('#aiMe').hidden = !me;
-        if (!me) root.appendChild(signInPage()); else if (!me.verified) root.appendChild(verifyPage()); else chatPage();
+        if (!me) root.appendChild(signInPage()); else if (!me.verified) root.appendChild(verifyPage());
+        else if (me.pro === undefined) root.appendChild(h('div', { class: 'AI_Sign' }, [h('p', { text: 'Checking your plan…' })]));
+        else if (!me.pro) root.appendChild(proPage()); else chatPage();
     }
     function field(type, label, auto) { var i = h('input', { type: type, placeholder: label, 'aria-label': label, autocomplete: auto, autocapitalize: 'off', spellcheck: 'false' }); i.addEventListener('keydown', function (e) { e.stopPropagation(); }); return i; }
     function signInPage() {
@@ -233,7 +238,7 @@
             };
         };
         bs = [h('button', { class: 'Button Primary', type: 'submit', text: 'Sign in' }), h('button', { class: 'Button', type: 'button', text: 'Create account', onclick: go('create') }), h('button', { class: 'AI_Link', type: 'button', text: 'Forgot password?', onclick: go('forgot') })];
-        var f = h('form', { class: 'AI_Sign' }, [h('h3', { text: 'Sign in to Edge AI' }), h('p', { text: 'Draw, simulate, research, estimate and check your designs with Claude. Each person has their own usage, so it needs an account.' }), mail, pass, h('div', { class: 'AI_Row' }, bs.slice(0, 2)), bs[2], say,
+        var f = h('form', { class: 'AI_Sign' }, [h('h3', { text: 'Sign in to Edge AI' }), h('p', { text: 'Draw, simulate, research, estimate and check your designs with Claude. It is part of Edge CAD Pro.' }), mail, pass, h('div', { class: 'AI_Row' }, bs.slice(0, 2)), bs[2], say,
             h('p', { class: 'AI_Fine', text: 'When you send a message, it goes to Claude (made by Anthropic) with the parts of your drawing it needs. AI can make mistakes: check important work.' })]);
         f.addEventListener('submit', function (e) { e.preventDefault(); go('in')(); });
         return f;
@@ -246,6 +251,15 @@
                 h('button', { class: 'Button Primary', text: 'I’ve confirmed it', onclick: async function () { try { await token(true); if (me.verified) { render(); refreshUsage(); } else tell('Not confirmed yet. Open the link in the email first.', true); } catch (e) { tell(e.message, true); } } }),
                 h('button', { class: 'Button', text: 'Send it again', onclick: async function () { try { await acct('sendOobCode', { requestType: 'VERIFY_EMAIL', idToken: await token() }); tell('Sent.'); } catch (e) { tell(e.message, true); } } })]),
             h('button', { class: 'AI_Link', text: 'Use a different email', onclick: signOut }), say]);
+    }
+    function proPage() { // Google Play: an app may say Pro is sold on the website, but must not link there or sell it here another way
+        var say = h('p', { class: 'AI_Say', role: 'status' });
+        return h('div', { class: 'AI_Sign' }, [h('h3', { text: 'Edge AI is part of Edge CAD Pro' }), h('p', { text: 'Go to our website to upgrade to Pro. Then use Edge AI here with the same account: ' + me.email }),
+            h('div', { class: 'AI_Row' }, [h('button', { class: 'Button Primary', text: 'Check again', onclick: async function () {
+                say.className = 'AI_Say'; say.textContent = 'Checking…';
+                try { var d = await (await api('POST', '/sync', {})).json(); if (d.plan.pro) setPlan(d.plan); else { say.className = 'AI_Say Bad'; say.textContent = /past_due|unpaid/.test(d.plan.status) ? 'Your last Pro payment did not go through. Update your card on our website.' : 'This account does not have Pro yet.'; } }
+                catch (e) { say.className = 'AI_Say Bad'; say.textContent = e.message; }
+            } })]), say, h('p', { class: 'AI_Fine', text: 'Drawing, physics and particle simulations stay free.' })]);
     }
     function chatPage() {
         view.log = h('div', { class: 'AI_Log' });
@@ -339,7 +353,7 @@
     function account(e) {
         UI.menu(e.currentTarget, [{ label: me ? me.email : '', disabled: true }, '-', { label: 'Usage', icon: 'usage', fn: U.open }, { label: 'Sign out', fn: signOut },
             { label: 'Delete account…', icon: 'trash', fn: async function () {
-                if (!await UI.choiceDialog('Delete your Edge AI account?', 'Your sign-in is removed for good. Drawings on this tablet stay.', [{ label: 'Cancel', value: false }, { label: 'Delete account', value: true, primary: true }])) return;
+                if (!await UI.choiceDialog('Delete your Edge AI account?', 'Your sign-in is removed for good, and Edge CAD Pro is cancelled right away. Drawings on this tablet stay.', [{ label: 'Cancel', value: false }, { label: 'Delete account', value: true, primary: true }])) return;
                 try { await api('POST', '/delete', {}); signOut(); A.toast('Account deleted'); } catch (err) { A.toast(err.message, 'warn'); }
             } }], { right: true });
     }

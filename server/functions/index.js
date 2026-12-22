@@ -2,7 +2,9 @@
 //   POST /chat    one request to Claude, streamed back (signed-in people only)
 //   GET  /usage   the two usage limits
 //   POST /report  a person flags an answer
-//   POST /delete  a person deletes their account
+//   POST /delete  a person deletes their account (this also cancels their subscription)
+//   POST /subscribe, /portal, /sync   Edge CAD Pro, used by sozin-x.com/edge-cad.html
+//   POST /stripe  Stripe tells us a subscription changed
 const { onRequest } = require('firebase-functions/v2/https');
 const { defineSecret } = require('firebase-functions/params');
 const { initializeApp } = require('firebase-admin/app');
@@ -11,15 +13,17 @@ const { getFirestore } = require('firebase-admin/firestore');
 const { createHandler } = require('./core');
 
 initializeApp();
-const KEY = defineSecret('ANTHROPIC_API_KEY');
+const KEY = defineSecret('ANTHROPIC_API_KEY'), STRIPE = defineSecret('STRIPE_SECRET_KEY'), HOOK = defineSecret('STRIPE_WEBHOOK_SECRET');
 
 exports.edgeai = onRequest(
-    { region: 'us-central1', secrets: [KEY], timeoutSeconds: 540, memory: '512MiB', concurrency: 20, maxInstances: 5, invoker: 'public' },
+    { region: 'us-central1', secrets: [KEY, STRIPE, HOOK], timeoutSeconds: 540, memory: '512MiB', concurrency: 20, maxInstances: 5, invoker: 'public' },
     (req, res) => createHandler({
         db: getFirestore(),
         auth: getAuth(),
         fetch: globalThis.fetch,
         apiKey: () => KEY.value().trim(),
+        stripeKey: () => STRIPE.value().trim(),
+        hookSecret: () => HOOK.value().trim(),
         env: require('./limits'),
         log: console
     })(req, res)

@@ -2,6 +2,7 @@
 const crypto = require('crypto');
 const { SYSTEM } = require('./prompt');
 const { clientTools, serverTools } = require('./tools');
+const { createBilling } = require('./billing');
 
 const HOUR = 3600e3, DAY = 24 * HOUR;
 const WINDOW = { hour: 5 * HOUR, week: 7 * DAY };
@@ -41,9 +42,10 @@ class Fail extends Error {
     constructor(status, code, message, extra) { super(message); this.status = status; this.code = code; this.extra = extra; }
 }
 
-function createHandler({ db, auth, fetch, apiKey, env, log, now = Date.now, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecret = () => '', env, log, now = Date.now, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
     const usd = (k, d) => { const v = parseFloat(env[k]); return v >= 0 ? v : d; };
-    const LIMIT = { hour: usd('HOURLY_USD', 0.75), week: usd('WEEKLY_USD', 4) }, TOTAL = usd('DAILY_TOTAL_USD', 10);
+    const LIMIT = { hour: usd('HOURLY_USD', 0.75), week: usd('WEEKLY_USD', 4) }, TOTAL = usd('DAILY_TOTAL_USD', 50);
+    const billing = createBilling({ db, fetch, stripeKey, hookSecret, now, Fail, log });
     const dayRef = () => db.collection('edgeTotals').doc(new Date(now()).toISOString().slice(0, 10));
     const useRef = (user) => db.collection('edgeUsage').doc(usageId(user.email));
 
@@ -154,7 +156,9 @@ function createHandler({ db, auth, fetch, apiKey, env, log, now = Date.now, wait
     }
 
     async function chat(req, res) {
-        const user = verified(await signedIn(req)), ask = readChat(req.body), id = await begin(user);
+        const user = verified(await signedIn(req)), plan = await billing.read(user.uid);
+        if (!billing.isPro(plan)) throw new Fail(402, 'pro', plan && ['past_due', 'unpaid'].includes(plan.status) ? 'Your last Edge CAD Pro payment did not go through.' : 'Edge AI is part of Edge CAD Pro.', { plan: billing.shown(plan) });
+        const ask = readChat(req.body), id = await begin(user);
         const stop = new AbortController(), usage = {}; let outChars = 0, finalOut = false, spent = 0, started = false, gone = false;
         res.on('close', () => { gone = true; stop.abort(); });
         const send = (event, data) => { if (!gone) res.write('event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n'); };
@@ -197,6 +201,8 @@ function createHandler({ db, auth, fetch, apiKey, env, log, now = Date.now, wait
         if (!gone) res.end();
     }
 
+    const site = (origin) => origin && ORIGINS.some((o) => o.test(origin)) ? origin : 'https://sozin-x.com'; // where Stripe sends people back to
+
     return async function handler(req, res) {
         const origin = req.headers.origin;
         if (origin && ORIGINS.some((o) => o.test(origin))) {
@@ -206,13 +212,17 @@ function createHandler({ db, auth, fetch, apiKey, env, log, now = Date.now, wait
         try {
             const path = req.method + ' ' + (req.path || '/').replace(/^\/edgeai(?=\/|$)/, '').replace(/\/+$/, '');
             if (path === 'POST /chat') await chat(req, res);
-            else if (path === 'GET /usage') { const u = await signedIn(req); res.json({ usage: shown(fresh((await useRef(u).get()).data())) }); }
+            else if (path === 'GET /usage') { const u = await signedIn(req); res.json({ usage: shown(fresh((await useRef(u).get()).data())), plan: billing.shown(await billing.read(u.uid)) }); }
+            else if (path === 'POST /subscribe') res.json({ url: await billing.subscribe(verified(await signedIn(req)), site(origin)) });
+            else if (path === 'POST /portal') res.json({ url: await billing.portal(await signedIn(req), site(origin)) });
+            else if (path === 'POST /sync') { const u = await signedIn(req); res.json({ plan: billing.shown(await billing.sync(u.uid)) }); }
+            else if (path === 'POST /stripe') { await billing.hook(req.rawBody, req.headers['stripe-signature']); res.json({ received: true }); }
             else if (path === 'POST /report') {
                 const u = verified(await signedIn(req)), b = req.body || {};
                 await db.collection('edgeReports').add({ uid: u.uid, at: new Date(now()).toISOString(), reason: String(b.reason || '').slice(0, 1000), answer: String(b.answer || '').slice(0, 8000) });
                 res.json({ ok: true });
             }
-            else if (path === 'POST /delete') { const u = await signedIn(req); await auth.deleteUser(u.uid); res.json({ ok: true }); }
+            else if (path === 'POST /delete') { const u = await signedIn(req); await billing.close(u.uid); await auth.deleteUser(u.uid); res.json({ ok: true }); }
             else throw new Fail(404, 'missing', 'Not found.');
         } catch (e) {
             if (!(e instanceof Fail)) log.error(e);

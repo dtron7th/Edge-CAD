@@ -38,6 +38,11 @@ Edge AI is the chat beside the drawing and in the Chemistry window. It draws and
 - **The Claude API key must never be put in this repo or in the app.** Anyone could take it out of the APK and spend your money.
 
 Set it up once, or again after changing anything in `server/`: double-click `Set Up Edge AI.bat`, then commit and push so the app gets the new `ai-config.js`.
+**Edge CAD Pro** ($30 a month) unlocks Edge AI. It is sold on sozin-x.com/edge-cad.html through Stripe (`server/functions/billing.js`), and the server checks it on every message.
+- The setup asks for a Stripe key. A test key (`sk_test_`) only sells on your own computer, with pretend cards. Run the setup again with the live key to open Pro to everyone.
+- To give someone Pro for free (a tester, or Google Play's reviewers), make a 100% off promotion code in Stripe. They enter it at checkout.
+- The app must not link to the website's checkout unless you join Google Play's program for outside payments. It only says that Pro is on the website.
+
 Spending limits are in `server/functions/limits.js`. Set a monthly limit in the Claude Console too.
 Test the server with `npm test` in `server/functions`.
 
