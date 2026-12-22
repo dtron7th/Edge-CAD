@@ -50,7 +50,9 @@
     var jointHeld = function (e) {
         var ids = { }; ids[e.id] = 1;
         if (e.group) A.groupMembers(e.group).forEach(function (m) { ids[m.id] = 1; });
-        return A.doc.ents.some(function (j) { return j.type === 'joint' && j.kind !== 'fixate' && (ids[j.a] || ids[j.b]); });
+        // a line moves when it is a joint's Object, or either end of a hinge / motor / spring / rope.
+        // The "Joined to" end of a slider or glue is a track or anchor: a line there stays put (a cylinder wall).
+        return A.doc.ents.some(function (j) { return j.type === 'joint' && j.kind !== 'fixate' && (ids[j.a] || (ids[j.b] && j.kind !== 'slider' && j.kind !== 'glue')); });
     };
     P.autoKind = function (e) { return isClosed(e) ? (!jointHeld(e) && A.particleSim && A.particleSim.holdsParticles(e) ? 'static' : 'dynamic') : isOpen(e) ? (jointHeld(e) ? 'dynamic' : 'static') : 'none'; };
     P.kind = function (e) {
