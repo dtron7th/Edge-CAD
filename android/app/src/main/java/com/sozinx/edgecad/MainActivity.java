@@ -1,6 +1,11 @@
 package com.sozinx.edgecad;
 
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.MotionEvent;
 import android.view.KeyEvent;
 import android.view.InputDevice;
@@ -18,13 +23,47 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         // one update file in Downloads instead of a new copy every update (see ApkUpdatePlugin)
         registerPlugin(ApkUpdatePlugin.class);
+        registerPlugin(StartWindowPlugin.class);
         super.onCreate(savedInstanceState);
+        // the start window floats over the home screen (the theme AppTheme.StartWindow makes the app see-through)
+        // Capacitor switched to its own theme above, and repaints the window with that theme's background a moment later
+        setTheme(R.style.AppTheme_StartWindow);
+        paint(Color.TRANSPARENT);
+        // if the page never shows its start window, don't leave an invisible app over the home screen
+        giveUp.postDelayed(this::startWindowDone, 15000);
         // Android's own font size setting would only enlarge the text inside the web view, not the buttons around it,
         // so labels overlap. Keep text at 100%; Xuan CAD's Settings > UI Scale sizes the whole interface instead.
         if (getBridge() != null && getBridge().getWebView() != null) {
             getBridge().getWebView().getSettings().setTextZoom(100);
         }
         fullScreen();
+    }
+
+    // ================= start window (see StartWindowPlugin) =================
+    private final Handler giveUp = new Handler(Looper.getMainLooper());
+    private boolean floating = true;
+
+    private void paint(int color) {
+        getWindow().setBackgroundDrawable(new ColorDrawable(color));
+        if (getBridge() != null && getBridge().getWebView() != null) { getBridge().getWebView().setBackgroundColor(color); }
+    }
+
+    void startWindowReady() { giveUp.removeCallbacksAndMessages(null); }
+
+    void startWindowDone() { // the drawing opens: a normal full screen app from here on
+        giveUp.removeCallbacksAndMessages(null);
+        if (!floating || isFinishing()) return;
+        floating = false;
+        setTheme(R.style.AppTheme_NoActionBar);
+        paint(Color.parseColor("#181818"));
+        if (Build.VERSION.SDK_INT >= 30) { setTranslucent(false); } // the home screen behind can rest now
+        fullScreen();
+    }
+
+    @Override
+    public void onDestroy() {
+        giveUp.removeCallbacksAndMessages(null);
+        super.onDestroy();
     }
 
     @Override
@@ -36,6 +75,7 @@ public class MainActivity extends BridgeActivity {
     // the drawing area fills the whole tablet screen; swipe in from an edge to see the system bars for a moment
     private void fullScreen() {
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        if (floating) return; // the home screen keeps its bars while the start window is up
         View root = getWindow().getDecorView();
         WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), root);
         bars.hide(WindowInsetsCompat.Type.systemBars());

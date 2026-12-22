@@ -220,7 +220,10 @@ select { background: var(--panel); border: 1px solid var(--border); border-radiu
 /* on narrow screens the coordinates give way, so the button always stays reachable */
 .Status_Left { flex: 1 1 0; overflow: hidden; }
 .Status_Right, .Status_Model { flex-shrink: 0; }
-@media (max-width: 900px) { .Status_Right .Status_Item { display: none; } }
+@media (max-width: 900px) { .Status_Right .Status_Item, .Status_Model { display: none; } }
+.Wifi_Light { flex-shrink: 0; padding: 0 8px; gap: 6px; white-space: nowrap; }
+.Wifi_Light i { width: 8px; height: 8px; border-radius: 50%; background: #34c759; }
+.Wifi_Light.Off i { background: #ff453a; }
 .Usage_Btn.High, .Usage_Btn.High .ic { color: #f5a524; stroke: #f5a524; }
 .Usage_Btn.Full, .Usage_Btn.Full .ic { color: #ff5a52; stroke: #ff5a52; }
 .Modal.Usage { width: min(560px, calc(100vw / var(--z) - 30px)); padding: 18px 20px; }
@@ -748,3 +751,57 @@ body.P_Thermo_Cur #cv { cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://
 .AI_Sign .AI_Say.Bad { color: #ff8a80; }
 .AI_Sign .AI_Fine { font-size: 11px; }
 body.Narrow .Right_Panel.AI_Wide { width: min(420px, calc(100% - 60px)); }
+
+/* ================= start window (js/splash.js) and the Pro key field ================= */
+.Splashing .App { visibility: hidden; }
+.Splashing.Floating, .Splashing.Floating body { background: transparent; }
+.Splash { position: fixed; inset: 0; z-index: 300; display: flex; align-items: center; justify-content: center; padding: 10px; }
+.Splash_Box { width: min(720px, 100%); max-height: 100%; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 20px 60px #000a; overflow: hidden; }
+.Splash_Picture { position: relative; height: 400px; min-height: 90px; flex-shrink: 1; overflow: hidden; background: #dfe3e8; }
+.Splash_Picture img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.Splash_Name { position: absolute; left: 44px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 18px; color: #181818; }
+.Splash_Logo { --text: #181818; }
+.Splash_Logo .ic { width: 68px; height: 68px; fill: #181818; }
+.Splash_Logo .ic * { fill: #181818; }
+.Splash_Name h1 { font-size: 34px; font-weight: 600; line-height: 1.15; }
+.Splash_Name p { font-size: 12px; color: #454b54; min-height: 17px; }
+.Splash .Splash_Open { position: absolute; right: 16px; bottom: 16px; color: var(--text); }
+.Splash_Bar { position: relative; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 58px; padding: 9px 16px; background: var(--bar); border-top: 1px solid var(--border); }
+.Splash_Key { display: flex; align-items: center; gap: 10px; flex: 0 1 330px; min-width: 0; }
+.Splash_Key .Key_Form { flex: 1; min-width: 0; }
+.Splash_Ok { width: 8px; height: 8px; border-radius: 50%; background: var(--axis-y); flex-shrink: 0; }
+.Update_Part { display: flex; align-items: center; justify-content: flex-end; gap: 14px; flex: 0 1 270px; min-width: 0; }
+.Splash_State { flex: 1; min-width: 0; text-align: right; }
+.Splash .Update_Title { display: block; font-size: 13px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.Splash .Update_Bar { height: 4px; margin: 5px 0 0; }
+.Splash .Update_Bar.Busy span { width: 35%; border-radius: 2px; animation: splash-busy 1.3s ease-in-out infinite; }
+@keyframes splash-busy { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+@media (prefers-reduced-motion: reduce) { .Splash .Update_Bar.Busy span { animation: none; width: 100%; opacity: .4; } }
+.Splash .Button { min-height: 38px; }
+.Splash .Button:disabled { opacity: .5; cursor: default; }
+.Splash .Update_Later { display: none; }
+/* details float over the picture, just above the bar */
+.Splash_Card { position: absolute; right: 16px; bottom: calc(100% + 66px); width: 300px; padding: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
+.Update_Part[data-idle] .Splash_Card { display: none; }
+.Splash .Update_Text { margin: 0; font-size: 12px; line-height: 1.45; }
+.Splash .Update_Notes { margin: 10px 0 0; max-height: 130px; touch-action: pan-y; font-size: 12px; }
+.Splash .Key_Form .AI_Say { position: absolute; left: 16px; bottom: calc(100% + 16px); max-width: 330px; margin: 0; padding: 8px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; color: var(--text); }
+.Key_Row { display: flex; gap: 8px; }
+.Key_Form .AI_Say { font-size: 12px; margin-top: 8px; color: var(--text-dim); }
+.Key_Form .AI_Say:empty { display: none; }
+.Key_Form .AI_Say.Bad { color: #ff8a80; }
+.Key_Input, .AI_Sign .Key_Input { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); outline: none; font-family: var(--mono); text-transform: uppercase; }
+.Key_Input:focus { border-color: var(--accent); }
+.Splash .Key_Input { height: 38px; }
+.Splash .Key_Input::placeholder { text-transform: none; font-family: var(--font); }
+.AI_Sign .Key_Row { flex-wrap: wrap; }
+.AI_Sign .Key_Input { flex-basis: 100%; }
+@media (max-width: 640px) {
+    .Splash_Bar { flex-direction: column; align-items: stretch; gap: 9px; }
+    .Splash_Key, .Update_Part { flex: none; }
+    .Splash_Name { left: 24px; }
+}
+@media (max-height: 400px) { /* the keyboard is open */
+    .Splash_Name { top: 40%; }
+    .Splash_Card { display: none; }
+}

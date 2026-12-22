@@ -1,4 +1,5 @@
-// Sets up (or updates) the Xuan AI server. Run it with "Set Up Xuan AI.bat". It is safe to run again.
+// Sets up the Xuan AI server. Run it with "Set Up Xuan AI.bat". It is safe to run again.
+// "Update Xuan AI Server.bat" runs it with the word update: it only sends the newest server code and checks it, with no questions.
 const { spawnSync } = require('child_process');
 const fs = require('fs'), path = require('path'), readline = require('readline/promises');
 const HERE = __dirname, FUNCS = path.join(HERE, 'functions'), CONFIG = path.join(HERE, '..', 'www', 'js', 'ai-config.js'), RC = path.join(HERE, '.firebaserc');
@@ -48,12 +49,42 @@ async function setUpStripe(sk, hook, hookSecret, saveHookSecret) {
         console.log('Made the page where people change their card or cancel.');
     }
 }
+const send = (P) => {
+    run('npm', ['install', '--no-audit', '--no-fund'], { cwd: FUNCS });
+    fb(['deploy', '--only', 'auth,firestore:rules,functions', '--force', ...P]);
+};
+async function answers(server) { // is it up, and does it know Pro keys?
+    for (let i = 0; i < 6; i++) {
+        try { const r = await fetch(server + '/usage', { headers: { authorization: 'Key x' } }), d = await r.json(); if (r.status === 401 && d.error.code === 'key') return true; } catch (e) { /* still starting */ }
+        await new Promise((r) => setTimeout(r, 5000));
+    }
+    return false;
+}
+async function claudeKey(P) { // '' when there is none; otherwise the saved key, tried out for free on Claude's list of models
+    const r = fb(['functions:secrets:access', 'ANTHROPIC_API_KEY', ...P], { read: true, ok: true }), key = (/sk-ant-[\w-]+/.exec(r.status === 0 ? r.stdout : '') || [''])[0];
+    if (!key) return { saved: false };
+    try { const t = await fetch('https://api.anthropic.com/v1/models?limit=1', { headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' } }); return { saved: true, refused: t.status === 401 || t.status === 403 }; } catch (e) { return { saved: true, refused: false }; }
+}
 const step = (n, t) => console.log('\n[' + n + '/8] ' + t);
 
 (async () => {
     const rl = () => readline.createInterface({ input: process.stdin, output: process.stdout });
     const ask = async (q) => { const r = rl(), a = (await r.question(q)).trim(); r.close(); return a; };
     if (+process.versions.node.split('.')[0] < 20) throw new Error('Node.js ' + process.versions.node + ' is too old. Install the LTS version from https://nodejs.org.');
+    if (process.argv[2] === 'update') {
+        let id = ''; try { id = JSON.parse(fs.readFileSync(RC, 'utf8')).projects.default || ''; } catch (e) { /* not set up */ }
+        if (!id) throw new Error('Run "Set Up Xuan AI.bat" first.');
+        const P = ['--project', id], server = 'https://' + REGION + '-' + id + '.cloudfunctions.net/xuanai';
+        console.log('[1/3] Checking your Claude key');
+        const k = await claudeKey(P);
+        if (!k.saved || k.refused) throw new Error((k.saved ? 'Claude refused the saved key.' : 'No Claude key is saved, or you need to sign in to Google again.') + ' Run "Set Up Xuan AI.bat" and paste your key at step 4.');
+        console.log('It works.\n\n[2/3] Sending the newest server to Firebase (this takes a few minutes)');
+        send(P);
+        console.log('\n[3/3] Checking the server');
+        if (!await answers(server)) throw new Error('The server did not answer at ' + server + '. Wait a few minutes and run this again.');
+        console.log('\nDone. The server is up to date and checks Pro keys.');
+        return;
+    }
     console.log('This puts the Xuan AI server on Firebase and connects Xuan CAD to it.\nYou need a Google account with a payment card (Firebase Blaze plan), a Claude API key from https://platform.claude.com,\nand a Stripe account from https://stripe.com for the $30 a month subscriptions.');
 
     step(1, 'Sign in to Google'); fb(['login']);
@@ -77,10 +108,13 @@ const step = (n, t) => console.log('\n[' + n + '/8] ' + t);
     if (Array.isArray(dbs) && dbs.length) console.log('Already there.'); else fb(['firestore:databases:create', '(default)', '--location', 'nam5', ...P]);
 
     step(4, 'Claude API key');
-    const has = fb(['functions:secrets:get', 'ANTHROPIC_API_KEY', ...P], { read: true, ok: true }).status === 0;
-    if (!has || /^y/i.test(await ask('A key is already saved. Change it? (y/N) '))) {
+    let ck = await claudeKey(P);
+    if (ck.refused) console.log('Claude refused the saved key, so paste a new one.');
+    if (!ck.saved || ck.refused || /^y/i.test(await ask('A key is already saved. Change it? (y/N) '))) {
         console.log('Paste your Claude API key (it starts with sk-ant-). It goes straight to Google Secret Manager, not into any file.');
         fb(['functions:secrets:set', 'ANTHROPIC_API_KEY', ...P]);
+        ck = await claudeKey(P);
+        if (!ck.saved || ck.refused) throw new Error('That Claude key did not work. Copy the whole key and run this again.');
     }
 
     step(5, 'Xuan CAD Pro payments (Stripe)');
@@ -99,8 +133,7 @@ const step = (n, t) => console.log('\n[' + n + '/8] ' + t);
     });
 
     step(6, 'Sending the server to Firebase (this takes a few minutes)');
-    run('npm', ['install', '--no-audit', '--no-fund'], { cwd: FUNCS });
-    fb(['deploy', '--only', 'auth,firestore:rules,functions', '--force', ...P]);
+    send(P);
 
     step(7, 'Connecting Xuan CAD');
     let apps = json(['apps:list', 'WEB', ...P]) || [];
@@ -110,12 +143,7 @@ const step = (n, t) => console.log('\n[' + n + '/8] ' + t);
     if (!key) throw new Error('The server is up, but the Firebase web key could not be read. Run this again.');
 
     step(8, 'Checking the server');
-    let good = false;
-    for (let i = 0; i < 6 && !good; i++) {
-        try { const r = await fetch(server + '/usage'), d = await r.json(); good = r.status === 401 && d.error.code === 'signin'; } catch (e) { /* still starting */ }
-        if (!good) await new Promise((r) => setTimeout(r, 5000));
-    }
-    if (!good) throw new Error('The server did not answer at ' + server + ', so Xuan CAD was left as it was. Wait a few minutes and run this again.');
+    if (!await answers(server)) throw new Error('The server did not answer at ' + server + ', so Xuan CAD was left as it was. Wait a few minutes and run this again.');
     const old = fs.readFileSync(CONFIG, 'utf8');
     fs.writeFileSync(CONFIG, old.replace(/window\.EDGE_AI = .*/, () => 'window.EDGE_AI = ' + JSON.stringify({ server, firebaseKey: key }) + ';'));
     if (fs.existsSync(path.dirname(SITE))) {

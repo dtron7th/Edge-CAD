@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const { SYSTEM } = require('./prompt');
 const { clientTools, serverTools } = require('./tools');
 const { createBilling } = require('./billing');
+const { createKeys } = require('./keys');
 
 const HOUR = 3600e3, DAY = 24 * HOUR;
 const WINDOW = { hour: 5 * HOUR, week: 7 * DAY };
@@ -45,7 +46,7 @@ class Fail extends Error {
 function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecret = () => '', env, log, now = Date.now, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
     const usd = (k, d) => { const v = parseFloat(env[k]); return v >= 0 ? v : d; };
     const LIMIT = { hour: usd('HOURLY_USD', 0.75), week: usd('WEEKLY_USD', 4) }, TOTAL = usd('DAILY_TOTAL_USD', 50);
-    const billing = createBilling({ db, fetch, stripeKey, hookSecret, now, Fail, log });
+    const billing = createBilling({ db, fetch, stripeKey, hookSecret, now, Fail, log }), keys = createKeys({ db });
     const dayRef = () => db.collection('edgeTotals').doc(new Date(now()).toISOString().slice(0, 10));
     const useRef = (user) => db.collection('edgeUsage').doc(usageId(user.email));
 
@@ -96,6 +97,13 @@ function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecr
         try { t = await auth.verifyIdToken(m[1]); } catch (e) { throw new Fail(401, 'signin', 'Please sign in again.'); }
         if (!t.email) throw new Fail(401, 'signin', 'Sign in with an email address to use Xuan AI.');
         return t;
+    }
+    async function person(req) { // the app sends a Pro key; the website a sign-in
+        const m = /^Key (.+)$/.exec(req.headers.authorization || '');
+        if (!m) return signedIn(req);
+        const u = await keys.find(m[1]);
+        if (!u) throw new Fail(401, 'key', 'That Pro key is not right. Copy it again from your Xuan CAD page.');
+        return u;
     }
     const verified = (t) => { if (!t.email_verified) throw new Fail(403, 'verify', 'Confirm your email address first: open the link we sent you.'); return t; };
 
@@ -156,7 +164,7 @@ function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecr
     }
 
     async function chat(req, res) {
-        const user = verified(await signedIn(req)), plan = await billing.read(user.uid);
+        const user = verified(await person(req)), plan = await billing.read(user.uid);
         if (!billing.isPro(plan)) throw new Fail(402, 'pro', plan && ['past_due', 'unpaid'].includes(plan.status) ? 'Your last Xuan CAD Pro payment did not go through.' : 'Xuan AI is part of Xuan CAD Pro.', { plan: billing.shown(plan) });
         const ask = readChat(req.body), id = await begin(user);
         const stop = new AbortController(), usage = {}; let outChars = 0, finalOut = false, spent = 0, started = false, gone = false;
@@ -212,17 +220,22 @@ function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecr
         try {
             const path = req.method + ' ' + (req.path || '/').replace(/^\/xuanai(?=\/|$)/, '').replace(/\/+$/, '');
             if (path === 'POST /chat') await chat(req, res);
-            else if (path === 'GET /usage') { const u = await signedIn(req); res.json({ usage: shown(fresh((await useRef(u).get()).data())), plan: billing.shown(await billing.read(u.uid)) }); }
+            else if (path === 'GET /usage') { const u = await person(req); res.json({ usage: shown(fresh((await useRef(u).get()).data())), plan: billing.shown(await billing.read(u.uid)) }); }
             else if (path === 'POST /subscribe') res.json({ url: await billing.subscribe(verified(await signedIn(req)), site(origin)) });
             else if (path === 'POST /portal') res.json({ url: await billing.portal(await signedIn(req), site(origin)) });
-            else if (path === 'POST /sync') { const u = await signedIn(req); res.json({ plan: billing.shown(await billing.sync(u.uid)) }); }
+            else if (path === 'POST /sync') { const u = await person(req); res.json({ plan: billing.shown(await billing.sync(u.uid)) }); }
+            else if (path === 'POST /key') { // the website's side panel shows this
+                const u = verified(await signedIn(req));
+                if (!billing.isPro(await billing.read(u.uid))) throw new Fail(402, 'pro', 'A Pro key comes with Xuan CAD Pro.');
+                res.json({ key: await keys.get(u, !!(req.body && req.body.fresh)) });
+            }
             else if (path === 'POST /stripe') { await billing.hook(req.rawBody, req.headers['stripe-signature']); res.json({ received: true }); }
             else if (path === 'POST /report') {
-                const u = verified(await signedIn(req)), b = req.body || {};
+                const u = verified(await person(req)), b = req.body || {};
                 await db.collection('edgeReports').add({ uid: u.uid, at: new Date(now()).toISOString(), reason: String(b.reason || '').slice(0, 1000), answer: String(b.answer || '').slice(0, 8000) });
                 res.json({ ok: true });
             }
-            else if (path === 'POST /delete') { const u = await signedIn(req); await billing.close(u.uid); await auth.deleteUser(u.uid); res.json({ ok: true }); }
+            else if (path === 'POST /delete') { const u = await signedIn(req); await billing.close(u.uid); await keys.drop(u.uid); await auth.deleteUser(u.uid); res.json({ ok: true }); }
             else throw new Fail(404, 'missing', 'Not found.');
         } catch (e) {
             if (!(e instanceof Fail)) log.error(e);

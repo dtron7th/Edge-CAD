@@ -7,8 +7,38 @@
     <title>Xuan CAD</title>
     <link rel="icon" href="icon.svg">
     <link rel="stylesheet" href="app.css">
+    <script>
+        // the start window comes first; in the Android app it floats over the home screen
+        document.documentElement.classList.add('Splashing');
+        if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) document.documentElement.classList.add('Floating');
+    </script>
 </head>
 <body>
+<!-- ================= START WINDOW (js/splash.js) ================= -->
+<div class="Splash">
+    <div class="Splash_Box" role="dialog" aria-label="Xuan CAD">
+        <div class="Splash_Picture">
+            <img src="splash.jpg" alt="" draggable="false">
+            <div class="Splash_Name">
+                <span class="Splash_Logo" data-icon="cube"></span>
+                <div><h1>Xuan CAD</h1><p data-version></p></div>
+            </div>
+            <button class="Button Splash_Open">Open Xuan CAD</button>
+        </div>
+        <div class="Splash_Bar">
+            <div class="Splash_Key"></div>
+            <div class="Update_Part" data-idle>
+                <div class="Splash_Card">
+                    <p class="Update_Text"></p>
+                    <div class="Update_Notes" hidden><b>What's new</b><div></div></div>
+                </div>
+                <div class="Splash_State"><span class="Update_Title" role="status">Checking for updates…</span><div class="Update_Bar Busy"><span></span></div></div>
+                <button class="Button Update_Later" hidden>Later</button>
+                <button class="Button Primary Update_Now" disabled>Update</button>
+            </div>
+        </div>
+    </div>
+</div>
 <div class="App" id="app">
 
     <!-- ================= TITLE BAR (Devin Desktop style) ================= -->
@@ -99,6 +129,7 @@
         <div class="Status_Left">
             <span class="Status_Item Status_Model">MODEL</span>
             <button class="Status_Toggle Usage_Btn" id="usageBtn" title="Xuan AI usage"><span data-icon="usage"></span><span>Usage</span></button>
+            <button class="Status_Toggle Wifi_Light" id="wifiLight" aria-live="polite"><i></i><span>Wi-Fi</span></button>
             <span class="Status_Item Status_Coords" id="coords">0.00, 0.00</span>
             <span class="Status_Item" id="statusCmd"></span>
         </div>
@@ -139,9 +170,11 @@
 <script src="js/chem.js"></script>
 <script src="js/particles.js"></script>
 <script src="js/usage.js"></script>
+<script src="js/wifi.js"></script>
 <script src="js/ai-config.js"></script>
 <script src="js/ai-tools.js"></script>
 <script src="js/ai.js"></script>
 <script src="js/updater.js"></script>
+<script src="js/splash.js"></script>
 </body>
 </html>

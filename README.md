@@ -33,7 +33,9 @@ To publish a new feature: change files in `www/`, then commit and push with GitH
 ## Xuan AI (Claude)
 Xuan AI is the chat beside the drawing and in the Chemistry window. It draws and edits, builds physics joints and particle graphs, runs the simulations, searches the web, estimates costs and does the maths.
 - `www/js/ai.js` is the chat, `www/js/ai-tools.js` is what Claude can do in the drawing, `www/js/ai-config.js` says where the server is.
-- `server/` is the Firebase server. It keeps the Claude API key, signs people in by email, and enforces the hourly and weekly usage.
+- `www/js/splash.js` is the start window: updates, the Pro key, then the drawing. On a tablet it floats over the home screen (`StartWindowPlugin.java`, and the theme `AppTheme.StartWindow`).
+- `Update Xuan AI Server.bat` sends the newest code in `server/` to Firebase. Run it after a change there.
+- `server/` is the Firebase server. It keeps the Claude API key, checks Pro keys (made for each account with Xuan CAD Pro, shown on `xuan-cad.html`), and enforces the hourly and weekly usage.
 - `server/functions/prompt.js` holds Claude's instructions, and `tools.js` describes the tools to it. A new tool needs both `tools.js` and `ai-tools.js`.
 - **The Claude API key must never be put in this repo or in the app.** Anyone could take it out of the APK and spend your money.
 

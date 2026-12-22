@@ -1,69 +1,72 @@
 /* Xuan AI: the chat beside the drawing (and in the Chemistry window), powered by Claude.
    The chat goes to the Xuan AI server (server/), which holds the Claude key and the usage limits. Claude answers with text
    and with tool calls; the tools run here on the open drawing (ai-tools.js), and their results go back until it is done.
-   People sign in with an email address (Firebase Authentication), because each person has their own usage. */
+   People open it with their Pro key, which the Xuan CAD page on sozin-x.com shows to accounts with Xuan CAD Pro. The key is
+   typed in the start window (splash.js) or here. Usage is counted for the account the key belongs to. */
 (function () {
     'use strict';
     var A = window.EdgeCAD, UI = A.ui, I = window.ICONS, U = A.usage, T = A.aiTools, h = UI.h;
-    var CFG = window.EDGE_AI || {}, AI = A.ai = { live: !!(CFG.server && CFG.firebaseKey) };
+    var CFG = window.EDGE_AI || {}, AI = A.ai = { live: !!CFG.server };
     if (!AI.live) return; // not set up yet: the panel keeps its "coming soon" page
     U.live = true;
     var SERVER = String(CFG.server).replace(/\/+$/, ''), KEY = 'edgecad.ai';
     var $ = function (s, r) { return (r || document).querySelector(s); };
     var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
 
-    // ================= account =================
-    var me = null; // { email, refresh, token, until, verified }
+    // ================= the Pro key =================
+    var me = null; // { key, pro }
     try { me = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { me = null; }
-    if (me && !me.refresh) me = null;
-    function saveMe() { try { if (me) localStorage.setItem(KEY, JSON.stringify(me)); else localStorage.removeItem(KEY); } catch (e) { /* storage blocked: signed in until the app closes */ } }
-    var WORDS = {
-        EMAIL_EXISTS: 'That email already has an account. Tap Sign in instead.', INVALID_LOGIN_CREDENTIALS: 'That email or password is not right.', EMAIL_NOT_FOUND: 'That email or password is not right.', INVALID_PASSWORD: 'That email or password is not right.',
-        INVALID_EMAIL: 'Check the email address.', MISSING_EMAIL: 'Enter your email address.', MISSING_PASSWORD: 'Enter your password.', WEAK_PASSWORD: 'Use a password with at least 6 characters.', PASSWORD_DOES_NOT_MEET_REQUIREMENTS: 'Use a longer password with letters and numbers.',
-        TOO_MANY_ATTEMPTS_TRY_LATER: 'Too many tries. Wait a few minutes and try again.', USER_DISABLED: 'This account has been turned off.', OPERATION_NOT_ALLOWED: 'Email sign-in is not turned on in Firebase yet.'
-    };
-    async function google(url, body, form) {
-        var r, d;
-        try { r = await fetch(url + '?key=' + encodeURIComponent(CFG.firebaseKey), { method: 'POST', headers: { 'content-type': form ? 'application/x-www-form-urlencoded' : 'application/json' }, body: form ? new URLSearchParams(body).toString() : JSON.stringify(body) }); d = await r.json(); }
-        catch (e) { throw new Error('No connection. Check the internet and try again.'); }
-        if (!r.ok) { var c = String(d.error && d.error.message || '').split(' ')[0], x = new Error(WORDS[c] || 'Sign-in did not work. Try again.'); x.code = c; throw x; }
-        return d;
+    if (me && !me.key) me = null; // from before Pro keys
+    function saveMe() { try { if (me) localStorage.setItem(KEY, JSON.stringify(me)); else localStorage.removeItem(KEY); } catch (e) { /* storage blocked: kept until the app closes */ } }
+    async function send(key, method, path, body, signal) {
+        var r;
+        try { r = await fetch(SERVER + path, { method: method, signal: signal, headers: { authorization: 'Key ' + key, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }); }
+        catch (e) { if (signal && signal.aborted) throw e; var off = new Error('Xuan AI can’t be reached. Check the internet and try again.'); off.code = 'offline'; throw off; }
+        if (r.ok) return r;
+        var d = {}; try { d = (await r.json()).error || {}; } catch (e) { /* not from our server */ }
+        var x = new Error(d.message || 'Xuan AI had a problem. Try again.'); x.code = d.code || 'server'; x.usage = d.usage; throw x;
     }
-    var acct = function (what, body) { return google('https://identitytoolkit.googleapis.com/v1/accounts:' + what, body); };
-    function claims(tok) { try { return JSON.parse(decodeURIComponent(escape(atob(tok.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { return {}; } }
-    function setToken(id, refresh, secs) { var c = claims(id); me = { email: c.email || (me && me.email) || '', refresh: refresh, token: id, until: Date.now() + (+secs || 3600) * 1000, verified: !!c.email_verified, pro: me ? me.pro : undefined }; saveMe(); }
-    async function token(force) {
-        if (!me) throw signinError();
-        if (force || !me.token || me.until - Date.now() < 120000) {
-            try { var d = await google('https://securetoken.googleapis.com/v1/token', { grant_type: 'refresh_token', refresh_token: me.refresh }, true); setToken(d.id_token, d.refresh_token, d.expires_in); }
-            catch (e) { if (e.code) { signOut(); throw signinError(); } throw e; }
-        }
-        return me.token;
-    }
-    function signinError() { var e = new Error('Please sign in again.'); e.code = 'signin'; return e; }
-    async function signIn(email, password, create) {
-        var d = await acct(create ? 'signUp' : 'signInWithPassword', { email: email, password: password, returnSecureToken: true });
-        setToken(d.idToken, d.refreshToken, d.expiresIn);
-        if (!me.verified && create) await acct('sendOobCode', { requestType: 'VERIFY_EMAIL', idToken: me.token });
-    }
-    function signOut() { if (busy) stop(); me = null; saveMe(); newChat(); U.sync({ hour: { percent: 0, resetsAt: 0 }, week: { percent: 0, resetsAt: 0 } }); render(); }
     async function api(method, path, body, signal) {
-        for (var again = false; ; again = true) {
-            var r;
-            try { r = await fetch(SERVER + path, { method: method, signal: signal, headers: { authorization: 'Bearer ' + await token(again), 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }); }
-            catch (e) { if (e.code || (signal && signal.aborted)) throw e; var off = new Error('Xuan AI can’t be reached. Check the internet and try again.'); off.code = 'offline'; throw off; }
-            if (r.ok) return r;
-            var d = {}; try { d = (await r.json()).error || {}; } catch (e) { /* not from our server */ }
-            if (r.status === 401 && !again) continue; // the sign-in may just have run out
-            if (d.usage) U.sync(d.usage);
-            if (d.code === 'pro' && me) { me.pro = false; saveMe(); }
-            if (d.code === 'verify') { me.verified = false; saveMe(); render(); }
-            var x = new Error(d.message || 'Xuan AI had a problem. Try again.'); x.code = d.code || 'server'; throw x;
+        if (!me) { var no = new Error('Enter your Pro key first.'); no.code = 'key'; throw no; }
+        try { return await send(me.key, method, path, body, signal); }
+        catch (e) {
+            if (e.usage) U.sync(e.usage);
+            if (e.code === 'pro' && me) { me.pro = false; saveMe(); }
+            if (e.code === 'key') dropKey('That Pro key does not work any more. Copy the new one from our website.');
+            throw e;
         }
     }
-    // usage and the plan. Xuan AI is for Xuan CAD Pro, bought on sozin-x.com with the same account
+    // is this key right, and does its account have Pro? Only then is it kept
+    async function setKey(text) {
+        var key = String(text || '').replace(/[^\w-]+/g, '').toUpperCase();
+        if (key.replace(/^XUAN|-/g, '').length !== 25) throw new Error('That is not a whole Pro key. It looks like XUAN-A1B2C-… with five groups after XUAN.');
+        var d = await (await send(key, 'GET', '/usage')).json();
+        if (!d.plan.pro) throw new Error(/past_due|unpaid/.test(d.plan.status) ? 'This key is right, but the last Pro payment did not go through.' : 'This key is right, but its Pro plan has ended.');
+        if (busy) stop();
+        me = { key: key, pro: true }; saveMe(); U.sync(d.usage); render();
+    }
+    var why = '';
+    function dropKey(text) { why = typeof text === 'string' ? text : ''; if (busy) stop(); me = null; saveMe(); newChat(); U.sync({ hour: { percent: 0, resetsAt: 0 }, week: { percent: 0, resetsAt: 0 } }); render(); }
     function setPlan(p) { if (!me || !p) return; var was = me.pro; me.pro = !!p.pro; saveMe(); if (was !== me.pro && !busy) render(); }
-    function refreshUsage() { if (me && me.verified) return api('GET', '/usage').then(function (r) { return r.json(); }).then(function (d) { U.sync(d.usage); setPlan(d.plan); }).catch(function (e) { if (me && me.pro === undefined) { me.pro = false; render(); } }); }
+    function refreshUsage() { if (!me) return Promise.resolve(); return api('GET', '/usage').then(function (r) { return r.json(); }).then(function (d) { U.sync(d.usage); setPlan(d.plan); }).catch(function () { /* offline: asked again with the next message */ }); }
+    AI.setKey = setKey; AI.refresh = refreshUsage;
+    AI.state = function () { return !me ? 'none' : me.pro ? 'pro' : 'ended'; };
+    AI.keyEnd = function () { return me ? me.key.slice(-5) : ''; };
+
+    // the same field in the start window and in the panel
+    AI.keyForm = function (cls, done) {
+        var f, i = h('input', { type: 'text', class: 'Key_Input', placeholder: 'XUAN-', 'aria-label': 'Pro key', autocomplete: 'off', autocapitalize: 'characters', autocorrect: 'off', spellcheck: 'false', maxlength: '60' });
+        var b = h('button', { class: 'Button Primary', type: 'submit', text: 'Confirm' }), say = h('p', { class: 'AI_Say', role: 'status' });
+        i.addEventListener('keydown', function (e) { e.stopPropagation(); });
+        f = h('form', { class: cls }, [h('div', { class: 'Key_Row' }, [i, b]), say]);
+        f.addEventListener('submit', async function (e) {
+            e.preventDefault(); if (b.disabled) return;
+            b.disabled = true; say.className = 'AI_Say'; say.textContent = 'Checking your key…';
+            try { await setKey(i.value); i.blur(); if (done) done(); } catch (x) { say.className = 'AI_Say Bad'; say.textContent = x.message; }
+            b.disabled = false;
+        });
+        return f;
+    };
 
     // ================= Markdown (only what Claude is asked to use; everything is escaped first) =================
     var CITE = /\u0001(\d+)\u0002/g;
@@ -220,46 +223,21 @@
     function render() {
         root.innerHTML = ''; view = {};
         $('#aiNew').hidden = $('#aiMe').hidden = !me;
-        if (!me) root.appendChild(signInPage()); else if (!me.verified) root.appendChild(verifyPage());
-        else if (me.pro === undefined) root.appendChild(h('div', { class: 'AI_Sign' }, [h('p', { text: 'Checking your plan…' })]));
-        else if (!me.pro) root.appendChild(proPage()); else chatPage();
+        if (AI.changed) AI.changed();
+        if (!me) root.appendChild(keyPage()); else if (!me.pro) root.appendChild(proPage()); else chatPage();
     }
-    function field(type, label, auto) { var i = h('input', { type: type, placeholder: label, 'aria-label': label, autocomplete: auto, autocapitalize: 'off', spellcheck: 'false' }); i.addEventListener('keydown', function (e) { e.stopPropagation(); }); return i; }
-    function signInPage() {
-        var mail = field('email', 'Email', 'username'), pass = field('password', 'Password', 'current-password'), say = h('p', { class: 'AI_Say', role: 'status' }), bs = [];
-        var go = function (what) {
-            return async function () {
-                say.className = 'AI_Say'; say.textContent = ''; bs.forEach(function (b) { b.disabled = true; });
-                try {
-                    if (what === 'forgot') { await acct('sendOobCode', { requestType: 'PASSWORD_RESET', email: mail.value.trim() }); say.textContent = 'If that email has an account, a link to set a new password is on its way.'; }
-                    else { await signIn(mail.value.trim(), pass.value, what === 'create'); render(); refreshUsage(); }
-                } catch (e) { say.className = 'AI_Say Bad'; say.textContent = e.message; }
-                bs.forEach(function (b) { b.disabled = false; });
-            };
-        };
-        bs = [h('button', { class: 'Button Primary', type: 'submit', text: 'Sign in' }), h('button', { class: 'Button', type: 'button', text: 'Create account', onclick: go('create') }), h('button', { class: 'AI_Link', type: 'button', text: 'Forgot password?', onclick: go('forgot') })];
-        var f = h('form', { class: 'AI_Sign' }, [h('h3', { text: 'Sign in to Xuan AI' }), h('p', { text: 'Draw, simulate, research, estimate and check your designs with Claude. It is part of Xuan CAD Pro.' }), mail, pass, h('div', { class: 'AI_Row' }, bs.slice(0, 2)), bs[2], say,
+    function keyPage() { // Google Play: an app may say Pro is sold on the website, but must not link there or sell it here another way
+        return h('div', { class: 'AI_Sign' }, [h('h3', { text: 'Enter your Pro key' }), h('p', { text: why || 'Draw, simulate, research, estimate and check your designs with Claude. Xuan AI is part of Xuan CAD Pro. Your key is on our website, on the Xuan CAD page.' }), AI.keyForm('Key_Form'),
             h('p', { class: 'AI_Fine', text: 'When you send a message, it goes to Claude (made by Anthropic) with the parts of your drawing it needs. AI can make mistakes: check important work.' })]);
-        f.addEventListener('submit', function (e) { e.preventDefault(); go('in')(); });
-        return f;
     }
-    function verifyPage() {
+    function proPage() {
         var say = h('p', { class: 'AI_Say', role: 'status' });
-        var tell = function (t, bad) { say.className = 'AI_Say' + (bad ? ' Bad' : ''); say.textContent = t; };
-        return h('div', { class: 'AI_Sign' }, [h('h3', { text: 'Confirm your email' }), h('p', { text: 'Open the link we sent to ' + me.email + ', then come back here. It may be in your spam folder.' }),
-            h('div', { class: 'AI_Row' }, [
-                h('button', { class: 'Button Primary', text: 'I’ve confirmed it', onclick: async function () { try { await token(true); if (me.verified) { render(); refreshUsage(); } else tell('Not confirmed yet. Open the link in the email first.', true); } catch (e) { tell(e.message, true); } } }),
-                h('button', { class: 'Button', text: 'Send it again', onclick: async function () { try { await acct('sendOobCode', { requestType: 'VERIFY_EMAIL', idToken: await token() }); tell('Sent.'); } catch (e) { tell(e.message, true); } } })]),
-            h('button', { class: 'AI_Link', text: 'Use a different email', onclick: signOut }), say]);
-    }
-    function proPage() { // Google Play: an app may say Pro is sold on the website, but must not link there or sell it here another way
-        var say = h('p', { class: 'AI_Say', role: 'status' });
-        return h('div', { class: 'AI_Sign' }, [h('h3', { text: 'Xuan AI is part of Xuan CAD Pro' }), h('p', { text: 'Go to our website to upgrade to Pro. Then use Xuan AI here with the same account: ' + me.email }),
+        return h('div', { class: 'AI_Sign' }, [h('h3', { text: 'Your Pro plan has ended' }), h('p', { text: 'Xuan AI is part of Xuan CAD Pro. When Pro is on again for this key, tap Check again.' }),
             h('div', { class: 'AI_Row' }, [h('button', { class: 'Button Primary', text: 'Check again', onclick: async function () {
                 say.className = 'AI_Say'; say.textContent = 'Checking…';
-                try { var d = await (await api('POST', '/sync', {})).json(); if (d.plan.pro) setPlan(d.plan); else { say.className = 'AI_Say Bad'; say.textContent = /past_due|unpaid/.test(d.plan.status) ? 'Your last Pro payment did not go through. Update your card on our website.' : 'This account does not have Pro yet.'; } }
+                try { var d = await (await api('POST', '/sync', {})).json(); if (d.plan.pro) setPlan(d.plan); else { say.className = 'AI_Say Bad'; say.textContent = /past_due|unpaid/.test(d.plan.status) ? 'Your last Pro payment did not go through. Update your card on our website.' : 'This key does not have Pro right now.'; } }
                 catch (e) { say.className = 'AI_Say Bad'; say.textContent = e.message; }
-            } })]), say, h('p', { class: 'AI_Fine', text: 'Drawing, physics and particle simulations stay free.' })]);
+            } }), h('button', { class: 'Button', text: 'Use another key', onclick: dropKey })]), say, h('p', { class: 'AI_Fine', text: 'Drawing, physics and particle simulations stay free.' })]);
     }
     function chatPage() {
         view.log = h('div', { class: 'AI_Log' });
@@ -351,18 +329,14 @@
     function widen() { A.settings.aiWide = !A.settings.aiWide; A.saveSettings(); wide(); }
     function wide() { $('#right').classList.toggle('AI_Wide', !!A.settings.aiWide); $('#aiWide').title = A.settings.aiWide ? 'Smaller' : 'Bigger'; setTimeout(function () { if (A.canvas) A.resize(); }, 0); }
     function account(e) {
-        UI.menu(e.currentTarget, [{ label: me ? me.email : '', disabled: true }, '-', { label: 'Usage', icon: 'usage', fn: U.open }, { label: 'Sign out', fn: signOut },
-            { label: 'Delete account…', icon: 'trash', fn: async function () {
-                if (!await UI.choiceDialog('Delete your Xuan AI account?', 'Your sign-in is removed for good, and Xuan CAD Pro is cancelled right away. Drawings on this tablet stay.', [{ label: 'Cancel', value: false }, { label: 'Delete account', value: true, primary: true }])) return;
-                try { await api('POST', '/delete', {}); signOut(); A.toast('Account deleted'); } catch (err) { A.toast(err.message, 'warn'); }
-            } }], { right: true });
+        UI.menu(e.currentTarget, [{ label: 'Pro key …' + AI.keyEnd(), disabled: true }, '-', { label: 'Usage', icon: 'usage', fn: U.open }, { label: 'Remove key from this tablet', icon: 'trash', fn: function () { dropKey(); } }], { right: true });
     }
     function init() {
         home = $('#aiBody'); home.innerHTML = ''; home.dataset.done = '1'; home.classList.add('AI_Live'); home.appendChild(root);
         var acts = $('#aiHeader .Panel_Actions'), first = acts.firstChild;
-        [['aiNew', 'plus', 'New chat', newChat], ['aiMe', 'user', 'Account', account], ['aiWide', 'expand', 'Bigger', widen]].forEach(function (x) { var b = btn(x[1], x[2], x[3]); b.id = x[0]; acts.insertBefore(b, first); });
+        [['aiNew', 'plus', 'New chat', newChat], ['aiMe', 'user', 'Pro key', account], ['aiWide', 'expand', 'Bigger', widen]].forEach(function (x) { var b = btn(x[1], x[2], x[3]); b.id = x[0]; acts.insertBefore(b, first); });
         document.querySelectorAll('[data-act=show-ai]').forEach(function (b) { b.title = 'Xuan AI'; var t = b.querySelector('.Pill_Tag, .Badge'); if (t) t.remove(); });
-        render(); wide(); refreshUsage();
+        render(); wide(); AI.ready = refreshUsage();
     }
     init();
 })();

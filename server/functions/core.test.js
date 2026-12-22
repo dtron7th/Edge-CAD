@@ -157,3 +157,25 @@ test('deleting the account cancels the subscription first, or does not delete', 
 test('a customer removed in the Stripe dashboard can buy again', async () => {
     const st = fakeStripe(), s = setup({ stripe: st.fetch }); assert.match((await s.call('POST', '/subscribe')).body.url, /checkout/);
 });
+test('Pro key: made for Pro only, opens Xuan AI and nothing else', async () => {
+    const s = setup(), as = (k) => ({ headers: { authorization: 'Key ' + k } });
+    const { key } = (await s.call('POST', '/key', {})).body; assert.match(key, /^XUAN(-[0-9A-HJKMNP-TV-Z]{5}){5}$/);
+    assert.equal((await s.call('POST', '/key', {})).body.key, key); // the same key every time
+    assert.equal((await s.call('GET', '/usage', null, '', null, as(key))).body.plan.pro, true);
+    assert.equal((await s.call('GET', '/usage', null, '', null, as(' ' + key.toLowerCase().replace(/-/g, ' ').replace(/0/g, 'o') + ' '))).code, 200);
+    assert.equal((await s.call('POST', '/chat', hi, '', null, as(key))).code, 200);
+    const u = (await s.call('GET', '/usage')).body.usage; assert.ok(u.hour.percent > 0); // counted on the same account
+    for (const p of ['/delete', '/portal', '/subscribe', '/key']) assert.equal((await s.call('POST', p, {}, '', null, as(key))).code, 401);
+    for (const k of ['', 'XUAN-1', key.slice(0, -1) + (key.endsWith('2') ? '3' : '2'), '../edgePlans/u1']) assert.equal((await s.call('GET', '/usage', null, '', null, as(k || 'x'))).body.error.code, 'key');
+    s.db.data['edgePlans/u1'].until = 1; // the plan ran out: the key is known, but Xuan AI is closed
+    assert.equal((await s.call('GET', '/usage', null, '', null, as(key))).body.plan.pro, false); assert.equal((await s.call('POST', '/chat', hi, '', null, as(key))).code, 402);
+    assert.equal((await s.call('POST', '/key', {})).code, 402);
+    assert.equal((await setup({ plan: false }).call('POST', '/key', {})).code, 402);
+});
+test('Pro key: a new key switches the old one off, and deleting the account ends it', async () => {
+    const s = setup({ stripe: async () => new Response('{"data":[]}') }), use = (k) => s.call('GET', '/usage', null, '', null, { headers: { authorization: 'Key ' + k } });
+    const a = (await s.call('POST', '/key', {})).body.key, b = (await s.call('POST', '/key', { fresh: true })).body.key;
+    assert.notEqual(a, b); assert.equal((await use(a)).code, 401); assert.equal((await use(b)).code, 200);
+    assert.equal((await s.call('POST', '/delete', {})).code, 200); assert.equal((await use(b)).code, 401);
+    assert.ok(!Object.keys(s.db.data).some((k) => /edgeKeys|edgeAccounts/.test(k)));
+});

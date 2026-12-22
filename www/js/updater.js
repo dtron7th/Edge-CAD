@@ -1,6 +1,6 @@
 /* Xuan CAD updates, like Open Earth, Barn IDE and the Snippet Tool.
-   GitHub builds every push. Every start, Xuan CAD checks for a newer version and shows the update window
-   (Later / Update now):
+   GitHub builds every push. Every start, the start window (splash.js) checks for a newer version and has the Update
+   button; "Check for updates" later on uses the update window (Later / Update now):
    - installed from Google Play: Google Play downloads and installs the new version inside the app
    - installed another way (an APK from GitHub): it reads this repo's latest GitHub release and downloads its APK
    - in a web browser there is nothing to update (reload the page)
@@ -16,7 +16,12 @@ window.EdgeUpdater = (function () {
     var current = { version: 'web', build: 0 };
     var offer = null, noteText = '';
     var $ = function (s) { return document.querySelector(s); };
-    var win = $('.Update'), title = $('.Update_Title'), text = $('.Update_Text'), bar = $('.Update_Bar'), notes = $('.Update_Notes'), now = $('.Update_Now'), later = $('.Update_Later');
+    var win, title, text, bar, notes, now, later, splash = false;
+    var use = function (box) {
+        var q = function (c) { return box.querySelector('.Update_' + c); };
+        win = box; title = q('Title'); text = q('Text'); bar = q('Bar'); notes = q('Notes'); now = q('Now'); later = q('Later');
+    };
+    use($('.Update'));
 
     var note = function (t) { noteText = t; var n = $('[data-note="update"]'); if (n) { n.textContent = t; } };
     var info = function () {
@@ -40,6 +45,7 @@ window.EdgeUpdater = (function () {
         else { if (b) { b.remove(); } g.title = 'Settings'; }
     };
     var show = function (o) {
+        delete win.dataset.idle; bar.classList.remove('Busy');
         title.textContent = o.title;
         text.textContent = o.text;
         notes.hidden = !o.notes;
@@ -47,10 +53,10 @@ window.EdgeUpdater = (function () {
         bar.hidden = true; now.disabled = false; later.disabled = false;
         later.textContent = o.laterText || 'Later';
         later.hidden = !!o.noLater;
-        now.textContent = o.action || 'Update now';
+        now.textContent = o.action || (splash ? 'Update' : 'Update now');
         win.hidden = false;
     };
-    var open = function (o) { offer = o; o.title = o.title || 'Update available'; show(o); badge(false); };
+    var open = function (o) { offer = o; o.title = o.title || 'Update available'; show(o); badge(false); if (splash) { splash.found(); } };
     var close = function () {
         win.hidden = true;
         if (offer && !offer.whatsNew) { badge(true); }
@@ -102,11 +108,11 @@ window.EdgeUpdater = (function () {
         });
     };
     later.addEventListener('click', close);
-    win.addEventListener('pointerdown', function (e) { if (e.target === win && !now.disabled) { close(); } });
-    now.addEventListener('click', function () {
+    win.addEventListener('pointerdown', function (e) { if (!splash && e.target === win && !now.disabled) { close(); } });
+    var press = function () {
         var o = offer;
-        if (!o) { return; }
-        if (o.whatsNew) { offer = null; win.hidden = true; return; }
+        if (!o) { if (splash) { splashCheck(); } return; }
+        if (o.whatsNew) { offer = null; if (splash) { splashCheck(); } else { win.hidden = true; } return; }
         now.disabled = later.disabled = true;
         var failed = function (e) { say('The update could not start: ' + (e && e.message || e) + '. Try again later.'); later.disabled = false; };
         if (o.source === 'play') {
@@ -126,7 +132,8 @@ window.EdgeUpdater = (function () {
         } else if (o.source === 'github') {
             oneFile(o);
         }
-    });
+    };
+    now.addEventListener('click', press);
 
     /* ---------- release notes ---------- */
     var release = function (path) {
@@ -191,6 +198,7 @@ window.EdgeUpdater = (function () {
 
     // Android back button: close whatever is open first, otherwise send Xuan CAD to the background
     var back = function () {
+        if (splash) { AppInfo.minimizeApp(); return; }
         if (!win.hidden) { close(); return; }
         var pop = document.querySelector('#popups');
         if (pop && pop.children.length) { A.ui.closePopups(); return; }
@@ -202,18 +210,41 @@ window.EdgeUpdater = (function () {
         AppInfo.minimizeApp();
     };
 
-    var init = function () {
-        info().then(function () {
-            showVersion();
-            return whatsNew();
-        }).then(function (shown) {
-            // every start, like the Snippet Tool (after any What's new window is closed)
-            setTimeout(function () { if (win.hidden) { check(false); } else { var t = setInterval(function () { if (win.hidden) { clearInterval(t); check(false); } }, 1500); } }, shown ? 500 : 3000);
+    /* ---------- the start window ---------- */
+    var idle = function (head, words, button, busy) { // no update to offer: say so, and let the button look again
+        title.textContent = head; title.title = text.textContent = words; notes.hidden = true;
+        win.dataset.idle = ''; bar.hidden = !busy; bar.classList.toggle('Busy', !!busy); bar.firstElementChild.style.width = '';
+        now.textContent = button || 'Check again'; now.disabled = !native;
+    };
+    var splashCheck = function () {
+        idle('Checking for updates\u2026', native ? 'You have Xuan CAD ' + current.version + '.' : 'This is the web copy.', 'Update', true); now.disabled = true;
+        noteText = '';
+        var slow; // a slow connection must not hold the app up
+        return Promise.race([check(true), new Promise(function (r) { slow = setTimeout(r, 8000, 'slow'); })]).then(function (found) {
+            clearTimeout(slow);
+            if (!splash || offer) { return !!offer; }
+            if (!native) { idle('Up to date', 'Web copy: reload the page for the newest version.', 'Update'); }
+            else if (found === 'slow' || /^Could not/.test(noteText)) { idle('Could not check', 'Check the internet and try again. You have Xuan CAD ' + current.version + '.'); }
+            else { idle('Up to date', 'You have version ' + current.version + '.'); }
+            return false;
         });
-        if (native && AppInfo) { AppInfo.addListener('backButton', back); }
+    };
+    var init = function () { if (native && AppInfo) { AppInfo.addListener('backButton', back); } };
+    // box: the start window's update part. found() is called when there is an update. Resolves to true when there is something to read
+    var start = function (box, found) {
+        use(box); splash = { found: found };
+        now.addEventListener('click', press);
+        return info().then(function () { showVersion(); return whatsNew(); }).then(function (news) {
+            if (!news) { return splashCheck(); }
+            check(false); return true; // a newer version still replaces the What's new text
+        });
+    };
+    var leave = function () { // the start window closes: an update nobody took waits behind the badge on Settings
+        var o = offer; splash = false; use($('.Update')); win.hidden = true;
+        if (o && o.whatsNew) { offer = null; } else if (o) { show(o); win.hidden = true; badge(true); }
     };
     return {
-        init: init, check: check, versionText: versionText, native: native, REPO: REPO,
+        init: init, start: start, leave: leave, check: check, versionText: versionText, native: native, REPO: REPO,
         reopen: function () { if (offer && !offer.whatsNew && win.hidden) { show(offer); badge(false); return true; } return false; },
         note: function () { return noteText; }
     };
