@@ -1052,7 +1052,7 @@
                 var a = ax + ay * Aw, ci = Math.min(H - 1, ay * AF + 1) * W + Math.min(W - 1, ax * AF + 1), p = AP[a] + (ty[ci] !== 1 ? PC[ci] - 1 : 0);
                 if (Math.abs(p) < 0.01) continue; any = true; var oo = a * 4;
                 if (p > 0) { dp[oo] = 255; dp[oo + 1] = 120 + clamp(60 - p * 20, 0, 60); dp[oo + 2] = 40; } else { dp[oo] = 60; dp[oo + 1] = 140; dp[oo + 2] = 255; }
-                dp[oo + 3] = 255 * clamp(0.12 + Math.abs(p) * 0.3, 0, 0.55);
+                dp[oo + 3] = 255 * clamp(0.08 + Math.abs(p) * 0.1, 0, 0.35);
             }
             if (any) { pc.putImageData(ip, 0, 0); c.imageSmoothingEnabled = true; c.drawImage(offP, tl.x, tl.y, Aw * AF * cs * A.doc.view.scale, Ah * AF * cs * A.doc.view.scale); }
         }
@@ -1092,6 +1092,7 @@
         if (PS.active) { if (PS.paused) { PS.paused = false; last = performance.now(); updateBar(); } return; }
         if (!A.doc.ents.some(PS.isEmitter)) { A.toast('Drag a particle from the Particles panel into the drawing first', 'warn'); A.ui.setSide('particles'); return; }
         if (A.req || A.cmd) A.cancel();
+        hookCanvas(); // taps on the drawing (thermometer, pour, heat…) — the canvas exists by now
         // pistons, wheels and other jointed parts move with the rigid-body sim, pushed by the gas pressure
         startedPhysics = false;
         if (A.physics && !A.physics.active && A.doc.ents.some(function (e) { return e.type === 'joint'; })) { A.physics.play(); startedPhysics = A.physics.active; }
@@ -1102,6 +1103,8 @@
         document.body.classList.add('Particles_On');
         makeBar(); updateBar(); A.emit('psim');
         A.log('Particle simulation: ' + W + ' × ' + H + ' cells of ' + fmtLen(mPer) + ' · ' + srcs.length + ' emitter' + (srcs.length === 1 ? '' : 's'));
+        var hot = srcs.some(function (s) { return SPA[s.si].ph === 4 || (SPA[s.si].s.T || 0) > 600; }), boils = srcs.some(function (s) { return SPA[s.si].ph === 2 && SPA[s.si].s.boil; });
+        if (hot && boils && HW === 1) setTimeout(function () { if (PS.active && HW === 1) A.toast('Real time: a flame takes many minutes to boil water. To see steam sooner, set Heat to ×600 on the particle bar.'); }, 1200);
         raf = requestAnimationFrame(frame);
     };
     PS.pause = function () { if (!PS.active) return; PS.paused = !PS.paused; last = performance.now(); updateBar(); A.emit('psim'); };
@@ -1130,7 +1133,7 @@
     PS.maxP = function () { var m = 0; if (!AP) return 0; for (var i = 0; i < AP.length; i++) m = Math.max(m, Math.abs(AP[i])); if (PC) for (var k = 0; k < N; k++) if (ty[k] !== 1) m = Math.max(m, Math.abs(PC[k] - 1)); return m; };
     PS.bodyForce = function () { return bodiesL.map(function (L) { return { F: L.F, n: L.n }; }); };
     PS.setWarp = function (w) { HW = w; updateBar(); };
-    PS.setBrush = function (mode) { brushMode = mode; updateBar(); };
+    PS.setBrush = function (mode) { hookCanvas(); brushMode = mode; updateBar(); };
 
     // ---------- bar over the drawing ----------
     var bar = null;
@@ -1149,7 +1152,7 @@
             tool('pour', 'Pour', 'Drag in the drawing to pour the selected particle'), tool('heat', 'Heat', 'Drag to heat things up'), tool('cool', 'Cool', 'Drag to cool things down'), tool('erase', 'Erase', 'Drag to remove particles'),
             h('span', { class: 'P_Sep' }),
             warpSel(),
-            (function () { var b = h('button', { class: 'P_Tog P_Tool P_Thermo', 'data-m': 'thermo', title: 'Thermometer: tap anything to read its temperature', html: I.thermo }); b.addEventListener('click', function () { PS.setBrush(brushMode === 'thermo' ? 'off' : 'thermo'); }); return b; })(),
+            (function () { var b = h('button', { class: 'P_Tog P_Tool P_Thermo', 'data-m': 'thermo', title: 'Thermometer: tap anything to read its temperature', html: I.thermo + '<span>Thermometer</span>' }); b.addEventListener('click', function () { var on = brushMode !== 'thermo'; PS.setBrush(on ? 'thermo' : 'off'); if (on) A.toast('Thermometer: tap anything in the drawing to read its temperature'); }); return b; })(),
             h('span', { class: 'P_Read' })
         ]);
         document.querySelector('#viewport').appendChild(bar);
@@ -1200,7 +1203,9 @@
     function placeThermo(p, ev) {
         var c = cellOf(p), i = c.x >= 0 && c.y >= 0 && c.x < W && c.y < H ? c.x + c.y * W : -1;
         var t = { at: p, hist: [], docked: th ? th.docked : false };
-        if (i >= 0 && wB[i] > 0 && bodiesL[wB[i] - 1]) { var b = bodiesL[wB[i] - 1].body, upm = A.physics.world().upm || 100; t.body = b; t.local = b.getLocalPoint(A.physics.planck().Vec2(p.x / upm, p.y / upm)); }
+        try { // on a moving part: follow it
+            if (i >= 0 && wB[i] > 0 && bodiesL[wB[i] - 1] && A.physics.planck) { var b = bodiesL[wB[i] - 1].body, upm = A.physics.world().upm || 100; t.body = b; t.local = b.getLocalPoint(A.physics.planck().Vec2(p.x / upm, p.y / upm)); }
+        } catch (err) { t.body = null; }
         closeThermo(true); th = t;
         if (!th.docked) openThermoWin(ev); else A.ui.renderProps();
         updateThermo();
