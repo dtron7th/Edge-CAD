@@ -89,6 +89,8 @@ window.ICONS = (function () {
         thermo: s('<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path class="a" d="M12 9v7.2"/><circle class="a" cx="12" cy="17.5" r="1.6"/><path d="M17 6h2M17 9h2M17 12h1.5"/>'),
         pin: s('<path d="M9 3h6l-1 6 3 3v2H7v-2l3-3z"/><path class="a" d="M12 14v7"/>'),
         send: s('<path d="M4 12l16-8-6 16-2.5-6.5z"/><path class="a" d="M11.5 13.5L20 4"/>'),
+        user: s('<circle cx="12" cy="8.5" r="3.5"/><path class="a" d="M5 20c.6-3.8 3.4-6 7-6s6.4 2.2 7 6"/>'),
+        expand: s('<path d="M14 5h5v5M10 19H5v-5"/><path class="a" d="M19 5l-6 6M5 19l6-6"/>'),
         plus: s('<path d="M12 5v14M5 12h14"/>'),
         trash: s('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),
         eye: s('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),

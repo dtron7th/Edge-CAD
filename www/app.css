@@ -684,3 +684,67 @@ body.P_Thermo_Cur #cv { cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://
 .TH_Rows span { color: var(--text-dim); }
 .TH_Rows b { font-weight: 500; text-align: right; }
 .P_Thermo { width: auto; padding: 0 10px 0 7px !important; gap: 5px; }
+
+/* ================= Edge AI chat (ai.js) ================= */
+.AI_Live { display: flex; flex-direction: column; overflow: hidden; padding: 0; min-height: 0; }
+.AI_Root { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.Right_Panel.AI_Wide { width: 420px; }
+.Right_Panel.AI_Wide:not(.AI_Collapsed) .Right_Bottom { height: 72%; }
+.AI_Log { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; user-select: text; -webkit-user-select: text; }
+.AI_Log .Ch_Msg { white-space: pre-wrap; overflow-wrap: anywhere; }
+.AI_Log .Ch_Msg img { display: block; max-width: 100%; max-height: 160px; border-radius: 6px; margin-bottom: 6px; }
+.AI_Hello { display: flex; flex-direction: column; gap: 2px; }
+.AI_Bot { display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; line-height: 1.5; min-width: 0; }
+.AI_Md { display: flex; flex-direction: column; gap: 8px; overflow-wrap: anywhere; }
+.AI_Md h4 { font-size: 13px; font-weight: 600; margin-top: 4px; }
+.AI_Md ul, .AI_Md ol { padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
+.AI_Md li.Deep { margin-left: 14px; }
+.AI_Md code, .AI_Md pre { font-family: var(--mono); font-size: 11.5px; background: var(--panel2); border-radius: 4px; }
+.AI_Md code { padding: 1px 4px; }
+.AI_Md pre { padding: 8px 10px; overflow-x: auto; touch-action: pan-x pan-y; }
+.AI_Md hr { border: none; border-top: 1px solid var(--border); }
+.AI_Md a, .AI_Src a { color: var(--icon-accent); }
+.AI_Table { overflow-x: auto; touch-action: pan-x pan-y; border: 1px solid var(--border); border-radius: 6px; }
+.AI_Table table { border-collapse: collapse; width: 100%; font-size: 12px; }
+.AI_Table th, .AI_Table td { padding: 5px 8px; text-align: left; vertical-align: top; border-top: 1px solid var(--border); min-width: 56px; overflow-wrap: normal; }
+.AI_Table th { border-top: none; font-weight: 600; background: var(--panel2); }
+.AI_Table td.Num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.AI_Cite { font-size: 10px; vertical-align: super; line-height: 0; text-decoration: none; padding: 0 2px; }
+.AI_Step, .AI_Wait { display: flex; align-items: flex-start; gap: 8px; color: var(--text-dim); font-size: 12px; min-width: 0; }
+.AI_Step span { overflow-wrap: anywhere; }
+.AI_Step i, .AI_Wait i { width: 10px; height: 10px; margin-top: 4px; flex-shrink: 0; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--accent); animation: aispin .8s linear infinite; }
+.AI_Step.Ok i { border: none; background: var(--axis-y); animation: none; }
+.AI_Step.Bad i { border: none; background: #f5a524; animation: none; }
+@keyframes aispin { to { transform: rotate(360deg); } }
+.AI_Note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text-dim); font-size: 12px; }
+.AI_Acts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; font-size: 11px; color: var(--text-dim); }
+.AI_Acts span { margin-left: auto; }
+.AI_Link { min-height: 28px; font-size: 12px; color: var(--icon-accent); }
+.AI_Acts .AI_Link { font-size: 11px; }
+.AI_Link:disabled { color: var(--text-dim); }
+.AI_Src { font-size: 11.5px; color: var(--text-dim); }
+.AI_Src summary { cursor: pointer; padding: 4px 0; }
+.AI_Src a { display: block; padding: 3px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.AI_Compose { margin: 0 10px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel2); flex-shrink: 0; }
+.AI_Compose:focus-within { border-color: var(--accent); }
+.AI_Compose .AI_Text { display: block; width: 100%; min-height: 44px; max-height: 140px; border: none; background: none; padding: 9px 11px 2px; user-select: text; -webkit-user-select: text; touch-action: pan-y; }
+.AI_Tools { display: flex; align-items: center; gap: 4px; padding: 4px 6px 6px; }
+.AI_Gap { flex: 1; }
+.AI_Model { height: 28px; min-width: 0; background: transparent; border: none; border-radius: 5px; color: var(--text-dim); font-size: 12px; outline: none; }
+.AI_Model option { background: var(--panel2); color: var(--text); }
+.AI_Send { width: 34px; height: 32px; }
+.AI_Send.Stop { background: var(--border); }
+.AI_Pic { position: relative; padding: 8px 8px 0; }
+.AI_Pic img { max-height: 70px; max-width: 100%; border-radius: 6px; display: block; }
+.AI_Pic button { position: absolute; left: 12px; top: 12px; background: var(--bg); border-radius: 50%; }
+.AI_Sign { flex: 1; overflow-y: auto; touch-action: pan-y; padding: 8px 14px 16px; display: flex; flex-direction: column; gap: 9px; align-items: stretch; }
+.AI_Sign h3 { font-size: 14px; font-weight: 600; }
+.AI_Sign p { color: var(--text-dim); font-size: 12px; line-height: 1.45; }
+.AI_Sign input { height: 36px; flex-shrink: 0; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 0 10px; outline: none; }
+.AI_Sign input:focus { border-color: var(--accent); }
+.AI_Row { display: flex; flex-wrap: wrap; gap: 8px; }
+.AI_Sign > .AI_Link { align-self: flex-start; }
+.AI_Sign .AI_Say:empty { display: none; }
+.AI_Sign .AI_Say.Bad { color: #ff8a80; }
+.AI_Sign .AI_Fine { font-size: 11px; }
+body.Narrow .Right_Panel.AI_Wide { width: min(420px, calc(100% - 60px)); }

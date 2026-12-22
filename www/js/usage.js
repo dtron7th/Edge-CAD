@@ -1,16 +1,14 @@
 /* Edge AI usage, laid out like Claude's usage page: the Usage button in the status bar opens a window with
    two limits, hourly (a 5-hour session, as in Claude) and weekly. A limit's clock starts with the first Edge AI
    message and the limit empties when its time is up.
-   Edge AI is not connected yet, so nothing is counted and both limits show 0%. When it is:
-   - after every AI reply:              EdgeCAD.usage.record(inputTokens + outputTokens)
-   - before sending a message:          if (EdgeCAD.usage.blocked()) { EdgeCAD.usage.open(); return; }
-   - if a server keeps the real count:  EdgeCAD.usage.sync({ hour: { percent: 40, resetsAt: ms }, week: { percent: 12, resetsAt: ms } })
-   This count lives on the tablet and can be cleared, so real limits must also be enforced by the server. */
+   The server (server/functions/core.js) keeps the real count and enforces it, in US dollars of Claude usage: change the limits
+   in server/functions/limits.js. After every answer the app calls EdgeCAD.usage.sync() with the server's numbers; this copy on the
+   tablet is only for showing them. Until Edge AI is set up (js/ai-config.js), nothing is counted and both limits show 0%. */
 (function () {
     'use strict';
     var A = window.EdgeCAD, UI = A.ui, h = UI.h, KEY = 'edgecad.usage', HOUR = 3600e3;
-    var U = A.usage = { live: false }; // set live to true when Edge AI is connected
-    // tokens allowed in each limit: placeholders until Edge AI has plans
+    var U = A.usage = { live: false }; // ai.js sets live to true when Edge AI is connected
+    // how long each limit lasts (tokens are only used by record(), for a setup without a server)
     U.LIMITS = {
         hour: { tokens: 200000, ms: 5 * HOUR },
         week: { tokens: 2000000, ms: 7 * 24 * HOUR }

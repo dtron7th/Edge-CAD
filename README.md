@@ -30,6 +30,17 @@ To publish a new feature: change files in `www/`, then commit and push with GitH
    - Variable `EDGE_CAD_PLAY_TRACK`: `alpha` (default), `internal`, `beta` or `production`.
 3. Commit and push the new `.github/workflows` file to start the first build.
 
+## Edge AI (Claude)
+Edge AI is the chat beside the drawing and in the Chemistry window. It draws and edits, builds physics joints and particle graphs, runs the simulations, searches the web, estimates costs and does the maths.
+- `www/js/ai.js` is the chat, `www/js/ai-tools.js` is what Claude can do in the drawing, `www/js/ai-config.js` says where the server is.
+- `server/` is the Firebase server. It keeps the Claude API key, signs people in by email, and enforces the hourly and weekly usage.
+- `server/functions/prompt.js` holds Claude's instructions, and `tools.js` describes the tools to it. A new tool needs both `tools.js` and `ai-tools.js`.
+- **The Claude API key must never be put in this repo or in the app.** Anyone could take it out of the APK and spend your money.
+
+Set it up once, or again after changing anything in `server/`: double-click `Set Up Edge AI.bat`, then commit and push so the app gets the new `ai-config.js`.
+Spending limits are in `server/functions/limits.js`. Set a monthly limit in the Claude Console too.
+Test the server with `npm test` in `server/functions`.
+
 ## Google Play listing files
 `store/` has the 512px icon, the 1024x500 feature graphic and four 2560x1600 tablet screenshots.
 

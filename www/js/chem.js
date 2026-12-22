@@ -464,6 +464,57 @@
         return r.name;
     }
 
+    // ---------- graphs built by Edge AI ----------
+    // spec: { sheet: 'new' | 'add' | 'replace', sheet_name, nodes: [{ ref, type, values }], links: [{ from: 'ref.pin', to: 'ref.pin' }] }
+    function applyGraph(spec) {
+        var fail = function (m) { throw new Error(m + '. No nodes were added.'); }, byRef = {}, list = spec.nodes || [], links = spec.links || [];
+        if (list.length > 200) fail('Use at most 200 nodes');
+        list.forEach(function (n) {
+            var d = Object.prototype.hasOwnProperty.call(DEF, n.type) && DEF[n.type];
+            if (!d) fail('There is no node type "' + n.type + '" (there is: ' + Object.keys(DEF).join(', ') + ')');
+            if (!n.ref || byRef[n.ref] || /\./.test(n.ref)) fail('Each node needs its own ref, without a dot');
+            var v = {};
+            Object.keys(n.values || {}).forEach(function (k) {
+                var f = d.fields.filter(function (x) { return x.id === k; })[0], x = n.values[k];
+                if (!f) fail('A ' + n.type + ' node has no field "' + k + '" (it has: ' + (d.fields.map(function (q) { return q.id; }).join(', ') || 'none') + ')');
+                if (f.kind === 'num') { x = +x; if (!isFinite(x)) fail(n.ref + '.' + k + ' needs a number'); }
+                else if (f.kind === 'bool') x = !!x;
+                else if (f.kind === 'sel') { if (f.opts.indexOf(x) < 0) fail(n.ref + '.' + k + ' must be one of ' + f.opts.join(', ')); }
+                else if (f.kind === 'elem') { if (!D.BY[x]) fail(x + ' is not an element symbol'); }
+                else if (f.kind === 'color') { if (x && !/^#[0-9a-f]{6}$/i.test(x)) fail(n.ref + '.' + k + ' must be "#rrggbb"'); }
+                else { x = String(x).slice(0, 120); if (k === 'formula') x = toSub(x); }
+                v[k] = x;
+            });
+            byRef[n.ref] = { type: n.type, v: v };
+        });
+        var ends = links.map(function (l) {
+            var cut = function (s) { s = String(s); var i = s.indexOf('.'); return [s.slice(0, i), s.slice(i + 1)]; }, a = cut(l.from), b = cut(l.to);
+            if (!byRef[a[0]] || !byRef[b[0]]) fail('The link ' + l.from + ' -> ' + l.to + ' uses a ref that is not in nodes');
+            var ta = pinType(byRef[a[0]], a[1], true), tb = pinType(byRef[b[0]], b[1], false);
+            if (!ta) fail(l.from + ' is not an output pin'); if (!tb) fail(l.to + ' is not an input pin');
+            if (ta !== tb) fail(l.from + ' (' + ta + ') cannot be wired into ' + l.to + ' (' + tb + ')');
+            return [a, b];
+        });
+        // columns: each node sits to the right of everything wired into it
+        var col = {}; list.forEach(function (n) { col[n.ref] = 0; });
+        for (var pass = 0, moved = true; moved; pass++) { if (pass > list.length) fail('The links make a loop'); moved = false; ends.forEach(function (e) { if (col[e[1][0]] <= col[e[0][0]]) { col[e[1][0]] = col[e[0][0]] + 1; moved = true; } }); }
+        var b = book(), empty = !graph().nodes.length;
+        if (spec.sheet !== 'add' && spec.sheet !== 'replace' && !empty) newSheet();
+        push();
+        var g = graph(), y0 = 0, fill = {}, ids = {};
+        if (spec.sheet === 'replace') { g.nodes = []; g.links = []; }
+        if (spec.sheet_name && spec.sheet !== 'add') b.sheets[b.cur].name = String(spec.sheet_name).slice(0, 60);
+        g.nodes.forEach(function (n) { y0 = Math.max(y0, n.y + 400); });
+        list.forEach(function (n) {
+            var c = col[n.ref], d = DEF[n.type], y = fill[c] || 0;
+            ids[n.ref] = addNode(n.type, c * 272, y0 + y, byRef[n.ref].v).id;
+            fill[c] = y + 80 + 30 * (Math.max(d.ins.length, d.outs.length) + d.fields.length);
+        });
+        ends.forEach(function (e) { connect(ids[e[0][0]], e[0][1], ids[e[1][0]], e[1][1]); });
+        sel = {}; render(); changed(); setTimeout(function () { if (el) fit(); }, 40);
+        return { graph: g, ids: ids };
+    }
+
     // ---------- AI chat ----------
     function chatAdd(who, html) {
         var log = el.querySelector('.Ch_Log');
@@ -762,7 +813,8 @@
             '<div class="Ch_Compose"><textarea class="Ch_Input" rows="2" placeholder="Describe particles to make… e.g. “sparks from a grinder”"></textarea><button class="Ch_Send" title="Send">' + I.send + '</button></div></div></div>';
         document.querySelector('.App').appendChild(el);
         document.body.classList.add('Chem_Open');
-        chatAdd('Bot', 'Hi! Describe the particles you want and I’ll build the node graph for you.<div class="Ch_Chips">' +
+        if (A.ai && A.ai.live) A.ai.mount(el.querySelector('.Ch_AI')); // the real agent, the same chat as beside the drawing
+        else chatAdd('Bot', 'Hi! Describe the particles you want and I’ll build the node graph for you.<div class="Ch_Chips">' +
             ['fire', 'smoke', 'rain', 'snow', 'sparks', 'explosion', 'salt'].map(function (k) { return '<button class="Ch_Chip" data-say="' + RECIPES[k].words[0] + '">' + RECIPES[k].name + '</button>'; }).join('') + '</div>');
         // events
         var v = el.querySelector('.Ch_View');
@@ -797,8 +849,10 @@
         el.addEventListener('focusin', function (e) { if (e.target.matches('.Ch_N input[type=text], .Ch_Input')) lastInput = e.target; });
         el.addEventListener('click', function (e) { var c = e.target.closest('.Ch_Chip'); if (c) send(c.dataset.say === 'salt' ? 'Make salt from sodium and chlorine' : 'Make ' + c.dataset.say); });
         var inp = el.querySelector('.Ch_Input');
-        inp.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(inp.value); inp.value = ''; } });
-        el.querySelector('.Ch_Send').addEventListener('click', function () { send(inp.value); inp.value = ''; });
+        if (!(A.ai && A.ai.live)) { // the built-in starters; the agent's own box sends by itself
+            inp.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(inp.value); inp.value = ''; } });
+            el.querySelector('.Ch_Send').addEventListener('click', function () { send(inp.value); inp.value = ''; });
+        }
         el.addEventListener('keydown', keys);
         window.addEventListener('resize', wires);
         render();
@@ -824,10 +878,11 @@
         if (!el) return;
         clearTimeout(saveT); A.saveSession();
         window.removeEventListener('resize', wires);
+        if (A.ai && A.ai.live) A.ai.unmount();
         el.remove(); el = null; menuEl = null; temp = null; act = null; ptrs = {};
         document.body.classList.remove('Chem_Open');
     }
 
     A.define('CHEMISTRY', ['CHEM', 'PARTICLES'], function () { open(); }, { instant: true, label: 'Chemistry window (particles)' });
-    A.chem = { open: open, close: close, openTable: openTable, openMath: openMath, send: send, build: build, generate: generate, parse: parseChem, enthalpy: enthalpy, newSheet: newSheet, setSheet: setSheet, DEF: DEF, isOpen: function () { return !!el; } };
+    A.chem = { open: open, close: close, openTable: openTable, openMath: openMath, send: send, build: build, generate: generate, parse: parseChem, enthalpy: enthalpy, newSheet: newSheet, setSheet: setSheet, DEF: DEF, applyGraph: applyGraph, isOpen: function () { return !!el; } };
 })();
