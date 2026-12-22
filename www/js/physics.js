@@ -142,6 +142,16 @@
         var d = A.doc, W = P.world(d), upm = W.upm || 100, m = function (p) { return V(p.x / upm, p.y / upm); };
         world = new pl.World({ gravity: V(0, -(+W.gravity || 0)) });
         ground = world.createBody();
+        // a part on a slider is guided by the slider: it ignores contacts that push it sideways off its line
+        // (a snug piston would otherwise be squeezed by both cylinder walls and drift / tilt), but still stops at ends and floors
+        var sliderAxis = new Map();
+        world.on('pre-solve', function (contact) {
+            if (!sliderAxis.size) return;
+            var ba = contact.getFixtureA().getBody(), bb = contact.getFixtureB().getBody(), ax = sliderAxis.get(ba) || sliderAxis.get(bb);
+            if (!ax) return;
+            var wm = contact.getWorldManifold(null); if (!wm || !wm.normal) return;
+            if (Math.abs(wm.normal.x * ax.x + wm.normal.y * ax.y) < 0.5) contact.setEnabled(false);
+        });
         bodies = {}; joints = {}; followers = {};
         var minD = 0.012, minY = Infinity, count = 0;
         // units: each grouped set of shapes is one body; every other shape is its own body
@@ -264,7 +274,8 @@
                         jt = new pl.RopeJoint({ bodyA: rs, bodyB: re, localAnchorA: rs.getLocalPoint(pA), localAnchorB: re.getLocalPoint(pB), maxLength: +o.length > 0 ? o.length / upm : G.dist(j.p, j.p2) / upm, collideConnected: !!o.collide }); break;
                     case 'slider':
                         var ax = G.norm(G.sub(j.p2, j.p));
-                        jt = new pl.PrismaticJoint({ collideConnected: !!o.collide, enableLimit: !!o.limit, lowerTranslation: (+o.lower || 0) / upm, upperTranslation: (+o.upper || 0) / upm, enableMotor: !!o.motor, motorSpeed: (+o.speed || 0) / upm, maxMotorForce: Math.max(0, +o.force || 0) }, bB, bA, pA, V(ax.x, ax.y)); break;
+                        jt = new pl.PrismaticJoint({ collideConnected: !!o.collide, enableLimit: !!o.limit, lowerTranslation: (+o.lower || 0) / upm, upperTranslation: (+o.upper || 0) / upm, enableMotor: !!o.motor, motorSpeed: (+o.speed || 0) / upm, maxMotorForce: Math.max(0, +o.force || 0) }, bB, bA, pA, V(ax.x, ax.y));
+                        if (bA.isDynamic()) sliderAxis.set(bA, { x: ax.x, y: ax.y }); if (bB.isDynamic()) sliderAxis.set(bB, { x: ax.x, y: ax.y }); break;
                 }
                 if (jt) { world.createJoint(jt); joints[j.id] = { joint: jt, j: j }; }
             } catch (err) { console.warn('joint skipped', j.kind, err); }
