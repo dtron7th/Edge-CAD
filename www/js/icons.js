@@ -1,4 +1,4 @@
-// Edge CAD icon set (24x24, stroke icons). Class "a" = accent (blue), "y" = pencil yellow, "r" = red, "f" = filled accent.
+// Xuan CAD icon set (24x24, stroke icons). Class "a" = accent (blue), "y" = pencil yellow, "r" = red, "f" = filled accent.
 window.ICONS = (function () {
     var s = function (body) { return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + body + '</svg>'; };
     var dot = function (x, y) { return '<rect class="g" x="' + (x - 1.6) + '" y="' + (y - 1.6) + '" width="3.2" height="3.2"/>'; };

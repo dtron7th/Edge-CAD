@@ -40,9 +40,9 @@
 
     <!-- Permissions -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- saving drawings to Documents/EdgeCAD on Android 10 and older (newer Android needs no permission for the app's own files) -->
+    <!-- saving drawings to Documents/XuanCAD on Android 10 and older (newer Android needs no permission for the app's own files) -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
-    <!-- Edge CAD is made for tablets but also runs on large phones; no touchscreen-only or camera requirements -->
+    <!-- Xuan CAD is made for tablets but also runs on large phones; no touchscreen-only or camera requirements -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 </manifest>

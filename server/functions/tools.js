@@ -1,4 +1,4 @@
-// What Edge AI can do. The client tools run inside Edge CAD on the tablet (www/js/ai-tools.js); the server tools run at Anthropic.
+// What Xuan AI can do. The client tools run inside Xuan CAD on the tablet (www/js/ai-tools.js); the server tools run at Anthropic.
 const num = { type: 'number' }, str = { type: 'string' }, bool = { type: 'boolean' };
 const pt = { type: 'array', items: num, description: '[x, y] in drawing units' };
 const refs = { type: 'array', items: { type: ['integer', 'string'] }, description: 'object ids, or refs given earlier in this same call' };

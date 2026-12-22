@@ -1,5 +1,5 @@
 @echo off
-title Set Up Edge AI
+title Set Up Xuan AI
 cd /d "%~dp0"
 where node >nul 2>nul
 if errorlevel 1 (

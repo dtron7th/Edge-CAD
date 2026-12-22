@@ -1,4 +1,4 @@
-// Edge CAD core: documents, undo, rendering, touch/mouse input, object snap, command prompts.
+// Xuan CAD core: documents, undo, rendering, touch/mouse input, object snap, command prompts.
 (function () {
     'use strict';
     var TAU = G.TAU;
@@ -90,7 +90,7 @@
     App.serialize = function (d) {
         d = d || App.doc;
         return {
-            app: 'Edge CAD', format: 'ecad', version: 1, name: d.name,
+            app: 'Xuan CAD', format: 'ecad', version: 1, name: d.name,
             layers: d.layers, current: d.cur, view: d.view, groups: d.groups || [], nextGroup: d.nextGroup || 1,
             chem: d.chem && ((d.chem.nodes && d.chem.nodes.length) || (d.chem.sheets && d.chem.sheets.some(function (s) { return s.nodes.length; }))) ? JSON.parse(JSON.stringify(d.chem)) : undefined,
             entities: d.ents.map(function (e) { return E.clone(e); })

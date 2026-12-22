@@ -17,7 +17,7 @@ import java.io.File;
 /* One update file instead of a new one every time.
    The updater used to hand the GitHub APK link to the browser, and the browser saved every update as a new
    file: NAME.apk, NAME (1).apk, NAME (2).apk ... This plugin downloads the APK with Android's own download
-   manager into Downloads under one fixed name (EdgeCAD-update.apk). Before each new download it deletes the last one,
+   manager into Downloads under one fixed name (XuanCAD-update.apk). Before each new download it deletes the last one,
    so that single file always holds the newest version. */
 @CapacitorPlugin(name = "ApkUpdate")
 public class ApkUpdatePlugin extends Plugin {
@@ -30,7 +30,7 @@ public class ApkUpdatePlugin extends Plugin {
     @PluginMethod
     public void download(PluginCall call) {
         String url = call.getString("url");
-        String name = call.getString("fileName", "EdgeCAD-update.apk");
+        String name = call.getString("fileName", "XuanCAD-update.apk");
         String title = call.getString("title", name);
         if (url == null || url.isEmpty()) { call.reject("No download address"); return; }
         try {

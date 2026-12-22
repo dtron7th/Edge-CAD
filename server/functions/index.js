@@ -1,9 +1,9 @@
-// Edge AI server (Firebase Functions). The Claude API key lives in Secret Manager and never leaves this server.
+// Xuan AI server (Firebase Functions). The Claude API key lives in Secret Manager and never leaves this server.
 //   POST /chat    one request to Claude, streamed back (signed-in people only)
 //   GET  /usage   the two usage limits
 //   POST /report  a person flags an answer
 //   POST /delete  a person deletes their account (this also cancels their subscription)
-//   POST /subscribe, /portal, /sync   Edge CAD Pro, used by sozin-x.com/edge-cad.html
+//   POST /subscribe, /portal, /sync   Xuan CAD Pro, used by sozin-x.com/xuan-cad.html
 //   POST /stripe  Stripe tells us a subscription changed
 const { onRequest } = require('firebase-functions/v2/https');
 const { defineSecret } = require('firebase-functions/params');
@@ -15,7 +15,7 @@ const { createHandler } = require('./core');
 initializeApp();
 const KEY = defineSecret('ANTHROPIC_API_KEY'), STRIPE = defineSecret('STRIPE_SECRET_KEY'), HOOK = defineSecret('STRIPE_WEBHOOK_SECRET');
 
-exports.edgeai = onRequest(
+exports.xuanai = onRequest(
     { region: 'us-central1', secrets: [KEY, STRIPE, HOOK], timeoutSeconds: 540, memory: '512MiB', concurrency: 20, maxInstances: 5, invoker: 'public' },
     (req, res) => createHandler({
         db: getFirestore(),

@@ -2,7 +2,7 @@
   "name": "edge-cad-app",
   "version": "1.0.0",
   "private": true,
-  "description": "Edge CAD for Android tablets: the Edge CAD 2D drafting web app wrapped with Capacitor",
+  "description": "Xuan CAD for Android tablets: the Xuan CAD 2D drafting web app wrapped with Capacitor",
   "scripts": {
     "sync": "cap sync android",
     "serve": "npx --yes http-server www -p 8080 -c-1"

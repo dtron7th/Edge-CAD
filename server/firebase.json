@@ -2,6 +2,6 @@
   "auth": { "providers": { "emailPassword": true } },
   "firestore": { "rules": "firestore.rules" },
   "functions": [
-    { "source": "functions", "codebase": "edge-ai", "runtime": "nodejs24", "ignore": ["node_modules", ".git", "*.log", "*.test.js"] }
+    { "source": "functions", "codebase": "xuan-ai", "runtime": "nodejs24", "ignore": ["node_modules", ".git", "*.log", "*.test.js"] }
   ]
 }

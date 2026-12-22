@@ -1,13 +1,13 @@
-/* Edge AI usage, laid out like Claude's usage page: the Usage button in the status bar opens a window with
-   two limits, hourly (a 5-hour session, as in Claude) and weekly. A limit's clock starts with the first Edge AI
+/* Xuan AI usage, laid out like Claude's usage page: the Usage button in the status bar opens a window with
+   two limits, hourly (a 5-hour session, as in Claude) and weekly. A limit's clock starts with the first Xuan AI
    message and the limit empties when its time is up.
    The server (server/functions/core.js) keeps the real count and enforces it, in US dollars of Claude usage: change the limits
    in server/functions/limits.js. After every answer the app calls EdgeCAD.usage.sync() with the server's numbers; this copy on the
-   tablet is only for showing them. Until Edge AI is set up (js/ai-config.js), nothing is counted and both limits show 0%. */
+   tablet is only for showing them. Until Xuan AI is set up (js/ai-config.js), nothing is counted and both limits show 0%. */
 (function () {
     'use strict';
     var A = window.EdgeCAD, UI = A.ui, h = UI.h, KEY = 'edgecad.usage', HOUR = 3600e3;
-    var U = A.usage = { live: false }; // ai.js sets live to true when Edge AI is connected
+    var U = A.usage = { live: false }; // ai.js sets live to true when Xuan AI is connected
     // how long each limit lasts (tokens are only used by record(), for a setup without a server)
     U.LIMITS = {
         hour: { tokens: 200000, ms: 5 * HOUR },
@@ -48,7 +48,7 @@
 
     // ---------- the window ----------
     function resetText(k, u) {
-        if (!u.resetsAt) return 'Starts when you message Edge AI';
+        if (!u.resetsAt) return 'Starts when you message Xuan AI';
         if (k === 'week') return 'Resets ' + new Date(u.resetsAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
         var m = Math.max(1, Math.ceil((u.resetsAt - Date.now()) / 60000)), hr = Math.floor(m / 60);
         return 'Resets in ' + (hr ? hr + ' hr ' : '') + (m % 60 || !hr ? m % 60 + ' min' : '');
@@ -66,7 +66,7 @@
         var hour = U.get('hour'), week = U.get('week'), top = Math.max(hour.percent, week.percent);
         var b = document.querySelector('#usageBtn');
         b.className = 'Status_Toggle Usage_Btn' + level(top);
-        b.title = 'Edge AI usage: hourly ' + shown(hour.percent) + '%, weekly ' + shown(week.percent) + '%';
+        b.title = 'Xuan AI usage: hourly ' + shown(hour.percent) + '%, weekly ' + shown(week.percent) + '%';
         if (!win || !win.isConnected) { win = null; clearInterval(timer); return; }
         [['hour', hour], ['week', week]].forEach(function (x) {
             var r = win.querySelector('[data-k=' + x[0] + ']'), u = x[1], bar = r.querySelector('.Usage_Bar');
@@ -86,8 +86,8 @@
             h('div', { class: 'Usage_Head' }, [h('h3', { text: 'Usage' }), h('button', { class: 'Icon_Button', title: 'Close', 'aria-label': 'Close', html: window.ICONS.close, onclick: close })]),
             h('h4', { text: 'Hourly usage' }), row('hour', 'Current session'),
             h('div', { class: 'Usage_Line' }),
-            h('h4', { text: 'Weekly usage' }), row('week', 'All Edge AI'),
-            U.live ? null : h('p', { class: 'Usage_Note', text: 'Edge AI is coming soon. Your usage will show here once it is on. Drawing and simulations never count.' }),
+            h('h4', { text: 'Weekly usage' }), row('week', 'All Xuan AI'),
+            U.live ? null : h('p', { class: 'Usage_Note', text: 'Xuan AI is coming soon. Your usage will show here once it is on. Drawing and simulations never count.' }),
             h('div', { class: 'Usage_Foot' }, [
                 h('span', { class: 'Usage_Updated' }),
                 h('button', { class: 'Icon_Button Small', title: 'Refresh', 'aria-label': 'Refresh', html: window.ICONS.refresh, onclick: function () { load(); updated = Date.now(); refresh(); } })
@@ -99,7 +99,7 @@
         clearInterval(timer); timer = setInterval(refresh, 20000);
     };
 
-    A.define('USAGE', [], U.open, { instant: true, label: 'Edge AI Usage' });
+    A.define('USAGE', [], U.open, { instant: true, label: 'Xuan AI Usage' });
     load();
     document.querySelector('#usageBtn').addEventListener('click', U.open);
     refresh();

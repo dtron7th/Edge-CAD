@@ -1,7 +1,7 @@
-# Edge CAD
+# Xuan CAD
 
-Edge CAD for Android tablets: 2D CAD with AutoCAD style tools, made by Sozin - X.
-Download: https://sozin-x.com/edge-cad.html
+Xuan CAD for Android tablets: 2D CAD with AutoCAD style tools, made by Sozin - X.
+Download: https://sozin-x.com/xuan-cad.html
 
 ## How it is made
 - `www/` is the app itself: Devin Desktop style layout (dark) with an AutoCAD style ribbon.
@@ -9,10 +9,10 @@ Download: https://sozin-x.com/edge-cad.html
 - Every push is built by GitHub Actions (`.github/workflows/edge-cad-apk.yml`; the copy in `github-workflow/` is there because the file has to be moved into `.github/workflows/` once, which `Set GitHub Secrets.bat` does):
   - **EdgeCAD-apk**: an APK to install straight away for testing.
   - **EdgeCAD-play**: the .aab for Google Play. With the `PLAY_SERVICE_ACCOUNT_JSON` secret it is sent to Google Play by itself.
-  - A **GitHub release** "Edge CAD 1.0.N" with the APK (when the keystore secrets are set).
+  - A **GitHub release** "Xuan CAD 1.0.N" with the APK (when the keystore secrets are set).
 
 ## Updates (every new feature)
-Every start, Edge CAD checks for a new version and shows the update window (Later / Update now), like Open Earth, Barn IDE and the Snippet Tool:
+Every start, Xuan CAD checks for a new version and shows the update window (Later / Update now), like Open Earth, Barn IDE and the Snippet Tool:
 - Installed from **Google Play**: Google Play downloads and installs the new version inside the app.
 - Installed any other way (an APK from GitHub): it reads this repo's latest release and downloads its APK.
 - The window shows the new build's notes, and after updating, the first start shows **What's new**.
@@ -30,15 +30,15 @@ To publish a new feature: change files in `www/`, then commit and push with GitH
    - Variable `EDGE_CAD_PLAY_TRACK`: `alpha` (default), `internal`, `beta` or `production`.
 3. Commit and push the new `.github/workflows` file to start the first build.
 
-## Edge AI (Claude)
-Edge AI is the chat beside the drawing and in the Chemistry window. It draws and edits, builds physics joints and particle graphs, runs the simulations, searches the web, estimates costs and does the maths.
+## Xuan AI (Claude)
+Xuan AI is the chat beside the drawing and in the Chemistry window. It draws and edits, builds physics joints and particle graphs, runs the simulations, searches the web, estimates costs and does the maths.
 - `www/js/ai.js` is the chat, `www/js/ai-tools.js` is what Claude can do in the drawing, `www/js/ai-config.js` says where the server is.
 - `server/` is the Firebase server. It keeps the Claude API key, signs people in by email, and enforces the hourly and weekly usage.
 - `server/functions/prompt.js` holds Claude's instructions, and `tools.js` describes the tools to it. A new tool needs both `tools.js` and `ai-tools.js`.
 - **The Claude API key must never be put in this repo or in the app.** Anyone could take it out of the APK and spend your money.
 
-Set it up once, or again after changing anything in `server/`: double-click `Set Up Edge AI.bat`, then commit and push so the app gets the new `ai-config.js`.
-**Edge CAD Pro** ($30 a month) unlocks Edge AI. It is sold on sozin-x.com/edge-cad.html through Stripe (`server/functions/billing.js`), and the server checks it on every message.
+Set it up once, or again after changing anything in `server/`: double-click `Set Up Xuan AI.bat`, then commit and push so the app gets the new `ai-config.js`.
+**Xuan CAD Pro** ($30 a month) unlocks Xuan AI. It is sold on sozin-x.com/xuan-cad.html through Stripe (`server/functions/billing.js`), and the server checks it on every message.
 - The setup asks for a Stripe key. A test key (`sk_test_`) only sells on your own computer, with pretend cards. Run the setup again with the live key to open Pro to everyone.
 - To give someone Pro for free (a tester, or Google Play's reviewers), make a 100% off promotion code in Stripe. They enter it at checkout.
 - The app must not link to the website's checkout unless you join Google Play's program for outside payments. It only says that Pro is on the website.

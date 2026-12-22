@@ -1,4 +1,4 @@
-// The Edge AI server's logic, kept apart from Firebase so it can be tested (core.test.js).
+// The Xuan AI server's logic, kept apart from Firebase so it can be tested (core.test.js).
 const crypto = require('crypto');
 const { SYSTEM } = require('./prompt');
 const { clientTools, serverTools } = require('./tools');
@@ -63,9 +63,9 @@ function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecr
         await db.runTransaction(async (tx) => {
             const [u, t] = await Promise.all([tx.get(useRef(user)), tx.get(dayRef())]);
             const o = fresh(u.data());
-            if (((t.data() || {}).usd || 0) >= TOTAL) throw new Fail(429, 'paused', 'Edge AI has reached its limit for today. It opens again tomorrow.');
-            if (o.hourUsd >= LIMIT.hour || o.weekUsd >= LIMIT.week) throw new Fail(429, 'limit', 'You have used up your Edge AI usage for now.', { usage: shown(o) });
-            if (o.busyUntil > now()) throw new Fail(409, 'busy', 'Edge AI is still working on your last message.');
+            if (((t.data() || {}).usd || 0) >= TOTAL) throw new Fail(429, 'paused', 'Xuan AI has reached its limit for today. It opens again tomorrow.');
+            if (o.hourUsd >= LIMIT.hour || o.weekUsd >= LIMIT.week) throw new Fail(429, 'limit', 'You have used up your Xuan AI usage for now.', { usage: shown(o) });
+            if (o.busyUntil > now()) throw new Fail(409, 'busy', 'Xuan AI is still working on your last message.');
             if (!o.hourReset) o.hourReset = now() + WINDOW.hour;
             if (!o.weekReset) o.weekReset = now() + WINDOW.week;
             o.busyUntil = now() + LOCK_MS; o.busyId = id;
@@ -91,10 +91,10 @@ function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecr
 
     async function signedIn(req) {
         const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
-        if (!m) throw new Fail(401, 'signin', 'Sign in to use Edge AI.');
+        if (!m) throw new Fail(401, 'signin', 'Sign in to use Xuan AI.');
         let t;
         try { t = await auth.verifyIdToken(m[1]); } catch (e) { throw new Fail(401, 'signin', 'Please sign in again.'); }
-        if (!t.email) throw new Fail(401, 'signin', 'Sign in with an email address to use Edge AI.');
+        if (!t.email) throw new Fail(401, 'signin', 'Sign in with an email address to use Xuan AI.');
         return t;
     }
     const verified = (t) => { if (!t.email_verified) throw new Fail(403, 'verify', 'Confirm your email address first: open the link we sent you.'); return t; };
@@ -118,7 +118,7 @@ function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecr
         const lastText = [...messages].reverse().find((m) => m.role === 'user' && m.content.some((c) => c.type === 'text'));
         return {
             messages,
-            model: pickModel(b.model, lastText ? lastText.content.filter((c) => c.type === 'text' && !/^<edge_cad_context>/.test(c.text || '')).map((c) => c.text).join(' ') : ''),
+            model: pickModel(b.model, lastText ? lastText.content.filter((c) => c.type === 'text' && !/^<xuan_cad_context>/.test(c.text || '')).map((c) => c.text).join(' ') : ''),
             caps: Array.isArray(b.caps) ? b.caps.map(String) : [],
             container: typeof b.container === 'string' && /^[\w-]{1,100}$/.test(b.container) ? b.container : null
         };
@@ -147,8 +147,8 @@ function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecr
             if (r.status === 400 && body.container && /container/i.test(msg)) { delete body.container; continue; } // it expired
             if ((r.status === 429 || r.status >= 500) && tries < 2) { await wait(1500 * (tries + 1)); continue; }
             log.error('Claude API', r.status, msg);
-            if (r.status === 401 || r.status === 403) throw new Fail(503, 'setup', 'Edge AI is not set up correctly yet (its Claude key was refused).');
-            if (r.status === 400 && /credit|billing/i.test(msg)) throw new Fail(503, 'setup', 'Edge AI is paused: its Claude account needs credit.');
+            if (r.status === 401 || r.status === 403) throw new Fail(503, 'setup', 'Xuan AI is not set up correctly yet (its Claude key was refused).');
+            if (r.status === 400 && /credit|billing/i.test(msg)) throw new Fail(503, 'setup', 'Xuan AI is paused: its Claude account needs credit.');
             if (r.status === 400) throw new Fail(422, 'history', 'Claude could not read this chat.');
             if (r.status === 413) throw new Fail(413, 'long', 'This chat is too long. Start a new chat.');
             throw new Fail(503, 'overloaded', 'Claude is busy right now. Try again in a minute.');
@@ -157,7 +157,7 @@ function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecr
 
     async function chat(req, res) {
         const user = verified(await signedIn(req)), plan = await billing.read(user.uid);
-        if (!billing.isPro(plan)) throw new Fail(402, 'pro', plan && ['past_due', 'unpaid'].includes(plan.status) ? 'Your last Edge CAD Pro payment did not go through.' : 'Edge AI is part of Edge CAD Pro.', { plan: billing.shown(plan) });
+        if (!billing.isPro(plan)) throw new Fail(402, 'pro', plan && ['past_due', 'unpaid'].includes(plan.status) ? 'Your last Xuan CAD Pro payment did not go through.' : 'Xuan AI is part of Xuan CAD Pro.', { plan: billing.shown(plan) });
         const ask = readChat(req.body), id = await begin(user);
         const stop = new AbortController(), usage = {}; let outChars = 0, finalOut = false, spent = 0, started = false, gone = false;
         res.on('close', () => { gone = true; stop.abort(); });
@@ -210,7 +210,7 @@ function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecr
         }
         if (req.method === 'OPTIONS') { res.status(204).send(''); return; }
         try {
-            const path = req.method + ' ' + (req.path || '/').replace(/^\/edgeai(?=\/|$)/, '').replace(/\/+$/, '');
+            const path = req.method + ' ' + (req.path || '/').replace(/^\/xuanai(?=\/|$)/, '').replace(/\/+$/, '');
             if (path === 'POST /chat') await chat(req, res);
             else if (path === 'GET /usage') { const u = await signedIn(req); res.json({ usage: shown(fresh((await useRef(u).get()).data())), plan: billing.shown(await billing.read(u.uid)) }); }
             else if (path === 'POST /subscribe') res.json({ url: await billing.subscribe(verified(await signedIn(req)), site(origin)) });
@@ -227,7 +227,7 @@ function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecr
         } catch (e) {
             if (!(e instanceof Fail)) log.error(e);
             if (res.headersSent) { res.end(); return; }
-            const f = e instanceof Fail ? e : new Fail(500, 'server', 'Edge AI had a problem. Try again.');
+            const f = e instanceof Fail ? e : new Fail(500, 'server', 'Xuan AI had a problem. Try again.');
             res.status(f.status).json({ error: { code: f.code, message: f.message, ...(f.extra || {}) } });
         }
     };

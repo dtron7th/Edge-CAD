@@ -1,4 +1,4 @@
-// Edge CAD modify operations: trim, extend, offset, fillet, chamfer, break, join.
+// Xuan CAD modify operations: trim, extend, offset, fillet, chamfer, break, join.
 // Each returns { remove: [entities], add: [entities] } or { error: 'message' }.
 (function (M) {
     'use strict';

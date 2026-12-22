@@ -1,4 +1,4 @@
-// Edge CAD user interface: Devin-style shell (title bar, activity bar, side panels, tabs, status bar)
+// Xuan CAD user interface: Devin-style shell (title bar, activity bar, side panels, tabs, status bar)
 // with an AutoCAD-style ribbon, properties palette, command line, settings and custom styles.
 (function () {
     'use strict';
@@ -267,9 +267,9 @@
         Help: [
             { label: 'All commands', icon: 'search', fn: function () { UI.setSide('commands'); } },
             { label: 'Touch & keyboard tips', icon: 'keyboard', fn: function () { UI.tips(); } },
-            { label: 'Edge AI usage', icon: 'usage', fn: function () { A.usage.open(); } },
-            { label: 'Check for updates', icon: 'history', fn: function () { var U = window.EdgeUpdater; if (!U) return; if (!U.reopen()) { U.check(true).then(function (found) { if (!found) A.toast(U.note() || 'Edge CAD is up to date'); }); } } },
-            { label: 'About Edge CAD', icon: 'cube', fn: function () { UI.about(); } }
+            { label: 'Xuan AI usage', icon: 'usage', fn: function () { A.usage.open(); } },
+            { label: 'Check for updates', icon: 'history', fn: function () { var U = window.EdgeUpdater; if (!U) return; if (!U.reopen()) { U.check(true).then(function (found) { if (!found) A.toast(U.note() || 'Xuan CAD is up to date'); }); } } },
+            { label: 'About Xuan CAD', icon: 'cube', fn: function () { UI.about(); } }
         ]
     };
     function menuItems(name) {
@@ -649,15 +649,15 @@
     }
     UI.renderSide = renderSide;
 
-    // ================= Edge AI (bottom of the right panel) =================
+    // ================= Xuan AI (bottom of the right panel) =================
     function renderAI() {
         var body = $('#aiBody');
         if (!body || body.dataset.done) return;
         body.dataset.done = '1';
-        body.appendChild(h('div', { class: 'AI_Box' }, [icon('ai'), h('h3', { text: 'Advanced AI is coming to Edge CAD' }),
-            h('p', { text: 'This is where the Edge AI agent will work beside your drawing.' }),
+        body.appendChild(h('div', { class: 'AI_Box' }, [icon('ai'), h('h3', { text: 'Advanced AI is coming to Xuan CAD' }),
+            h('p', { text: 'This is where the Xuan AI agent will work beside your drawing.' }),
             h('ul', {}, ['Describe a part and let AI draw it', 'Clean up and dimension sketches', 'Physics and particle systems for your drawings', 'Ask questions about any drawing'].map(function (t) { return h('li', { text: t }); }))]));
-        body.appendChild(h('div', { class: 'AI_Input' }, [h('span', { text: 'Ask Edge AI to draw something...' }), h('span', { text: 'Coming soon', style: 'align-self:flex-end;font-size:11px' })]));
+        body.appendChild(h('div', { class: 'AI_Input' }, [h('span', { text: 'Ask Xuan AI to draw something...' }), h('span', { text: 'Coming soon', style: 'align-self:flex-end;font-size:11px' })]));
     }
     function applyAI() {
         var r = $('#right'), s = A.settings;
@@ -977,7 +977,7 @@
         var lay = h('button', { class: 'Status_Toggle', title: 'Current layer' }, [icon('layers'), h('span', { text: A.doc ? A.doc.cur.layer : '0' })]);
         lay.addEventListener('click', function () { UI.layerMenu(lay); });
         s.appendChild(lay);
-        s.appendChild(h('span', { class: 'Status_Item', text: 'Edge CAD ' + A.version }));
+        s.appendChild(h('span', { class: 'Status_Item', text: 'Xuan CAD ' + A.version }));
     }
     function osnapMenu(anchor) {
         var names = { end: 'Endpoint', mid: 'Midpoint', cen: 'Center', quad: 'Quadrant', int: 'Intersection', node: 'Node', nea: 'Nearest' };
@@ -1015,7 +1015,7 @@
         pg.innerHTML = '';
         var inner = h('div', { class: 'Settings_Inner' });
         inner.appendChild(h('h1', { text: 'Settings' }));
-        inner.appendChild(h('p', { text: 'Drawing aids, styles and defaults for Edge CAD. Changes save automatically on this tablet.' }));
+        inner.appendChild(h('p', { text: 'Drawing aids, styles and defaults for Xuan CAD. Changes save automatically on this tablet.' }));
 
         var aids = h('div', { class: 'Set_Card' }, [
             setRow('Grid', 'Show the 2D grid in the drawing area (F7)', sw('grid')),
@@ -1119,7 +1119,7 @@
         autoBtn.addEventListener('click', function () { UI.setScale('auto'); });
         var scaleCtl = h('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end' }, [stepBtn('\u2212', -10), scaleRange, stepBtn('+', 10), scaleIn, h('span', { text: '%' }), autoBtn]);
         inner.appendChild(h('div', { class: 'Set_Section' }, [h('h2', { text: 'Interface' }), h('div', { class: 'Set_Card' }, [
-            setRow('UI Scale', 'Scales the whole Edge CAD interface in percent: menus, ribbon, panels and dialogs. 100 is normal size; try 80 to fit more on screen or 125 for bigger buttons. Auto picks a size for this screen' + (isAuto ? ' (now ' + pct + '%).' : '.') + ' Ctrl + / Ctrl \u2212 / Ctrl 0 also work.', scaleCtl),
+            setRow('UI Scale', 'Scales the whole Xuan CAD interface in percent: menus, ribbon, panels and dialogs. 100 is normal size; try 80 to fit more on screen or 125 for bigger buttons. Auto picks a size for this screen' + (isAuto ? ' (now ' + pct + '%).' : '.') + ' Ctrl + / Ctrl \u2212 / Ctrl 0 also work.', scaleCtl),
             setRow('Ribbon', 'AutoCAD style tool ribbon', sw('ribbon', layout)),
             setRow('Command line', 'Floating command line at the bottom of the drawing', sw('cmdline', layout)),
             setRow('Properties panel', 'Right-hand properties palette', sw('right', layout))
@@ -1130,10 +1130,10 @@
         chk.addEventListener('click', function () { if (U && !U.reopen()) U.check(true); });
         var updSub = h('span', {}, ['Version ', h('span', { 'data-version': '', text: U ? U.versionText() : A.version }), h('br'), updNote]);
         inner.appendChild(h('div', { class: 'Set_Section' }, [h('h2', { text: 'Updates' }), h('div', { class: 'Set_Card' }, [
-            h('div', { class: 'Set_Row' }, [h('div', { class: 'Set_Label' }, [h('b', { text: 'Edge CAD updates' }), updSub]), chk]),
-            h('div', { class: 'Empty_Note', text: 'Edge CAD checks for new features every time it starts and asks before updating. New versions come through Google Play (or from GitHub for copies installed from an APK).' })
+            h('div', { class: 'Set_Row' }, [h('div', { class: 'Set_Label' }, [h('b', { text: 'Xuan CAD updates' }), updSub]), chk]),
+            h('div', { class: 'Empty_Note', text: 'Xuan CAD checks for new features every time it starts and asks before updating. New versions come through Google Play (or from GitHub for copies installed from an APK).' })
         ])]));
-        var about = h('div', { class: 'Set_Card' }, [setRow('Edge CAD ' + A.version, 'A Sozin-X app \u00b7 sozin-x.com \u00b7 Files: ' + A.files.where(), h('span', { 'data-icon': 'cube', html: I.cube, style: 'width:26px' }))]);
+        var about = h('div', { class: 'Set_Card' }, [setRow('Xuan CAD ' + A.version, 'A Sozin-X app \u00b7 sozin-x.com \u00b7 Files: ' + A.files.where(), h('span', { 'data-icon': 'cube', html: I.cube, style: 'width:26px' }))]);
         inner.appendChild(h('div', { class: 'Set_Section' }, [h('h2', { text: 'About' }), about]));
         pg.appendChild(inner);
     }
@@ -1235,7 +1235,7 @@
         UI.choiceDialog('Touch & keyboard tips', 'One finger: tap to pick points and select. Drag on empty space for a selection window (left to right = window, right to left = crossing). Two fingers: pinch to zoom, drag to pan. Tap a blue grip to stretch it. Type commands (L, C, TR...) and coordinates (10,20  @5,0  @25<45) in the command line. Enter repeats the last command; Esc cancels. F3 osnap, F7 grid, F8 ortho, F9 snap.', [{ label: 'Got it', value: true, primary: true }]);
     };
     UI.about = function () {
-        UI.choiceDialog('Edge CAD ' + A.version, 'CAD built for engineering, from Sozin-X (sozin-x.com). 2D drafting with AutoCAD style tools, layers and DXF exchange. Advanced AI features are on the way.', [{ label: 'Close', value: true, primary: true }]);
+        UI.choiceDialog('Xuan CAD ' + A.version, 'CAD built for engineering, from Sozin-X (sozin-x.com). 2D drafting with AutoCAD style tools, layers and DXF exchange. Advanced AI features are on the way.', [{ label: 'Close', value: true, primary: true }]);
     };
 
     // ================= app commands =================
@@ -1297,7 +1297,7 @@
         A.on('cursor', function (p) { coords.textContent = E.fmt(p.x, 4) + ', ' + E.fmt(p.y, 4); });
         A.on('view', function () { if (!A.selected().length && A.settings.right) { clearTimeout(init.vt); init.vt = setTimeout(renderProps, 200); } });
         buildRibbon(); buildTabs(); buildStatus(); layout(); showCenter(); renderPrompt();
-        A.log('Welcome to Edge CAD. Pick a tool from the ribbon or type a command (L, C, REC, TR...).');
+        A.log('Welcome to Xuan CAD. Pick a tool from the ribbon or type a command (L, C, REC, TR...).');
         window.addEventListener('beforeunload', A.saveSession);
         document.addEventListener('visibilitychange', function () { if (document.hidden) A.saveSession(); });
     }

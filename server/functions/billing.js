@@ -1,7 +1,7 @@
-// Edge CAD Pro: the monthly subscription, sold on sozin-x.com through Stripe. Card details only ever go to Stripe.
+// Xuan CAD Pro: the monthly subscription, sold on sozin-x.com through Stripe. Card details only ever go to Stripe.
 // Stripe is asked for the truth every time something changes, so late, repeated or out-of-order messages do no harm.
 const crypto = require('crypto');
-const PRICE = 'edge_cad_pro_monthly'; // the price's lookup key in Stripe ("Set Up Edge AI.bat" makes it: $30 a month)
+const PRICE = 'xuan_cad_pro_monthly'; // the price's lookup key in Stripe ("Set Up Xuan AI.bat" makes it: $30 a month)
 const VERSION = '2025-03-31.basil';
 const GOOD = ['active', 'trialing'];
 
@@ -50,18 +50,18 @@ function createBilling({ db, fetch, stripeKey, hookSecret, now, Fail, log }) {
 
     async function subscribe(user, site, gone) {
         // test cards are for trying it out on your own computer: on the public site they would give Pro away
-        if (!live() && !/^https?:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(site)) throw new Fail(503, 'soon', 'Edge CAD Pro opens soon.');
+        if (!live() && !/^https?:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(site)) throw new Fail(503, 'soon', 'Xuan CAD Pro opens soon.');
         try {
             let p = gone ? null : await read(user.uid);
             if (p) p = await update(user.uid);
-            if (isPro(p)) throw new Fail(409, 'already', 'You already have Edge CAD Pro.');
+            if (isPro(p)) throw new Fail(409, 'already', 'You already have Xuan CAD Pro.');
             if (p && ['past_due', 'unpaid'].includes(p.status)) return portal(user, site); // fix the card on the plan they have, not a second plan
             if (!p) {
                 const c = await stripe('POST', '/customers', { email: user.email, metadata: { uid: user.uid } }, 'customer-' + user.uid + (gone || ''));
                 p = { customer: c.id, live: live(), status: 'none', subscription: '', until: 0, ending: false };
                 await ref(user.uid).set(p);
             }
-            const back = site + '/edge-cad.html';
+            const back = site + '/xuan-cad.html';
             const open = (await stripe('GET', '/checkout/sessions', { customer: p.customer, status: 'open', limit: 10 })).data.find((s) => String(s.success_url).startsWith(back));
             if (open) return open.url; // the same checkout in two tabs, never two subscriptions
             if (!price) {
@@ -87,7 +87,7 @@ function createBilling({ db, fetch, stripeKey, hookSecret, now, Fail, log }) {
         try {
             // a page made by the setup script is not Stripe's "default" one, so name it
             const pages = (await stripe('GET', '/billing_portal/configurations', { active: true, limit: 100 })).data, page = pages.find((c) => c.is_default) || pages[0];
-            return (await stripe('POST', '/billing_portal/sessions', { customer: p.customer, configuration: page && page.id, return_url: site + '/edge-cad.html?pro=back' })).url;
+            return (await stripe('POST', '/billing_portal/sessions', { customer: p.customer, configuration: page && page.id, return_url: site + '/xuan-cad.html?pro=back' })).url;
         } catch (e) { return down(e); }
     }
     async function sync(uid) { try { return await update(uid); } catch (e) { return down(e); } }

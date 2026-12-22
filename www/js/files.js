@@ -1,17 +1,17 @@
-// Edge CAD files: save / open (.ecad), DXF import & export (AutoCAD R12), PNG export, sharing.
-// On the tablet, drawings are saved to Documents/EdgeCAD through the Capacitor Filesystem plugin.
+// Xuan CAD files: save / open (.ecad), DXF import & export (AutoCAD R12), PNG export, sharing.
+// On the tablet, drawings are saved to Documents/XuanCAD through the Capacitor Filesystem plugin.
 (function () {
     'use strict';
     var A = window.EdgeCAD, F = A.files = {};
     var cap = window.Capacitor, plug = cap && cap.Plugins ? cap.Plugins : {};
     F.native = !!(cap && cap.isNativePlatform && cap.isNativePlatform() && plug.Filesystem);
-    var FS = plug.Filesystem, FOLDER = 'EdgeCAD';
+    var FS = plug.Filesystem, FOLDER = 'XuanCAD', OLD = 'EdgeCAD'; // the app was called Edge CAD: drawings saved then still show up and open
     F.dir = 'DOCUMENTS';
 
     function webStore() { try { return JSON.parse(localStorage.getItem('edgecad.files') || '{}'); } catch (e) { return {}; } }
     function webSave(st) { localStorage.setItem('edgecad.files', JSON.stringify(st)); }
 
-    F.where = function () { return F.native ? (F.dir === 'DOCUMENTS' ? 'Documents/EdgeCAD on this tablet' : 'Edge CAD app storage') : 'this browser'; };
+    F.where = function () { return F.native ? (F.dir === 'DOCUMENTS' ? 'Documents/XuanCAD on this tablet' : 'Xuan CAD app storage') : 'this browser'; };
 
     F.write = async function (name, text) {
         if (!F.native) {
@@ -27,7 +27,9 @@
     };
     F.read = async function (name) {
         if (!F.native) { var st = webStore(); if (!st[name]) throw new Error('File not found'); return st[name].data; }
-        var r = await FS.readFile({ path: FOLDER + '/' + name, directory: F.dir, encoding: 'utf8' });
+        var r;
+        try { r = await FS.readFile({ path: FOLDER + '/' + name, directory: F.dir, encoding: 'utf8' }); }
+        catch (e) { r = await FS.readFile({ path: OLD + '/' + name, directory: F.dir, encoding: 'utf8' }); }
         return r.data;
     };
     F.list = async function () {
@@ -36,16 +38,23 @@
             return Object.keys(st).map(function (k) { return { name: k, mtime: st[k].mtime, size: st[k].data.length }; })
                 .sort(function (a, b) { return b.mtime - a.mtime; });
         }
-        try {
-            var r = await FS.readdir({ path: FOLDER, directory: F.dir });
-            return (r.files || []).filter(function (f) { var n = typeof f === 'string' ? f : f.name; return /\.(ecad|dxf)$/i.test(n); })
-                .map(function (f) { return typeof f === 'string' ? { name: f } : { name: f.name, mtime: +f.mtime || 0, size: f.size }; })
-                .sort(function (a, b) { return (b.mtime || 0) - (a.mtime || 0); });
-        } catch (e) { return []; }
+        var seen = {}, all = [];
+        for (var i = 0; i < 2; i++) { // a drawing in both folders is shown once, as its newer copy in the new folder
+            try {
+                var r = await FS.readdir({ path: [FOLDER, OLD][i], directory: F.dir });
+                (r.files || []).forEach(function (f) {
+                    f = typeof f === 'string' ? { name: f } : { name: f.name, mtime: +f.mtime || 0, size: f.size };
+                    if (/\.(ecad|dxf)$/i.test(f.name) && !seen[f.name]) { seen[f.name] = 1; all.push(f); }
+                });
+            } catch (e) { /* that folder is not there */ }
+        }
+        return all.sort(function (a, b) { return (b.mtime || 0) - (a.mtime || 0); });
     };
     F.remove = async function (name) {
         if (!F.native) { var st = webStore(); delete st[name]; webSave(st); return; }
-        await FS.deleteFile({ path: FOLDER + '/' + name, directory: F.dir });
+        var gone = 0, last;
+        for (var i = 0; i < 2; i++) { try { await FS.deleteFile({ path: [FOLDER, OLD][i] + '/' + name, directory: F.dir }); gone++; } catch (e) { last = e; } }
+        if (!gone) throw last;
     };
 
     function safeName(n, ext) {
@@ -88,7 +97,7 @@
             data = F.parseDXF(text);
             name = name.replace(/\.dxf$/i, '') + '.ecad';
         } else {
-            try { data = JSON.parse(text); } catch (e) { A.toast('That file is not an Edge CAD drawing or a DXF file', 'warn'); return; }
+            try { data = JSON.parse(text); } catch (e) { A.toast('That file is not a Xuan CAD drawing or a DXF file', 'warn'); return; }
         }
         var cur = A.doc;
         if (cur && !cur.ents.length && !cur.dirty && !cur.saved && A.docs.length === 1) A.docs.splice(A.docs.indexOf(cur), 1);
@@ -117,7 +126,7 @@
         inp.click();
     };
 
-    // save a file the user can take anywhere (export): native -> Documents/EdgeCAD + share sheet, web -> download
+    // save a file the user can take anywhere (export): native -> Documents/XuanCAD + share sheet, web -> download
     F.exportFile = async function (name, data, mime, isBase64) {
         if (F.native) {
             try {
@@ -147,7 +156,7 @@
         if (F.native && plug.Share) {
             try {
                 var w = await FS.writeFile({ path: name, data: text, directory: 'CACHE', encoding: 'utf8' });
-                await plug.Share.share({ title: name, text: 'Edge CAD drawing', url: w.uri, dialogTitle: 'Share ' + name });
+                await plug.Share.share({ title: name, text: 'Xuan CAD drawing', url: w.uri, dialogTitle: 'Share ' + name });
             } catch (err) { if (!/cancel/i.test(String(err && err.message))) A.toast('Share failed: ' + (err.message || err), 'warn'); }
             return;
         }

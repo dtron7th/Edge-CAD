@@ -1,4 +1,4 @@
-/* Edge CAD — Chemistry data: the 118 elements (periodic table) and the math symbol library. */
+/* Xuan CAD — Chemistry data: the 118 elements (periodic table) and the math symbol library. */
 window.CHEMDATA = (function () {
     // symbol|name|atomic mass|category   (mass in [ ] = mass number of the most stable isotope)
     var RAW = 'H|Hydrogen|1.008|nm,He|Helium|4.0026|ng,Li|Lithium|6.94|am,Be|Beryllium|9.0122|ae,B|Boron|10.81|md,C|Carbon|12.011|nm,N|Nitrogen|14.007|nm,O|Oxygen|15.999|nm,F|Fluorine|18.998|ha,Ne|Neon|20.180|ng,' +

@@ -1,4 +1,4 @@
-/* Edge CAD — particle library, emitters and the particle simulation (Powder Game style).
+/* Xuan CAD — particle library, emitters and the particle simulation (Powder Game style).
    Particles are made in the Chemistry window, exported to the drawing's particle library (doc.particles),
    dragged from the Particles side panel into the drawing as emitter points, then simulated on a grid
    with real densities, heat capacities, melting / boiling points, combustion and reaction enthalpies. */

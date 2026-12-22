@@ -1,7 +1,7 @@
 {
-  "name": "edge-ai-server",
+  "name": "xuan-ai-server",
   "private": true,
-  "description": "Edge AI for Edge CAD: signs people in, keeps usage limits and talks to Claude",
+  "description": "Xuan AI for Xuan CAD: signs people in, keeps usage limits and talks to Claude",
   "main": "index.js",
   "engines": { "node": "24" },
   "scripts": { "test": "node --test" },

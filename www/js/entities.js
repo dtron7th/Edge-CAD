@@ -1,4 +1,4 @@
-// Edge CAD entities: geometry primitives, grips, object snaps, transforms, bounds.
+// Xuan CAD entities: geometry primitives, grips, object snaps, transforms, bounds.
 (function (E) {
     'use strict';
     var TAU = G.TAU;

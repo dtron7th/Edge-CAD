@@ -87,7 +87,7 @@ test('small things', async () => {
     const s = setup(); assert.equal((await s.call('GET', '/usage')).body.usage.hour.percent, 0); await s.call('POST', '/report', { reason: 'wrong', answer: 'x' }); assert.ok(Object.values(s.db.data).some((v) => v.reason === 'wrong'));
 });
 
-// ---------- Edge CAD Pro ----------
+// ---------- Xuan CAD Pro ----------
 const crypto = require('crypto');
 function fakeStripe({ live = false } = {}) {
     const st = { customers: {}, subs: [], sessions: [], calls: [], n: 0 };
@@ -113,14 +113,14 @@ const event = (s, type, object, { secret = 'whsec_x', live = false, at = s.t } =
     return s.call('POST', '/stripe', null, '', null, { raw, headers: { 'stripe-signature': 't=' + t + ',v1=' + crypto.createHmac('sha256', secret).update(t + '.' + raw).digest('hex') } }); };
 const MONTH = 30 * 24 * 3600e3;
 
-test('without Pro there is no Edge AI, and Claude is never called', async () => {
+test('without Pro there is no Xuan AI, and Claude is never called', async () => {
     const s = setup({ plan: false }), r = await s.call('POST', '/chat', hi); assert.equal(r.code, 402); assert.equal(r.body.error.code, 'pro'); assert.equal(s.sent.length, 0);
 });
 test('buy, use, cancel at the end of the month', async () => {
     const st = fakeStripe(), s = setup({ plan: false, stripe: st.fetch });
     const url = (await s.call('POST', '/subscribe')).body.url; assert.match(url, /checkout/);
     assert.equal((await s.call('POST', '/subscribe')).body.url, url, 'a second tab gets the same checkout');
-    assert.equal(st.sessions.length, 1); assert.equal(st.sessions[0].success_url, 'https://localhost/edge-cad.html?pro=done');
+    assert.equal(st.sessions.length, 1); assert.equal(st.sessions[0].success_url, 'https://localhost/xuan-cad.html?pro=done');
     assert.equal((await s.call('POST', '/chat', hi)).code, 402);
     const sub = st.pay(st.sessions[0], s.t + MONTH); assert.equal((await event(s, 'checkout.session.completed', st.sessions[0])).code, 200);
     assert.equal((await s.call('POST', '/chat', hi)).code, 200);
@@ -135,7 +135,7 @@ test('a missed message from Stripe is healed when the person returns', async () 
     const st = fakeStripe(), s = setup({ plan: false, stripe: st.fetch }); await s.call('POST', '/subscribe'); st.pay(st.sessions[0], s.t + MONTH);
     assert.equal((await s.call('POST', '/sync')).body.plan.pro, true);
 });
-test('a failed renewal stops Edge AI and leads to the card page, not a second plan', async () => {
+test('a failed renewal stops Xuan AI and leads to the card page, not a second plan', async () => {
     const st = fakeStripe(), s = setup({ plan: false, stripe: st.fetch }); await s.call('POST', '/subscribe'); const sub = st.pay(st.sessions[0], s.t + MONTH); await s.call('POST', '/sync');
     sub.status = 'past_due'; await event(s, 'customer.subscription.updated', sub); assert.match((await s.call('POST', '/chat', hi)).body.error.message, /did not go through/); assert.match((await s.call('POST', '/subscribe')).body.url, /billing/);
 });

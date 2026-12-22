@@ -1,5 +1,5 @@
-/* Edge AI: the chat beside the drawing (and in the Chemistry window), powered by Claude.
-   The chat goes to the Edge AI server (server/), which holds the Claude key and the usage limits. Claude answers with text
+/* Xuan AI: the chat beside the drawing (and in the Chemistry window), powered by Claude.
+   The chat goes to the Xuan AI server (server/), which holds the Claude key and the usage limits. Claude answers with text
    and with tool calls; the tools run here on the open drawing (ai-tools.js), and their results go back until it is done.
    People sign in with an email address (Firebase Authentication), because each person has their own usage. */
 (function () {
@@ -51,17 +51,17 @@
         for (var again = false; ; again = true) {
             var r;
             try { r = await fetch(SERVER + path, { method: method, signal: signal, headers: { authorization: 'Bearer ' + await token(again), 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }); }
-            catch (e) { if (e.code || (signal && signal.aborted)) throw e; var off = new Error('Edge AI can’t be reached. Check the internet and try again.'); off.code = 'offline'; throw off; }
+            catch (e) { if (e.code || (signal && signal.aborted)) throw e; var off = new Error('Xuan AI can’t be reached. Check the internet and try again.'); off.code = 'offline'; throw off; }
             if (r.ok) return r;
             var d = {}; try { d = (await r.json()).error || {}; } catch (e) { /* not from our server */ }
             if (r.status === 401 && !again) continue; // the sign-in may just have run out
             if (d.usage) U.sync(d.usage);
             if (d.code === 'pro' && me) { me.pro = false; saveMe(); }
             if (d.code === 'verify') { me.verified = false; saveMe(); render(); }
-            var x = new Error(d.message || 'Edge AI had a problem. Try again.'); x.code = d.code || 'server'; throw x;
+            var x = new Error(d.message || 'Xuan AI had a problem. Try again.'); x.code = d.code || 'server'; throw x;
         }
     }
-    // usage and the plan. Edge AI is for Edge CAD Pro, bought on sozin-x.com with the same account
+    // usage and the plan. Xuan AI is for Xuan CAD Pro, bought on sozin-x.com with the same account
     function setPlan(p) { if (!me || !p) return; var was = me.pro; me.pro = !!p.pro; saveMe(); if (was !== me.pro && !busy) render(); }
     function refreshUsage() { if (me && me.verified) return api('GET', '/usage').then(function (r) { return r.json(); }).then(function (d) { U.sync(d.usage); setPlan(d.plan); }).catch(function (e) { if (me && me.pro === undefined) { me.pro = false; render(); } }); }
 
@@ -158,7 +158,7 @@
         if (lastTokens > 120000) { turns = turns.slice(-12); turns.forEach(function (t) { plain(t); }); container = null; }
         var ctl = new AbortController(), pic = photo, doc = A.doc, undo0 = doc.undo.length; busy = ctl; photo = null; showPhoto();
         var turn = { said: text || 'Look at this photo.', answer: '', messages: [] }, ui = bubble(turn, pic), model = A.settings.aiModel || 'auto', steps = 0, again = false;
-        var content = [{ type: 'text', text: '<edge_cad_context>' + JSON.stringify(T.context()) + '</edge_cad_context>' }];
+        var content = [{ type: 'text', text: '<xuan_cad_context>' + JSON.stringify(T.context()) + '</xuan_cad_context>' }];
         if (pic) content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: pic.split(',')[1] } });
         content.push({ type: 'text', text: turn.said });
         turn.messages.push({ role: 'user', content: content });
@@ -178,7 +178,7 @@
                 if (out.model) model = out.model; // the same model for the whole turn
                 if (!out.content.length) out.content.push({ type: 'text', text: '[Done.]' });
                 var calls = out.content.filter(function (b) { return b.type === 'tool_use'; });
-                if (out.stop === 'refusal') { note = 'Declined.'; if (!turn.answer) ui.note('Edge AI can’t help with that one.'); break; }
+                if (out.stop === 'refusal') { note = 'Declined.'; if (!turn.answer) ui.note('Xuan AI can’t help with that one.'); break; }
                 if (out.stop === 'max_tokens' || out.stop === 'model_context_window_exceeded' || calls.some(function (b) { return b.broken; })) { note = 'This answer was cut off because it was too long.'; ui.note('That answer was too long and got cut off. Say “continue”, or ask for it in smaller parts.'); break; }
                 turn.messages.push({ role: 'assistant', content: out.content });
                 if (out.stop === 'pause_turn') continue;
@@ -196,7 +196,7 @@
         } catch (e) {
             if (ctl.signal.aborted) { note = 'The person stopped this answer.'; ui.note('Stopped.'); }
             else {
-                console.warn('Edge AI', e); note = 'This answer was interrupted.';
+                console.warn('Xuan AI', e); note = 'This answer was interrupted.';
                 ui.note(e.message, e.code === 'limit' ? ['See usage', U.open] : e.code === 'pro' ? ['See details', render] : null);
                 if (e.code === 'history') container = null;
             }
@@ -238,7 +238,7 @@
             };
         };
         bs = [h('button', { class: 'Button Primary', type: 'submit', text: 'Sign in' }), h('button', { class: 'Button', type: 'button', text: 'Create account', onclick: go('create') }), h('button', { class: 'AI_Link', type: 'button', text: 'Forgot password?', onclick: go('forgot') })];
-        var f = h('form', { class: 'AI_Sign' }, [h('h3', { text: 'Sign in to Edge AI' }), h('p', { text: 'Draw, simulate, research, estimate and check your designs with Claude. It is part of Edge CAD Pro.' }), mail, pass, h('div', { class: 'AI_Row' }, bs.slice(0, 2)), bs[2], say,
+        var f = h('form', { class: 'AI_Sign' }, [h('h3', { text: 'Sign in to Xuan AI' }), h('p', { text: 'Draw, simulate, research, estimate and check your designs with Claude. It is part of Xuan CAD Pro.' }), mail, pass, h('div', { class: 'AI_Row' }, bs.slice(0, 2)), bs[2], say,
             h('p', { class: 'AI_Fine', text: 'When you send a message, it goes to Claude (made by Anthropic) with the parts of your drawing it needs. AI can make mistakes: check important work.' })]);
         f.addEventListener('submit', function (e) { e.preventDefault(); go('in')(); });
         return f;
@@ -254,7 +254,7 @@
     }
     function proPage() { // Google Play: an app may say Pro is sold on the website, but must not link there or sell it here another way
         var say = h('p', { class: 'AI_Say', role: 'status' });
-        return h('div', { class: 'AI_Sign' }, [h('h3', { text: 'Edge AI is part of Edge CAD Pro' }), h('p', { text: 'Go to our website to upgrade to Pro. Then use Edge AI here with the same account: ' + me.email }),
+        return h('div', { class: 'AI_Sign' }, [h('h3', { text: 'Xuan AI is part of Xuan CAD Pro' }), h('p', { text: 'Go to our website to upgrade to Pro. Then use Xuan AI here with the same account: ' + me.email }),
             h('div', { class: 'AI_Row' }, [h('button', { class: 'Button Primary', text: 'Check again', onclick: async function () {
                 say.className = 'AI_Say'; say.textContent = 'Checking…';
                 try { var d = await (await api('POST', '/sync', {})).json(); if (d.plan.pro) setPlan(d.plan); else { say.className = 'AI_Say Bad'; say.textContent = /past_due|unpaid/.test(d.plan.status) ? 'Your last Pro payment did not go through. Update your card on our website.' : 'This account does not have Pro yet.'; } }
@@ -264,7 +264,7 @@
     function chatPage() {
         view.log = h('div', { class: 'AI_Log' });
         view.pic = h('div', { class: 'AI_Pic', hidden: true });
-        view.text = h('textarea', { class: 'Ch_Input AI_Text', rows: '2', placeholder: 'Ask Edge AI to draw, simulate, research…', 'aria-label': 'Message Edge AI' });
+        view.text = h('textarea', { class: 'Ch_Input AI_Text', rows: '2', placeholder: 'Ask Xuan AI to draw, simulate, research…', 'aria-label': 'Message Xuan AI' });
         view.text.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } });
         view.text.addEventListener('input', grow);
         view.send = btn('send', 'Send', function () { if (busy) stop(); else submit(); }, 'Ch_Send AI_Send');
@@ -353,7 +353,7 @@
     function account(e) {
         UI.menu(e.currentTarget, [{ label: me ? me.email : '', disabled: true }, '-', { label: 'Usage', icon: 'usage', fn: U.open }, { label: 'Sign out', fn: signOut },
             { label: 'Delete account…', icon: 'trash', fn: async function () {
-                if (!await UI.choiceDialog('Delete your Edge AI account?', 'Your sign-in is removed for good, and Edge CAD Pro is cancelled right away. Drawings on this tablet stay.', [{ label: 'Cancel', value: false }, { label: 'Delete account', value: true, primary: true }])) return;
+                if (!await UI.choiceDialog('Delete your Xuan AI account?', 'Your sign-in is removed for good, and Xuan CAD Pro is cancelled right away. Drawings on this tablet stay.', [{ label: 'Cancel', value: false }, { label: 'Delete account', value: true, primary: true }])) return;
                 try { await api('POST', '/delete', {}); signOut(); A.toast('Account deleted'); } catch (err) { A.toast(err.message, 'warn'); }
             } }], { right: true });
     }
@@ -361,7 +361,7 @@
         home = $('#aiBody'); home.innerHTML = ''; home.dataset.done = '1'; home.classList.add('AI_Live'); home.appendChild(root);
         var acts = $('#aiHeader .Panel_Actions'), first = acts.firstChild;
         [['aiNew', 'plus', 'New chat', newChat], ['aiMe', 'user', 'Account', account], ['aiWide', 'expand', 'Bigger', widen]].forEach(function (x) { var b = btn(x[1], x[2], x[3]); b.id = x[0]; acts.insertBefore(b, first); });
-        document.querySelectorAll('[data-act=show-ai]').forEach(function (b) { b.title = 'Edge AI'; var t = b.querySelector('.Pill_Tag, .Badge'); if (t) t.remove(); });
+        document.querySelectorAll('[data-act=show-ai]').forEach(function (b) { b.title = 'Xuan AI'; var t = b.querySelector('.Pill_Tag, .Badge'); if (t) t.remove(); });
         render(); wide(); refreshUsage();
     }
     init();

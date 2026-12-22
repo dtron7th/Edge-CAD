@@ -1,4 +1,4 @@
-// Edge CAD geometry core: points, arcs, bulges, intersections, sampling.
+// Xuan CAD geometry core: points, arcs, bulges, intersections, sampling.
 // World coordinates are Y-up (like AutoCAD). Angles are radians, counter-clockwise from +X.
 (function (G) {
     'use strict';

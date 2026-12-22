@@ -1,8 +1,8 @@
-// Sets up (or updates) the Edge AI server. Run it with "Set Up Edge AI.bat". It is safe to run again.
+// Sets up (or updates) the Xuan AI server. Run it with "Set Up Xuan AI.bat". It is safe to run again.
 const { spawnSync } = require('child_process');
 const fs = require('fs'), path = require('path'), readline = require('readline/promises');
 const HERE = __dirname, FUNCS = path.join(HERE, 'functions'), CONFIG = path.join(HERE, '..', 'www', 'js', 'ai-config.js'), RC = path.join(HERE, '.firebaserc');
-const SITE = path.join(HERE, '..', '..', 'DaryleCoin', 'edge-cad-config.js'); // the website, if its folder is beside this one
+const SITE = path.join(HERE, '..', '..', 'DaryleCoin', 'xuan-cad-config.js'); // the website, if its folder is beside this one
 const REGION = 'us-central1';
 
 const quote = (a) => /^[\w@:.,\/=-]+$/.test(a) ? a : '"' + a + '"';
@@ -24,10 +24,10 @@ async function stripe(sk, method, route, body) {
 // the $30 a month price, the messages Stripe sends to the server, and the page where people manage their plan
 async function setUpStripe(sk, hook, hookSecret, saveHookSecret) {
     const EVENTS = ['checkout.session.completed', 'customer.subscription.created', 'customer.subscription.updated', 'customer.subscription.deleted', 'customer.subscription.paused', 'customer.subscription.resumed'];
-    if ((await stripe(sk, 'GET', '/prices', { lookup_keys: ['edge_cad_pro_monthly'], active: true })).data.length) console.log('The Edge CAD Pro price is already there.');
+    if ((await stripe(sk, 'GET', '/prices', { lookup_keys: ['xuan_cad_pro_monthly'], active: true })).data.length) console.log('The Xuan CAD Pro price is already there.');
     else {
-        await stripe(sk, 'POST', '/prices', { currency: 'usd', unit_amount: 3000, recurring: { interval: 'month' }, lookup_key: 'edge_cad_pro_monthly', product_data: { name: 'Edge CAD Pro' } });
-        console.log('Made Edge CAD Pro: $30.00 a month.');
+        await stripe(sk, 'POST', '/prices', { currency: 'usd', unit_amount: 3000, recurring: { interval: 'month' }, lookup_key: 'xuan_cad_pro_monthly', product_data: { name: 'Xuan CAD Pro' } });
+        console.log('Made Xuan CAD Pro: $30.00 a month.');
     }
     // Stripe shows a webhook's secret only once, when it is made. The mode is kept beside it so a test one is never used live.
     const mode = /_live_/.test(sk) ? 'live' : 'test', mark = path.join(HERE, '.stripe-mode');
@@ -42,7 +42,7 @@ async function setUpStripe(sk, hook, hookSecret, saveHookSecret) {
     }
     if (!(await stripe(sk, 'GET', '/billing_portal/configurations', { active: true, limit: 1 })).data.length) {
         await stripe(sk, 'POST', '/billing_portal/configurations', {
-            business_profile: { privacy_policy_url: 'https://sozin-x.com/edge-cad-privacy.html', terms_of_service_url: 'https://sozin-x.com/edge-cad-terms.html' },
+            business_profile: { privacy_policy_url: 'https://sozin-x.com/xuan-cad-privacy.html', terms_of_service_url: 'https://sozin-x.com/xuan-cad-terms.html' },
             features: { invoice_history: { enabled: true }, payment_method_update: { enabled: true }, subscription_cancel: { enabled: true, mode: 'at_period_end' } }
         });
         console.log('Made the page where people change their card or cancel.');
@@ -54,7 +54,7 @@ const step = (n, t) => console.log('\n[' + n + '/8] ' + t);
     const rl = () => readline.createInterface({ input: process.stdin, output: process.stdout });
     const ask = async (q) => { const r = rl(), a = (await r.question(q)).trim(); r.close(); return a; };
     if (+process.versions.node.split('.')[0] < 20) throw new Error('Node.js ' + process.versions.node + ' is too old. Install the LTS version from https://nodejs.org.');
-    console.log('This puts the Edge AI server on Firebase and connects Edge CAD to it.\nYou need a Google account with a payment card (Firebase Blaze plan), a Claude API key from https://platform.claude.com,\nand a Stripe account from https://stripe.com for the $30 a month subscriptions.');
+    console.log('This puts the Xuan AI server on Firebase and connects Xuan CAD to it.\nYou need a Google account with a payment card (Firebase Blaze plan), a Claude API key from https://platform.claude.com,\nand a Stripe account from https://stripe.com for the $30 a month subscriptions.');
 
     step(1, 'Sign in to Google'); fb(['login']);
 
@@ -63,9 +63,9 @@ const step = (n, t) => console.log('\n[' + n + '/8] ' + t);
     let id = ''; try { id = JSON.parse(fs.readFileSync(RC, 'utf8')).projects.default || ''; } catch (e) { /* first time */ }
     if (id) console.log('Using ' + id);
     else {
-        id = 'edge-cad-' + Math.random().toString(36).slice(2, 7);
-        console.log('Making a new project just for Edge CAD: ' + id);
-        fb(['projects:create', id, '--display-name', 'Edge CAD']);
+        id = 'xuan-cad-' + Math.random().toString(36).slice(2, 7);
+        console.log('Making a new project just for Xuan CAD: ' + id);
+        fb(['projects:create', id, '--display-name', 'Xuan CAD']);
         fs.writeFileSync(RC, JSON.stringify({ projects: { default: id } }, null, 2) + '\n');
         console.log('\nNow turn on the Blaze plan for it (servers need it; Google only charges past the free amounts):\n  https://console.firebase.google.com/project/' + id + '/usage/details');
         await ask('Press Enter when the plan says Blaze... ');
@@ -83,8 +83,8 @@ const step = (n, t) => console.log('\n[' + n + '/8] ' + t);
         fb(['functions:secrets:set', 'ANTHROPIC_API_KEY', ...P]);
     }
 
-    step(5, 'Edge CAD Pro payments (Stripe)');
-    const server = 'https://' + REGION + '-' + id + '.cloudfunctions.net/edgeai';
+    step(5, 'Xuan CAD Pro payments (Stripe)');
+    const server = 'https://' + REGION + '-' + id + '.cloudfunctions.net/xuanai';
     const secret = (name) => { const r = fb(['functions:secrets:access', name, ...P], { read: true, ok: true }); const m = /\b(?:sk|rk|whsec)_\w+/.exec(r.status === 0 ? r.stdout : ''); return m ? m[0] : ''; };
     let sk = secret('STRIPE_SECRET_KEY');
     if (sk) console.log('A ' + (/_live_/.test(sk) ? 'LIVE' : 'TEST') + ' Stripe key is saved.');
@@ -102,9 +102,9 @@ const step = (n, t) => console.log('\n[' + n + '/8] ' + t);
     run('npm', ['install', '--no-audit', '--no-fund'], { cwd: FUNCS });
     fb(['deploy', '--only', 'auth,firestore:rules,functions', '--force', ...P]);
 
-    step(7, 'Connecting Edge CAD');
+    step(7, 'Connecting Xuan CAD');
     let apps = json(['apps:list', 'WEB', ...P]) || [];
-    if (!apps.length) { fb(['apps:create', 'WEB', 'Edge CAD', ...P]); apps = json(['apps:list', 'WEB', ...P]) || []; }
+    if (!apps.length) { fb(['apps:create', 'WEB', 'Xuan CAD', ...P]); apps = json(['apps:list', 'WEB', ...P]) || []; }
     const sdk = apps.length && json(['apps:sdkconfig', 'WEB', apps[0].appId, ...P]);
     const key = sdk && ((sdk.sdkConfig && sdk.sdkConfig.apiKey) || (/"?apiKey"?\s*:\s*"([^"]+)"/.exec(JSON.stringify(sdk).replace(/\\"/g, '"')) || [])[1]);
     if (!key) throw new Error('The server is up, but the Firebase web key could not be read. Run this again.');
@@ -115,12 +115,12 @@ const step = (n, t) => console.log('\n[' + n + '/8] ' + t);
         try { const r = await fetch(server + '/usage'), d = await r.json(); good = r.status === 401 && d.error.code === 'signin'; } catch (e) { /* still starting */ }
         if (!good) await new Promise((r) => setTimeout(r, 5000));
     }
-    if (!good) throw new Error('The server did not answer at ' + server + ', so Edge CAD was left as it was. Wait a few minutes and run this again.');
+    if (!good) throw new Error('The server did not answer at ' + server + ', so Xuan CAD was left as it was. Wait a few minutes and run this again.');
     const old = fs.readFileSync(CONFIG, 'utf8');
     fs.writeFileSync(CONFIG, old.replace(/window\.EDGE_AI = .*/, () => 'window.EDGE_AI = ' + JSON.stringify({ server, firebaseKey: key }) + ';'));
     if (fs.existsSync(path.dirname(SITE))) {
-        fs.writeFileSync(SITE, '// Where Edge CAD Pro is sold and checked. Written by "Set Up Edge AI.bat" in Edge-CAD. Both values are public; never put a secret key here.\nwindow.EDGE_CAD_PRO = ' + JSON.stringify({ server, firebaseKey: key, test: !/_live_/.test(sk) }) + ';\n');
+        fs.writeFileSync(SITE, '// Where Xuan CAD Pro is sold and checked. Written by "Set Up Xuan AI.bat" in Edge-CAD. Both values are public; never put a secret key here.\nwindow.EDGE_CAD_PRO = ' + JSON.stringify({ server, firebaseKey: key, test: !/_live_/.test(sk) }) + ';\n');
         console.log('The website is connected too.');
-    } else console.log('The website folder was not found beside this one. Put this in DaryleCoin/edge-cad-config.js:\nwindow.EDGE_CAD_PRO = ' + JSON.stringify({ server, firebaseKey: key, test: !/_live_/.test(sk) }) + ';');
-    console.log('\nDone. Edge AI is on.\n1. Set a monthly spending limit in the Claude Console: https://platform.claude.com\n2. Open www/index.html with Live Server to try it, then commit and push so tablets get it.\n3. Open edge-cad.html to try buying Pro' + (/_live_/.test(sk) ? '.' : ' with the test card 4242 4242 4242 4242, any future date and any code. Real cards work only after you run this again with the live key.'));
+    } else console.log('The website folder was not found beside this one. Put this in DaryleCoin/xuan-cad-config.js:\nwindow.EDGE_CAD_PRO = ' + JSON.stringify({ server, firebaseKey: key, test: !/_live_/.test(sk) }) + ';');
+    console.log('\nDone. Xuan AI is on.\n1. Set a monthly spending limit in the Claude Console: https://platform.claude.com\n2. Open www/index.html with Live Server to try it, then commit and push so tablets get it.\n3. Open xuan-cad.html to try buying Pro' + (/_live_/.test(sk) ? '.' : ' with the test card 4242 4242 4242 4242, any future date and any code. Real cards work only after you run this again with the live key.'));
 })().catch((e) => { console.error('\n' + e.message); process.exitCode = 1; });

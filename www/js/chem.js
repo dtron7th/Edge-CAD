@@ -1,4 +1,4 @@
-/* Edge CAD — Chemistry window (Physics tab > Particles > Chemistry).
+/* Xuan CAD — Chemistry window (Physics tab > Particles > Chemistry).
    A full-screen window like Barn IDE's Graph window: a particle node graph (Barn IDE style blocks and wires),
    a tool strip (Periodic Table, Math) and an AI chat on the right for making particles with Claude.
    The graph is saved with the drawing (doc.chem). */
@@ -464,7 +464,7 @@
         return r.name;
     }
 
-    // ---------- graphs built by Edge AI ----------
+    // ---------- graphs built by Xuan AI ----------
     // spec: { sheet: 'new' | 'add' | 'replace', sheet_name, nodes: [{ ref, type, values }], links: [{ from: 'ref.pin', to: 'ref.pin' }] }
     function applyGraph(spec) {
         var fail = function (m) { throw new Error(m + '. No nodes were added.'); }, byRef = {}, list = spec.nodes || [], links = spec.links || [];
@@ -529,9 +529,9 @@
         setTimeout(function () {
             if (key) {
                 var name = build(key);
-                chatAdd('Bot', 'I added a <b>' + esc(name) + '</b> particle graph. Change any value in the nodes, or wire in more forces from <b>Add</b>.<div class="Ch_Note">Claude isn’t connected to Edge CAD yet, so this came from a built-in starter. When it is, Claude will build the graph from what you describe.</div>');
+                chatAdd('Bot', 'I added a <b>' + esc(name) + '</b> particle graph. Change any value in the nodes, or wire in more forces from <b>Add</b>.<div class="Ch_Note">Claude isn’t connected to Xuan CAD yet, so this came from a built-in starter. When it is, Claude will build the graph from what you describe.</div>');
             } else {
-                chatAdd('Bot', 'Claude isn’t connected to Edge CAD yet, so I can’t build that from a description. For now I can add a starter graph: ' +
+                chatAdd('Bot', 'Claude isn’t connected to Xuan CAD yet, so I can’t build that from a description. For now I can add a starter graph: ' +
                     Object.keys(RECIPES).map(function (k) { return '<button class="Ch_Chip" data-say="' + esc(RECIPES[k].words[0]) + '">' + esc(RECIPES[k].name) + '</button>'; }).join(' '));
             }
         }, 250);
@@ -808,7 +808,7 @@
             '<div class="Ch_Empty" hidden>' + I.chem + '<p>Build particles with nodes</p><p class="Dim">Tap <b>+ Add</b>, long-press the grid, or ask the AI on the right.<br>Wire an <b>Element</b> into an <b>Emitter</b>, add forces, and end in a <b>Particle System</b>.</p></div>' +
             '<div class="Ch_Foot"><span class="Ch_Count"></span><span class="Ch_Count Ch_SelCount" hidden></span><span class="Ch_Hint">drag on the grid to select · tap a node to select it · two fingers (or middle mouse) to pan · pinch or wheel to zoom · drag a socket to connect · long-press to add</span></div>' +
             '</div>' +
-            '<div class="Ch_AI"><div class="Ch_AI_Head">' + I.ai + '<b>Edge AI</b><span>Particles</span></div>' +
+            '<div class="Ch_AI"><div class="Ch_AI_Head">' + I.ai + '<b>Xuan AI</b><span>Particles</span></div>' +
             '<div class="Ch_Log"></div>' +
             '<div class="Ch_Compose"><textarea class="Ch_Input" rows="2" placeholder="Describe particles to make… e.g. “sparks from a grinder”"></textarea><button class="Ch_Send" title="Send">' + I.send + '</button></div></div></div>';
         document.querySelector('.App').appendChild(el);

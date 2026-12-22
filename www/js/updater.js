@@ -1,5 +1,5 @@
-/* Edge CAD updates, like Open Earth, Barn IDE and the Snippet Tool.
-   GitHub builds every push. Every start, Edge CAD checks for a newer version and shows the update window
+/* Xuan CAD updates, like Open Earth, Barn IDE and the Snippet Tool.
+   GitHub builds every push. Every start, Xuan CAD checks for a newer version and shows the update window
    (Later / Update now):
    - installed from Google Play: Google Play downloads and installs the new version inside the app
    - installed another way (an APK from GitHub): it reads this repo's latest GitHub release and downloads its APK
@@ -59,12 +59,12 @@ window.EdgeUpdater = (function () {
     var progress = function (pct) { bar.hidden = false; bar.firstElementChild.style.width = Math.max(0, Math.min(100, pct)) + '%'; };
 
     /* ---------- one update file ----------
-       The APK is downloaded by the app itself (ApkUpdate plugin) into Downloads as ONE file, EdgeCAD-update.apk.
+       The APK is downloaded by the app itself (ApkUpdate plugin) into Downloads as ONE file, XuanCAD-update.apk.
        Each update deletes the last one first, so there are no more "(1)", "(2)", "(3)" copies. */
     var ApkUpdate = native && Cap.registerPlugin ? Cap.registerPlugin('ApkUpdate') : null;
-    var UPDATE_FILE = 'EdgeCAD-update.apk';
+    var UPDATE_FILE = 'XuanCAD-update.apk';
     var fromBrowser = function (o) { // older way, only if the app's own download can't start
-        say('Downloading Edge CAD ' + o.version + ' from GitHub. When it finishes, tap the download to install it \u2014 your drawings stay.');
+        say('Downloading Xuan CAD ' + o.version + ' from GitHub. When it finishes, tap the download to install it \u2014 your drawings stay.');
         later.disabled = false; later.textContent = 'Close';
         location.href = o.url;
     };
@@ -72,21 +72,21 @@ window.EdgeUpdater = (function () {
         if (o.browser) { fromBrowser(o); return; }
         if (o.ready) { // already downloaded: open Downloads, where the one file sits
             ApkUpdate.openDownloads().catch(function () {});
-            say('Tap ' + UPDATE_FILE + ' in Downloads to install Edge CAD ' + o.version + ' \u2014 your drawings stay.');
+            say('Tap ' + UPDATE_FILE + ' in Downloads to install Xuan CAD ' + o.version + ' \u2014 your drawings stay.');
             now.disabled = false; later.disabled = false; later.textContent = 'Close';
             return;
         }
         if (A.saveSession) { A.saveSession(); }
         if (!ApkUpdate) { fromBrowser(o); return; }
-        ApkUpdate.download({ url: o.url, fileName: UPDATE_FILE, title: 'Edge CAD ' + o.version }).then(function () {
-            say('Downloading Edge CAD ' + o.version + '\u2026'); progress(0);
+        ApkUpdate.download({ url: o.url, fileName: UPDATE_FILE, title: 'Xuan CAD ' + o.version }).then(function () {
+            say('Downloading Xuan CAD ' + o.version + '\u2026'); progress(0);
             later.disabled = false; later.textContent = 'Hide';
             var t = setInterval(function () {
                 ApkUpdate.status().then(function (s) {
                     if (s.total > 0) { progress(100 * s.bytes / s.total); }
                     if (s.state === 'done') {
                         clearInterval(t); progress(100); o.ready = true;
-                        say('Edge CAD ' + o.version + ' is downloaded as ' + UPDATE_FILE + ' (it replaces the last update file). Tap Install, then tap that file \u2014 your drawings stay.');
+                        say('Xuan CAD ' + o.version + ' is downloaded as ' + UPDATE_FILE + ' (it replaces the last update file). Tap Install, then tap that file \u2014 your drawings stay.');
                         now.textContent = 'Install'; now.disabled = false; later.textContent = 'Close';
                     } else if (s.state === 'failed' || s.state === 'none') {
                         clearInterval(t);
@@ -112,13 +112,13 @@ window.EdgeUpdater = (function () {
         if (o.source === 'play') {
             if (o.info.immediateUpdateAllowed) {
                 A.saveSession();
-                win.hidden = true; // Google Play shows its own install screen, then restarts Edge CAD
+                win.hidden = true; // Google Play shows its own install screen, then restarts Xuan CAD
                 Play.performImmediateUpdate().then(function (r) { if (r && r.code !== 0) { open(o); } }).catch(function () { open(o); });
             } else if (o.info.flexibleUpdateAllowed) {
                 say('Downloading the update\u2026'); progress(0);
                 Play.addListener('onFlexibleUpdateStateChange', function (st) {
                     if (st.totalBytesToDownload) { progress(100 * st.bytesDownloaded / st.totalBytesToDownload); }
-                    if (st.installStatus === 11) { A.saveSession(); say('Installing\u2026 Edge CAD will restart. Your open drawings come back.'); Play.completeFlexibleUpdate(); }
+                    if (st.installStatus === 11) { A.saveSession(); say('Installing\u2026 Xuan CAD will restart. Your open drawings come back.'); Play.completeFlexibleUpdate(); }
                     if (st.installStatus === 5 || st.installStatus === 6) { say('The update did not finish. Try again later.'); later.disabled = false; }
                 });
                 Play.startFlexibleUpdate().catch(failed);
@@ -138,15 +138,15 @@ window.EdgeUpdater = (function () {
     /* ---------- checks ---------- */
     var fromGitHub = function (byHand) {
         return release('latest').then(function (rel) {
-            if (!rel) { if (byHand) { note('No Edge CAD release on GitHub yet.'); } return false; }
-            // the release name has the form "Edge CAD <version> (<versionCode>)"
+            if (!rel) { if (byHand) { note('No Xuan CAD release on GitHub yet.'); } return false; }
+            // the release name has the form "Xuan CAD <version> (<versionCode>)"
             var code = +((/\((\d+)\)/.exec(rel.name || '') || [])[1] || 0);
             var apk = (rel.assets || []).filter(function (a) { return /\.apk$/i.test(a.name); })[0];
-            if (!apk || code <= current.build) { if (byHand) { note('Edge CAD is up to date (' + current.version + ').'); } return false; }
+            if (!apk || code <= current.build) { if (byHand) { note('Xuan CAD is up to date (' + current.version + ').'); } return false; }
             var version = (/(\d+\.\d+\.\d+)/.exec(rel.name || '') || [])[1] || rel.tag_name;
-            note('Edge CAD ' + version + ' is ready.');
+            note('Xuan CAD ' + version + ' is ready.');
             open({ source: 'github', version: version, url: apk.browser_download_url, notes: cleanNotes(rel.body),
-                text: 'Edge CAD ' + version + ' is ready with new features. You have ' + current.version + '. Update now?' });
+                text: 'Xuan CAD ' + version + ' is ready with new features. You have ' + current.version + '. Update now?' });
             return true;
         });
     };
@@ -161,13 +161,13 @@ window.EdgeUpdater = (function () {
                 if (i.updateAvailability === 2) {
                     var v = i.availableVersionName || ('build ' + i.availableVersionCode);
                     note('A new version is ready.');
-                    var o = { source: 'play', info: i, text: 'Edge CAD ' + v + ' is ready with new features. You have ' + current.version + '. Update now?' };
+                    var o = { source: 'play', info: i, text: 'Xuan CAD ' + v + ' is ready with new features. You have ' + current.version + '. Update now?' };
                     open(o);
                     // the notes live on the GitHub release of that build
                     release('tags/v' + v).then(function (rel) { if (rel && offer === o && !win.hidden) { o.notes = cleanNotes(rel.body); show(o); } }).catch(function () {});
                     return true;
                 }
-                if (byHand) { note('Edge CAD is up to date (' + current.version + ').'); }
+                if (byHand) { note('Xuan CAD is up to date (' + current.version + ').'); }
                 return false;
             }, function () {
                 return fromGitHub(byHand); // not installed from Google Play: use GitHub releases
@@ -184,12 +184,12 @@ window.EdgeUpdater = (function () {
         return release('tags/v' + current.version).then(function (rel) {
             var body = rel ? cleanNotes(rel.body) : '';
             offer = { whatsNew: true };
-            show({ title: 'What\u2019s new in Edge CAD ' + current.version, text: 'Edge CAD was updated. Here is what changed:', notes: body || 'Improvements and fixes.', action: 'Got it', noLater: true });
+            show({ title: 'What\u2019s new in Xuan CAD ' + current.version, text: 'Xuan CAD was updated. Here is what changed:', notes: body || 'Improvements and fixes.', action: 'Got it', noLater: true });
             return true;
         }).catch(function () { return false; });
     };
 
-    // Android back button: close whatever is open first, otherwise send Edge CAD to the background
+    // Android back button: close whatever is open first, otherwise send Xuan CAD to the background
     var back = function () {
         if (!win.hidden) { close(); return; }
         var pop = document.querySelector('#popups');

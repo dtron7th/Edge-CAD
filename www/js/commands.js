@@ -1,4 +1,4 @@
-// Edge CAD commands (AutoCAD names and aliases). Each command is an async function using the App prompts.
+// Xuan CAD commands (AutoCAD names and aliases). Each command is an async function using the App prompts.
 (function () {
     'use strict';
     var A = window.EdgeCAD, def = A.define, TAU = G.TAU;

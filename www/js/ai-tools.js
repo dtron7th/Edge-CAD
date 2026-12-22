@@ -1,4 +1,4 @@
-// Edge AI's hands: the tools Claude calls, run here on the open drawing. Their descriptions are in server/functions/tools.js.
+// Xuan AI's hands: the tools Claude calls, run here on the open drawing. Their descriptions are in server/functions/tools.js.
 (function () {
     'use strict';
     var A = window.EdgeCAD, T = A.aiTools = {};
@@ -367,7 +367,7 @@
     T.run = async function (name, input, signal) { // always gives back a tool_result's content
         var f = RUN.hasOwnProperty(name) && RUN[name];
         try {
-            if (!f) throw bad('This version of Edge CAD does not have ' + name);
+            if (!f) throw bad('This version of Xuan CAD does not have ' + name);
             var r = await f(input || {}, signal);
             return { content: Array.isArray(r) ? r : JSON.stringify(r) };
         } catch (e) { if (!(e instanceof Error) || e.name !== 'Error') console.error(e); return { content: (e && e.message) || String(e), is_error: true }; }

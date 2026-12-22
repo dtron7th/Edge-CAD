@@ -1,4 +1,4 @@
-/* Edge CAD: Devin Desktop style shell (dark) with an AutoCAD style ribbon. Colors come from the style variables below,
+/* Xuan CAD: Devin Desktop style shell (dark) with an AutoCAD style ribbon. Colors come from the style variables below,
    which Settings > Styles can replace with a preset or the user's own custom style. */
 :root {
     --bg: #181818;
@@ -215,7 +215,7 @@ select { background: var(--panel); border: 1px solid var(--border); border-radiu
 .Status_Toggle:hover { background: var(--panel2); }
 .Status_Sep { width: 1px; height: 14px; background: var(--border); margin: 0 4px; }
 
-/* ================= Edge AI usage (status bar button and window) ================= */
+/* ================= Xuan AI usage (status bar button and window) ================= */
 .Usage_Btn { flex-shrink: 0; padding: 0 8px; }
 /* on narrow screens the coordinates give way, so the button always stays reachable */
 .Status_Left { flex: 1 1 0; overflow: hidden; }
@@ -381,7 +381,7 @@ body.Simulating .Command_Line { opacity: .55; }
 .Update_Notes { margin: -4px 0 16px; padding: 10px; max-height: 200px; overflow: auto; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); font-size: 12px; line-height: 1.5; white-space: pre-wrap; user-select: text; }
 .Update_Notes b { display: block; margin-bottom: 4px; }
 
-/* right panel split: properties on top, Edge AI on the bottom */
+/* right panel split: properties on top, Xuan AI on the bottom */
 .Right_Panel { min-height: 0; }
 .Right_Top { flex: 1 1 0; min-height: 90px; display: flex; flex-direction: column; overflow: hidden; }
 .Right_Split { height: 12px; flex-shrink: 0; margin: -4px 0; position: relative; z-index: 2; cursor: row-resize; touch-action: none; display: flex; align-items: center; justify-content: center; }
@@ -685,7 +685,7 @@ body.P_Thermo_Cur #cv { cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://
 .TH_Rows b { font-weight: 500; text-align: right; }
 .P_Thermo { width: auto; padding: 0 10px 0 7px !important; gap: 5px; }
 
-/* ================= Edge AI chat (ai.js) ================= */
+/* ================= Xuan AI chat (ai.js) ================= */
 .AI_Live { display: flex; flex-direction: column; overflow: hidden; padding: 0; min-height: 0; }
 .AI_Root { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .Right_Panel.AI_Wide { width: 420px; }

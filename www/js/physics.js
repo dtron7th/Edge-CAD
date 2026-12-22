@@ -1,4 +1,4 @@
-// Edge CAD physics: SketchyPhysics / Algodoo style 2D simulation on top of the drawing.
+// Xuan CAD physics: SketchyPhysics / Algodoo style 2D simulation on top of the drawing.
 // Closed shapes (circles, rectangles, closed polylines, ellipses...) become solid bodies that fall and collide.
 // Open shapes (lines, arcs, open polylines) are fixed scenery like ramps and walls.
 // Joints are placed on objects with the Physics tab tools; their settings appear in the Properties panel.
