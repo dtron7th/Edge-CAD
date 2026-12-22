@@ -76,6 +76,8 @@ window.ICONS = (function () {
         save: s('<path d="M5 3h11l5 5v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><rect class="a" x="8" y="13" width="8" height="8"/><path d="M8 3v5h7"/>'),
         export: s('<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path class="a" d="M12 17v-7M9 13l3-3 3 3"/>'),
         share: s('<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path class="a" d="M8.2 10.8l7.6-4.6M8.2 13.2l7.6 4.6"/>'),
+        usage: s('<path d="M5 18a9 9 0 1 1 14 0"/><path class="a" d="M12 13l4-4.5"/><circle class="f" cx="12" cy="13" r="1.6"/>'),
+        refresh: s('<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 3.5v4.3h-4.3"/>'),
         close: s('<path d="M6 6l12 12M18 6L6 18"/>'),
         chem: s('<path d="M9 3h6M10 3v6.2L4.6 18.4A1.8 1.8 0 0 0 6.2 21h11.6a1.8 1.8 0 0 0 1.6-2.6L14 9.2V3"/><path class="a" d="M7 15h10l2.2 3.6a1 1 0 0 1-.9 1.4H5.7a1 1 0 0 1-.9-1.4z"/><circle class="g" cx="11" cy="17.3" r=".9"/><circle class="g" cx="14.2" cy="16.6" r=".7"/><circle class="a" cx="13.5" cy="6" r=".6"/>'),
         ptable: s('<rect x="2.5" y="4" width="3.4" height="3.4"/><rect x="18.1" y="4" width="3.4" height="3.4"/><rect x="2.5" y="8.6" width="3.4" height="3.4"/><rect class="a" x="7.1" y="8.6" width="3.4" height="3.4"/><rect class="a" x="11.7" y="8.6" width="3.4" height="3.4"/><rect x="18.1" y="8.6" width="3.4" height="3.4"/><rect x="2.5" y="13.2" width="3.4" height="3.4"/><rect class="a" x="7.1" y="13.2" width="3.4" height="3.4"/><rect class="a" x="11.7" y="13.2" width="3.4" height="3.4"/><rect x="18.1" y="13.2" width="3.4" height="3.4"/><path class="a" d="M7.1 19.5h14.4"/>'),

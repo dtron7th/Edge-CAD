@@ -267,6 +267,7 @@
         Help: [
             { label: 'All commands', icon: 'search', fn: function () { UI.setSide('commands'); } },
             { label: 'Touch & keyboard tips', icon: 'keyboard', fn: function () { UI.tips(); } },
+            { label: 'Edge AI usage', icon: 'usage', fn: function () { A.usage.open(); } },
             { label: 'Check for updates', icon: 'history', fn: function () { var U = window.EdgeUpdater; if (!U) return; if (!U.reopen()) { U.check(true).then(function (found) { if (!found) A.toast(U.note() || 'Edge CAD is up to date'); }); } } },
             { label: 'About Edge CAD', icon: 'cube', fn: function () { UI.about(); } }
         ]

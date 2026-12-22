@@ -557,7 +557,7 @@
 
     // ---------- commands ----------
     // while the simulation runs, only these work (everything else waits for Stop)
-    var SIM_OK = { PLAY: 1, PAUSE: 1, STOP: 1, ZOOMEXTENTS: 1, ZOOMIN: 1, ZOOMOUT: 1, ZOOMWINDOW: 1, ZOOM: 1, PAN: 1, GRID: 1, SNAP: 1, ORTHO: 1, OSNAP: 1, LWDISPLAY: 1, SETTINGS: 1, HELP: 1, LAYER: 1, UISCALEUP: 1, UISCALEDOWN: 1, UISCALERESET: 1, SAVE: 1, SAVEAS: 1, EXPORTPNG: 1, EXPORTDXF: 1, SHARE: 1, NEW: 0 };
+    var SIM_OK = { PLAY: 1, PAUSE: 1, STOP: 1, ZOOMEXTENTS: 1, ZOOMIN: 1, ZOOMOUT: 1, ZOOMWINDOW: 1, ZOOM: 1, PAN: 1, GRID: 1, SNAP: 1, ORTHO: 1, OSNAP: 1, LWDISPLAY: 1, SETTINGS: 1, HELP: 1, USAGE: 1, LAYER: 1, UISCALEUP: 1, UISCALEDOWN: 1, UISCALERESET: 1, SAVE: 1, SAVEAS: 1, EXPORTPNG: 1, EXPORTDXF: 1, SHARE: 1, NEW: 0 };
     var run = A.run;
     A.run = function (name, arg) {
         if (P.active && !SIM_OK[name]) { A.toast('Stop the simulation to edit the drawing', 'warn'); return; }

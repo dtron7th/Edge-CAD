@@ -215,6 +215,33 @@ select { background: var(--panel); border: 1px solid var(--border); border-radiu
 .Status_Toggle:hover { background: var(--panel2); }
 .Status_Sep { width: 1px; height: 14px; background: var(--border); margin: 0 4px; }
 
+/* ================= Edge AI usage (status bar button and window) ================= */
+.Usage_Btn { flex-shrink: 0; padding: 0 8px; }
+/* on narrow screens the coordinates give way, so the button always stays reachable */
+.Status_Left { flex: 1 1 0; overflow: hidden; }
+.Status_Right, .Status_Model { flex-shrink: 0; }
+@media (max-width: 900px) { .Status_Right .Status_Item { display: none; } }
+.Usage_Btn.High, .Usage_Btn.High .ic { color: #f5a524; stroke: #f5a524; }
+.Usage_Btn.Full, .Usage_Btn.Full .ic { color: #ff5a52; stroke: #ff5a52; }
+.Modal.Usage { width: min(560px, calc(100vw / var(--z) - 30px)); padding: 18px 20px; }
+.Usage_Head, .Usage_Foot { display: flex; align-items: center; }
+.Usage_Head { justify-content: space-between; }
+.Usage_Head h3 { font-size: 16px; }
+.Usage h4 { font-size: 13px; font-weight: 600; }
+.Usage_Row { display: grid; grid-template-columns: 170px 1fr 70px; align-items: center; gap: 14px; }
+.Usage_Label { display: flex; flex-direction: column; gap: 2px; }
+.Usage_Label b { font-weight: 500; }
+.Usage_Reset, .Usage_Pct, .Usage_Foot { font-size: 12px; color: var(--text-dim); }
+.Usage_Pct { text-align: right; white-space: nowrap; }
+.Usage_Bar { height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; }
+.Usage_Bar span { display: block; height: 100%; width: 0; border-radius: 4px; background: var(--accent); transition: width .3s; }
+.Usage_Row.High .Usage_Bar span { background: #f5a524; }
+.Usage_Row.Full .Usage_Bar span { background: #ff5a52; }
+.Usage_Line { height: 1px; background: var(--border); margin: 4px 0; }
+.Usage_Note { font-size: 12px; line-height: 1.5; padding: 10px 12px; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); }
+.Usage_Foot { gap: 4px; }
+@media (max-width: 560px) { .Usage_Row { grid-template-columns: 1fr auto; } .Usage_Bar { grid-column: 1 / -1; grid-row: 2; } }
+
 /* ================= layers panel ================= */
 .Layer_Row { display: grid; grid-template-columns: 18px 1fr 26px 26px 22px; align-items: center; gap: 4px; min-height: 34px; padding: 2px 8px 2px 10px; cursor: pointer; }
 .Layer_Row:hover { background: var(--panel2); }
