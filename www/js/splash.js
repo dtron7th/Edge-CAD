@@ -5,7 +5,7 @@
     'use strict';
     var A = window.EdgeCAD, AI = A.ai || {}, UP = window.EdgeUpdater, h = A.ui.h, page = document.documentElement;
     var box = document.querySelector('.Splash'), part = box.querySelector('.Splash_Key'), go = box.querySelector('.Splash_Open');
-    var Cap = window.Capacitor, Native = UP.native && Cap.registerPlugin ? Cap.registerPlugin('StartWindow') : null;
+    var Native = UP.plugin('StartWindow');
     var timer = 0, touched = false, open = true;
     if (Native) Native.ready().catch(function () { /* a build without the see-through window */ });
 

@@ -30,7 +30,7 @@ public class MainActivity extends BridgeActivity {
         setTheme(R.style.AppTheme_StartWindow);
         paint(Color.TRANSPARENT);
         // if the page never shows its start window, don't leave an invisible app over the home screen
-        giveUp.postDelayed(this::startWindowDone, 15000);
+        giveUp.postDelayed(this::checkStartWindow, 15000);
         // Android's own font size setting would only enlarge the text inside the web view, not the buttons around it,
         // so labels overlap. Keep text at 100%; Xuan CAD's Settings > UI Scale sizes the whole interface instead.
         if (getBridge() != null && getBridge().getWebView() != null) {
@@ -46,6 +46,11 @@ public class MainActivity extends BridgeActivity {
     private void paint(int color) {
         getWindow().setBackgroundDrawable(new ColorDrawable(color));
         if (getBridge() != null && getBridge().getWebView() != null) { getBridge().getWebView().setBackgroundColor(color); }
+    }
+
+    private void checkStartWindow() { // still nothing heard from the page: look for its start window before going solid
+        if (getBridge() == null || getBridge().getWebView() == null) { startWindowDone(); return; }
+        getBridge().getWebView().evaluateJavascript("!!document.querySelector('.Splash')", up -> { if (!"true".equals(up)) startWindowDone(); });
     }
 
     void startWindowReady() { giveUp.removeCallbacksAndMessages(null); }

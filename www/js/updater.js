@@ -11,8 +11,9 @@ window.EdgeUpdater = (function () {
     var A = window.EdgeCAD;
     var Cap = window.Capacitor;
     var native = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform());
-    var Play = native && Cap.registerPlugin ? Cap.registerPlugin('AppUpdate') : null;
-    var AppInfo = native && Cap.registerPlugin ? Cap.registerPlugin('App') : null;
+    // Android puts its plugins in Capacitor.Plugins. (Capacitor.registerPlugin only exists in apps made with a bundler: not here.)
+    var plugin = function (name) { return native && Cap.Plugins && Cap.Plugins[name] || null; };
+    var Play = plugin('AppUpdate'), AppInfo = plugin('App');
     var current = { version: 'web', build: 0 };
     var offer = null, noteText = '';
     var $ = function (s) { return document.querySelector(s); };
@@ -67,7 +68,7 @@ window.EdgeUpdater = (function () {
     /* ---------- one update file ----------
        The APK is downloaded by the app itself (ApkUpdate plugin) into Downloads as ONE file, XuanCAD-update.apk.
        Each update deletes the last one first, so there are no more "(1)", "(2)", "(3)" copies. */
-    var ApkUpdate = native && Cap.registerPlugin ? Cap.registerPlugin('ApkUpdate') : null;
+    var ApkUpdate = plugin('ApkUpdate');
     var UPDATE_FILE = 'XuanCAD-update.apk';
     var fromBrowser = function (o) { // older way, only if the app's own download can't start
         say('Downloading Xuan CAD ' + o.version + ' from GitHub. When it finishes, tap the download to install it \u2014 your drawings stay.');
@@ -162,7 +163,9 @@ window.EdgeUpdater = (function () {
         if (!native) { if (byHand) { note('This is the web copy: reload the page for the newest version. The tablet app updates itself.'); } return Promise.resolve(false); }
         return info().then(function () {
             showVersion();
-            if (!Play) { return fromGitHub(byHand); }
+            return ApkUpdate ? ApkUpdate.installer().then(function (r) { return r.name === 'com.android.vending'; }, function () { return true; }) : true;
+        }).then(function (fromPlay) { // Google Play can only update the copies it installed itself
+            if (!Play || !fromPlay) { return fromGitHub(byHand); }
             return Play.getAppUpdateInfo().then(function (i) {
                 if (i.currentVersionName) { current.version = i.currentVersionName; }
                 if (i.updateAvailability === 2) {
@@ -244,7 +247,7 @@ window.EdgeUpdater = (function () {
         if (o && o.whatsNew) { offer = null; } else if (o) { show(o); win.hidden = true; badge(true); }
     };
     return {
-        init: init, start: start, leave: leave, check: check, versionText: versionText, native: native, REPO: REPO,
+        init: init, start: start, leave: leave, check: check, versionText: versionText, native: native, plugin: plugin, REPO: REPO,
         reopen: function () { if (offer && !offer.whatsNew && win.hidden) { show(offer); badge(false); return true; } return false; },
         note: function () { return noteText; }
     };

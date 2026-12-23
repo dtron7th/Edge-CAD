@@ -5,7 +5,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
+import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Environment;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -80,6 +82,21 @@ public class ApkUpdatePlugin extends Plugin {
         } finally {
             if (c != null) { c.close(); }
         }
+    }
+
+    // which app installed this copy: "com.android.vending" is Google Play
+    @PluginMethod
+    @SuppressWarnings("deprecation")
+    public void installer(PluginCall call) {
+        String name = null;
+        try {
+            PackageManager pm = getContext().getPackageManager();
+            String me = getContext().getPackageName();
+            name = Build.VERSION.SDK_INT >= 30 ? pm.getInstallSourceInfo(me).getInstallingPackageName() : pm.getInstallerPackageName(me);
+        } catch (Throwable ignored) { }
+        JSObject o = new JSObject();
+        o.put("name", name == null ? "" : name);
+        call.resolve(o);
     }
 
     // opens the Downloads list, where the one update file sits; tapping it installs the update
