@@ -236,7 +236,8 @@
             { label: 'Ribbon', icon: 'bottombar', fn: function () { UI.toggle('ribbon'); }, check: 'ribbon' },
             { label: 'Side panel', icon: 'sidebar', fn: function () { UI.toggleSide(); }, checkFn: function () { return !!A.settings.side; } },
             { label: 'Properties', icon: 'rightbar', fn: function () { UI.toggle('right'); }, check: 'right' },
-            { label: 'Command line', icon: 'keyboard', fn: function () { UI.toggle('cmdline'); }, check: 'cmdline' }, '-',
+            { label: 'Command line', icon: 'keyboard', fn: function () { UI.toggle('cmdline'); }, check: 'cmdline' },
+            { label: 'Full screen', icon: 'fullscreen', key: 'F11', fn: function () { UI.fullScreen(); }, checkFn: function () { return !!UI.full; } }, '-',
             { label: 'Increase UI Scale', icon: 'zoomin', cmd: 'UISCALEUP', key: 'Ctrl+=' }, { label: 'Decrease UI Scale', icon: 'zoomout', cmd: 'UISCALEDOWN', key: 'Ctrl+-' },
             { label: 'Reset UI Scale (auto)', icon: 'zoomext', cmd: 'UISCALERESET', key: 'Ctrl+0' }
         ],
@@ -502,6 +503,7 @@
         RIBBON.forEach(function (t) {
             var b = h('button', { class: 'Ribbon_Tab' + (t.tab === ribbonTab ? ' Active' : ''), text: t.tab });
             b.addEventListener('click', function () {
+                if (UI.full) { ribbonTab = t.tab; buildRibbon(); panels.scrollLeft = 0; return; }
                 if (ribbonTab === t.tab && A.settings.ribbon) { UI.toggle('ribbon'); return; }
                 ribbonTab = t.tab;
                 if (!A.settings.ribbon) UI.toggle('ribbon');
@@ -574,7 +576,8 @@
         var s = A.tab === 'settings';
         $('#settingsPage').hidden = !s;
         $('#viewport').hidden = s;
-        $('#ribbon').hidden = s || !A.settings.ribbon;
+        if (s && UI.full) UI.leaveFull();
+        $('#ribbon').hidden = noRibbon();
         if (s) buildSettings();
         buildTabs();
         if (!s) setTimeout(A.resize, 0);
@@ -583,11 +586,12 @@
 
     // ================= side panels =================
     UI.setSide = function (name) {
+        if (name) UI.full = null;
         A.settings.side = name; A.saveSettings();
         layout();
         renderSide();
     };
-    UI.toggleSide = function () { UI.setSide(A.settings.side ? null : (UI.lastSide || 'explorer')); };
+    UI.toggleSide = function () { UI.setSide(A.settings.side && !UI.full ? null : (UI.lastSide || 'explorer')); };
     function renderSide() {
         var name = A.settings.side, body = $('#sideBody'), act = $('#sideActions');
         $$('.Activity_Button[data-side]').forEach(function (b) { b.classList.toggle('On', b.dataset.side === name); });
@@ -666,7 +670,7 @@
         if (s.aiH) r.style.setProperty('--ai-h', s.aiH + 'px'); else r.style.removeProperty('--ai-h');
     }
     UI.showAI = function () {
-        A.settings.right = true; A.settings.aiCollapsed = false; A.saveSettings();
+        UI.full = null; A.settings.right = true; A.settings.aiCollapsed = false; A.saveSettings();
         layout();
         var b = $('#aiPanel'); b.classList.remove('Flash'); void b.offsetWidth; b.classList.add('Flash');
     };
@@ -1139,12 +1143,35 @@
     }
 
     // ================= layout toggles =================
-    UI.toggle = function (key) { A.settings[key] = !A.settings[key]; A.saveSettings(); layout(); };
+    UI.full = null; // full screen: null, 'hide' (only the drawing) or 'ribbon' (with a slim ribbon: tabs and small icons). Not kept for the next start
+    function noRibbon() { return A.tab === 'settings' || (UI.full ? UI.full === 'hide' : !A.settings.ribbon); }
+    UI.leaveFull = function () { UI.full = null; layout(); };
+    UI.fullScreen = function () {
+        if (UI.full) { UI.leaveFull(); return; }
+        if ($('.Full_Ask')) return;
+        var back, pick = function (mode) { back.remove(); if (mode) { UI.closePopups(); if (A.tab === 'settings') { A.tab = 'doc'; showCenter(); } UI.full = mode; layout(); } };
+        var card = function (mode, ic, name, text) { return h('button', { class: 'Full_Card', onclick: function () { pick(mode); } }, [icon(ic), h('b', { text: name }), h('span', { text: text })]); };
+        back = h('div', { class: 'Modal_Back Full_Ask' }, [h('div', { class: 'Modal', role: 'dialog', 'aria-label': 'Full screen' }, [
+            h('h3', { text: 'Full screen' }), h('p', { text: 'What should happen to the toolbar?' }),
+            h('div', { class: 'Full_Cards' }, [card('hide', 'fullscreen', 'Hide the toolbar', 'Only the drawing'), card('ribbon', 'slimribbon', 'Slim ribbon', 'Tabs with small icons')]),
+            h('div', { class: 'Modal_Buttons' }, [h('button', { class: 'Button', text: 'Cancel', onclick: function () { pick(null); } })])
+        ])]);
+        back.addEventListener('pointerdown', function (e) { if (e.target === back) pick(null); });
+        back.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Escape') pick(null); });
+        layer().appendChild(back);
+        back.querySelector('.Full_Card').focus();
+    };
+    UI.toggle = function (key) {
+        if (UI.full && (key === 'ribbon' || key === 'right')) { A.settings[key] = true; UI.full = null; A.saveSettings(); layout(); return; } // asking for a panel brings the panels back
+        A.settings[key] = !A.settings[key]; A.saveSettings(); layout(); };
     function layout() {
         var s = A.settings;
         $('#side').hidden = !s.side;
         $('#right').hidden = !s.right;
-        $('#ribbon').hidden = !s.ribbon || A.tab === 'settings';
+        $('#ribbon').hidden = noRibbon();
+        document.body.classList.toggle('Full', !!UI.full);
+        document.body.classList.toggle('Full_Ribbon', UI.full === 'ribbon');
+        $('#fullExit').hidden = !UI.full;
         $('#cmdline').hidden = !s.cmdline;
         $$('[data-act=toggle-ribbon]').forEach(function (b) { b.classList.toggle('On', s.ribbon); });
         $$('[data-act=toggle-right]').forEach(function (b) { b.classList.toggle('On', s.right); });
@@ -1203,6 +1230,7 @@
         if (k === 'F8') { e.preventDefault(); A.run('ORTHO'); return true; }
         if (k === 'F9') { e.preventDefault(); A.run('SNAP'); return true; }
         if (k === 'F3') { e.preventDefault(); A.run('OSNAP'); return true; }
+        if (k === 'F11') { e.preventDefault(); UI.fullScreen(); return true; }
         if (k === 'F1') { e.preventDefault(); UI.setSide('commands'); return true; }
         return false;
     }
@@ -1276,10 +1304,12 @@
                 if (a === 'toggle-side') UI.toggleSide();
                 else if (a === 'toggle-right') UI.toggle('right');
                 else if (a === 'toggle-ribbon') UI.toggle('ribbon');
+                else if (a === 'fullscreen') UI.fullScreen();
                 else if (a === 'settings') UI.openSettings();
                 else if (a === 'show-ai') UI.showAI();
             });
         });
+        $('#fullExit').addEventListener('click', UI.leaveFull);
         A.attach($('#cv'));
         if (!A.restoreSession()) A.newDoc();
         A.on('doc', function () { buildTabs(); renderSide(); renderProps(); refreshCombos(); buildStatus(); });

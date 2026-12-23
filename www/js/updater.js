@@ -204,8 +204,11 @@ window.EdgeUpdater = (function () {
         if (splash) { AppInfo.minimizeApp(); return; }
         if (!win.hidden) { close(); return; }
         var pop = document.querySelector('#popups');
+        var ask = document.querySelector('.Full_Ask');
+        if (ask) { ask.remove(); return; }
         if (pop && pop.children.length) { A.ui.closePopups(); return; }
         if (A.req || A.cmd) { A.cancel(); return; }
+        if (A.ui.full) { A.ui.leaveFull(); return; }
         if (A.tab === 'settings') { A.ui.settingsOpen = false; A.tab = 'doc'; A.ui.showCenter(); return; }
         if (A.doc && A.doc.sel.length) { A.clearSel(); return; }
         if (A.settings.side && window.innerWidth < 1100) { A.ui.setSide(null); return; }

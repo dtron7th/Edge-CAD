@@ -67,7 +67,7 @@ button { background: none; border: none; cursor: pointer; }
 .Pill_Button { height: 26px; padding: 0 12px; border-radius: 13px; background: var(--accent); color: var(--accent-text); font-weight: 600; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .Pill_Tag { font-size: 10px; font-weight: 600; background: #ffffff33; border-radius: 8px; padding: 1px 6px; }
 
-.Bar_Title_Center { flex: 0 1 340px; min-width: 150px; }
+.Bar_Title_Center { flex: 0 30 340px; min-width: 150px; }
 .Command_Search { position: relative; height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border: 1px solid var(--border); background: var(--panel); border-radius: 7px; }
 .Command_Search .ic { width: 15px; height: 15px; stroke: var(--text-dim); }
 .Command_Search input { flex: 1; min-width: 0; background: none; border: none; outline: none; }
@@ -805,3 +805,30 @@ body.Narrow .Right_Panel.AI_Wide { width: min(420px, calc(100% - 60px)); }
     .Splash_Name { top: 40%; }
     .Splash_Card { display: none; }
 }
+
+/* ================= full screen drawing ================= */
+.Center { position: relative; }
+.Full .Bar_Title, .Full .Activity_Bar, .Full .Side_Panel, .Full .Right_Panel, .Full .Editor_Tabs, .Full .Bar_Status { display: none; }
+.Full_Exit { position: absolute; top: 10px; right: 10px; width: 40px; height: 40px; z-index: 6; background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid var(--border); border-radius: 8px; }
+/* slim ribbon: the tabs on top, one row of small icons under them */
+.Full_Ribbon .Ribbon { background: var(--bar); }
+.Full_Ribbon .Ribbon_Tabs { height: 34px; align-items: center; padding: 0 46px 0 6px; }
+.Full_Ribbon .Ribbon_Tab { height: 34px; }
+.Full_Ribbon .Ribbon_Panels { height: 40px; scrollbar-width: none; }
+.Full_Ribbon .Ribbon_Panels::-webkit-scrollbar { display: none; }
+.Full_Ribbon .R_Panel_Title, .Full_Ribbon .R_Large span, .Full_Ribbon .R_Small span { display: none; }
+.Full_Ribbon .R_Panel_Body { align-items: center; padding: 0 6px; }
+.Full_Ribbon .R_Col { flex-direction: row; align-items: center; }
+.Full_Ribbon .R_Large, .Full_Ribbon .R_Small, .Full_Ribbon .R_Small.Icon_Only { width: 34px; height: 34px; flex: none; padding: 0; justify-content: center; border-radius: 6px; }
+.Full_Ribbon .R_Large .ic, .Full_Ribbon .R_Small .ic { width: 19px; height: 19px; stroke-width: 1.6; }
+.Full_Ribbon .R_Split { flex-direction: row; align-items: center; }
+.Full_Ribbon .R_Split_Arrow { width: 18px; height: 34px; border-radius: 6px; }
+.Full_Ribbon .R_Combo { min-width: 120px; height: 30px; }
+.Full_Ribbon .R_Field { white-space: nowrap; }
+.Full_Ribbon .Full_Exit { top: 0; right: 4px; height: 34px; background: none; border-color: transparent; }
+/* the question before it */
+.Full_Cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.Full_Card { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 16px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel2); text-align: center; }
+.Full_Card:hover, .Full_Card:focus-visible { border-color: var(--accent); outline: none; }
+.Full_Card .ic { width: 34px; height: 34px; stroke-width: 1.4; margin-bottom: 3px; }
+.Full_Card span { font-size: 12px; color: var(--text-dim); }
