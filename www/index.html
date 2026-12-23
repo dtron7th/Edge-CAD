@@ -108,7 +108,14 @@
                 <div class="Toast" id="toast"></div>
             </div>
 
-            <button class="Icon_Button Full_Exit" id="fullExit" title="Leave full screen (F11)" aria-label="Leave full screen" data-icon="fullexit" hidden></button>
+            <!-- full screen: Properties window and leave, at the top right -->
+            <div class="Full_Tools" id="fullTools" hidden>
+                <button class="Icon_Button" id="fullProps" title="Properties window" aria-label="Properties window" aria-expanded="false" data-icon="props"></button>
+                <button class="Icon_Button" id="fullExit" title="Leave full screen (F11)" aria-label="Leave full screen" data-icon="fullexit"></button>
+            </div>
+            <div class="Props_Window" id="propsWindow" role="dialog" aria-label="Properties" hidden>
+                <div class="Panel_Header" id="propsHandle"><span>PROPERTIES</span><div class="Panel_Actions"><button class="Icon_Button Small" id="propsClose" title="Close" aria-label="Close" data-icon="close"></button></div></div>
+            </div>
 
             <div class="Settings_Page" id="settingsPage" hidden></div>
         </section>

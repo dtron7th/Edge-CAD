@@ -773,12 +773,12 @@
     // the pinned particle thermometer sits at the top of the Properties panel
     function renderProps() {
         renderPropsInner();
-        if (A.particleSim && A.particleSim.thermoDocked && A.particleSim.thermoDocked() && A.settings.right) A.particleSim.thermoRows($('#propsBody'));
+        if (A.particleSim && A.particleSim.thermoDocked && A.particleSim.thermoDocked() && propsShown()) A.particleSim.thermoRows($('#propsBody'));
     }
     UI.renderProps = function () { renderProps(); };
     function renderPropsInner() {
         var body = $('#propsBody');
-        if (!A.settings.right) return;
+        if (!propsShown()) return;
         body.innerHTML = '';
         var d = A.doc, all = A.cmd ? [] : A.selected();
         var types = {};
@@ -1145,6 +1145,43 @@
     // ================= layout toggles =================
     UI.full = null; // full screen: null, 'hide' (only the drawing) or 'ribbon' (with a slim ribbon: tabs and small icons). Not kept for the next start
     function noRibbon() { return A.tab === 'settings' || (UI.full ? UI.full === 'hide' : !A.settings.ribbon); }
+    // full screen has no side panels, so Properties opens as a window: the same panel, moved into it
+    var propsOpen = false;
+    function propsShown() { return UI.full ? propsOpen : A.settings.right; }
+    function placeProps() { // where it was dragged to last, but always inside the drawing area
+        var w = $('#propsWindow'), area = w.parentNode, at = A.settings.propsAt, gap = 10, below = (UI.full === 'ribbon' ? $('#ribbon').offsetHeight : 50) + gap;
+        var x = at ? at.x : area.clientWidth - w.offsetWidth - 62, y = at ? at.y : below; // left of the zoom buttons
+        x = Math.max(gap, Math.min(area.clientWidth - w.offsetWidth - gap, x)); y = Math.max(below, Math.min(area.clientHeight - 160, y));
+        w.style.left = x + 'px'; w.style.top = y + 'px'; w.style.maxHeight = Math.min(560, area.clientHeight - y - gap) + 'px';
+        return { x: x, y: y };
+    }
+    function showPropsWindow() {
+        var w = $('#propsWindow'), body = $('#propsBody'), home = propsOpen ? w : $('.Right_Top');
+        if (body.parentNode !== home) home.appendChild(body);
+        w.hidden = !propsOpen; $('#fullProps').classList.toggle('On', propsOpen); $('#fullProps').setAttribute('aria-expanded', String(propsOpen));
+        if (propsOpen) placeProps();
+    }
+    UI.propsWindow = function (on) { propsOpen = !!UI.full && (on == null ? !propsOpen : on); showPropsWindow(); renderProps(); return propsOpen; };
+    UI.propsWindowOpen = function () { return propsOpen; };
+    function bindPropsWindow() {
+        var bar = $('#propsHandle'), w = $('#propsWindow'), drag = null;
+        $('#fullProps').addEventListener('click', function () { UI.propsWindow(); });
+        $('#propsClose').addEventListener('click', function () { UI.propsWindow(false); });
+        bar.addEventListener('pointerdown', function (e) {
+            if (e.target.closest('button')) return;
+            e.preventDefault(); bar.setPointerCapture(e.pointerId); bar.classList.add('Drag');
+            drag = { x: e.clientX, y: e.clientY, left: w.offsetLeft, top: w.offsetTop };
+        });
+        bar.addEventListener('pointermove', function (e) {
+            if (!drag) return;
+            var k = UI.zoom || 1;
+            A.settings.propsAt = { x: drag.left + (e.clientX - drag.x) / k, y: drag.top + (e.clientY - drag.y) / k };
+            A.settings.propsAt = placeProps();
+        });
+        var end = function () { if (!drag) return; drag = null; bar.classList.remove('Drag'); A.saveSettings(); };
+        bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end);
+        window.addEventListener('resize', function () { setTimeout(function () { if (propsOpen) placeProps(); }, 300); }); // after the UI Scale has settled
+    }
     UI.leaveFull = function () { UI.full = null; layout(); };
     UI.fullScreen = function () {
         if (UI.full) { UI.leaveFull(); return; }
@@ -1171,7 +1208,9 @@
         $('#ribbon').hidden = noRibbon();
         document.body.classList.toggle('Full', !!UI.full);
         document.body.classList.toggle('Full_Ribbon', UI.full === 'ribbon');
-        $('#fullExit').hidden = !UI.full;
+        $('#fullTools').hidden = !UI.full;
+        if (!UI.full) propsOpen = false;
+        showPropsWindow();
         $('#cmdline').hidden = !s.cmdline;
         $$('[data-act=toggle-ribbon]').forEach(function (b) { b.classList.toggle('On', s.ribbon); });
         $$('[data-act=toggle-right]').forEach(function (b) { b.classList.toggle('On', s.right); });
@@ -1309,7 +1348,7 @@
                 else if (a === 'show-ai') UI.showAI();
             });
         });
-        $('#fullExit').addEventListener('click', UI.leaveFull);
+        $('#fullExit').addEventListener('click', UI.leaveFull); bindPropsWindow();
         A.attach($('#cv'));
         if (!A.restoreSession()) A.newDoc();
         A.on('doc', function () { buildTabs(); renderSide(); renderProps(); refreshCombos(); buildStatus(); });
@@ -1325,7 +1364,7 @@
         A.on('pan', function () { $('#viewport').classList.toggle('Pan', A.panMode); refreshCombos(); $$('.Nav_Bar [data-cmd=PAN]').forEach(function (b) { b.classList.toggle('On', A.panMode); }); });
         var coords = $('#coords');
         A.on('cursor', function (p) { coords.textContent = E.fmt(p.x, 4) + ', ' + E.fmt(p.y, 4); });
-        A.on('view', function () { if (!A.selected().length && A.settings.right) { clearTimeout(init.vt); init.vt = setTimeout(renderProps, 200); } });
+        A.on('view', function () { if (!A.selected().length && propsShown()) { clearTimeout(init.vt); init.vt = setTimeout(renderProps, 200); } });
         buildRibbon(); buildTabs(); buildStatus(); layout(); showCenter(); renderPrompt();
         A.log('Welcome to Xuan CAD. Pick a tool from the ribbon or type a command (L, C, REC, TR...).');
         window.addEventListener('beforeunload', A.saveSession);

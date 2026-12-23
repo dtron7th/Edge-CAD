@@ -809,10 +809,16 @@ body.Narrow .Right_Panel.AI_Wide { width: min(420px, calc(100% - 60px)); }
 /* ================= full screen drawing ================= */
 .Center { position: relative; }
 .Full .Bar_Title, .Full .Activity_Bar, .Full .Side_Panel, .Full .Right_Panel, .Full .Editor_Tabs, .Full .Bar_Status { display: none; }
-.Full_Exit { position: absolute; top: 10px; right: 10px; width: 40px; height: 40px; z-index: 6; background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid var(--border); border-radius: 8px; }
+.Full_Tools { position: absolute; top: 10px; right: 10px; z-index: 7; display: flex; gap: 2px; padding: 3px; background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid var(--border); border-radius: 8px; }
+.Full_Tools .Icon_Button { width: 36px; height: 34px; }
+.Props_Window { position: absolute; z-index: 6; width: 280px; max-width: calc(100% - 20px); display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 12px 40px #0009; overflow: hidden; }
+.Props_Window .Panel_Header { height: 40px; background: var(--bar); border-bottom: 1px solid var(--border); cursor: grab; touch-action: none; user-select: none; }
+.Props_Window .Panel_Header.Drag { cursor: grabbing; }
+.Props_Window .Panel_Header .Icon_Button { width: 34px; height: 34px; }
+.Props_Window .Panel_Body { flex: 0 1 auto; touch-action: pan-y; }
 /* slim ribbon: the tabs on top, one row of small icons under them */
 .Full_Ribbon .Ribbon { background: var(--bar); }
-.Full_Ribbon .Ribbon_Tabs { height: 34px; align-items: center; padding: 0 46px 0 6px; }
+.Full_Ribbon .Ribbon_Tabs { height: 34px; align-items: center; padding: 0 88px 0 6px; }
 .Full_Ribbon .Ribbon_Tab { height: 34px; }
 .Full_Ribbon .Ribbon_Panels { height: 40px; scrollbar-width: none; }
 .Full_Ribbon .Ribbon_Panels::-webkit-scrollbar { display: none; }
@@ -825,7 +831,7 @@ body.Narrow .Right_Panel.AI_Wide { width: min(420px, calc(100% - 60px)); }
 .Full_Ribbon .R_Split_Arrow { width: 18px; height: 34px; border-radius: 6px; }
 .Full_Ribbon .R_Combo { min-width: 120px; height: 30px; }
 .Full_Ribbon .R_Field { white-space: nowrap; }
-.Full_Ribbon .Full_Exit { top: 0; right: 4px; height: 34px; background: none; border-color: transparent; }
+.Full_Ribbon .Full_Tools { top: 0; right: 4px; padding: 0; background: none; border: none; }
 /* the question before it */
 .Full_Cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .Full_Card { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 16px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel2); text-align: center; }
