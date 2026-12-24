@@ -24,6 +24,7 @@ public class MainActivity extends BridgeActivity {
         // one update file in Downloads instead of a new copy every update (see ApkUpdatePlugin)
         registerPlugin(ApkUpdatePlugin.class);
         registerPlugin(StartWindowPlugin.class);
+        registerPlugin(AccountPlugin.class);
         super.onCreate(savedInstanceState);
         // the start window floats over the home screen (the theme AppTheme.StartWindow makes the app see-through)
         // Capacitor switched to its own theme above, and repaints the window with that theme's background a moment later

@@ -93,6 +93,7 @@
     // ================= popups =================
     var layer = function () { return $('#popups'); };
     UI.closePopups = function () { layer().innerHTML = ''; $$('.Open').forEach(function (e) { e.classList.remove('Open'); }); };
+    UI.place = place;
     function place(el, anchor, opts) {
         opts = opts || {};
         layer().appendChild(el);
@@ -402,6 +403,15 @@
         ] }
     ];
     var ribbonTab = 'Home';
+    UI.addRibbonTab = function (t) { RIBBON.push(t); };
+    UI.ribbonTab = function () { return ribbonTab; };
+    UI.showRibbonTab = function (name) { // opens a tab, and the ribbon if it is hidden
+        ribbonTab = name;
+        if (UI.full === 'hide') UI.full = 'ribbon'; else if (!UI.full && !A.settings.ribbon) { A.settings.ribbon = true; A.saveSettings(); }
+        if (A.tab === 'settings') { A.tab = 'doc'; showCenter(); }
+        layout(); buildRibbon();
+        var on = $('.Ribbon_Tab.Active'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    };
     function smallBtn(x, iconOnly) {
         var cmd = x[0], b = h('button', { class: 'R_Small' + (iconOnly ? ' Icon_Only' : ''), title: x[1] + (A.commands[cmd] ? '  (' + cmd + ')' : '') }, [icon(x[2]), iconOnly ? null : h('span', { text: x[1] })]);
         b.addEventListener('click', function () {
@@ -586,15 +596,15 @@
 
     // ================= side panels =================
     UI.setSide = function (name) {
-        if (name) UI.full = null;
+        if (UI.full) { UI.sideWindow(name); return; } // full screen: the panel opens as a window
         A.settings.side = name; A.saveSettings();
         layout();
         renderSide();
     };
-    UI.toggleSide = function () { UI.setSide(A.settings.side && !UI.full ? null : (UI.lastSide || 'explorer')); };
+    UI.toggleSide = function () { UI.setSide((UI.full ? sideOpen : A.settings.side) ? null : (UI.lastSide || 'explorer')); };
     function renderSide() {
         var name = A.settings.side, body = $('#sideBody'), act = $('#sideActions');
-        $$('.Activity_Button[data-side]').forEach(function (b) { b.classList.toggle('On', b.dataset.side === name); });
+        $$('.Activity_Button[data-side]').forEach(function (b) { b.classList.toggle('On', b.dataset.side === name && (!UI.full || sideOpen)); });
         if (!name) return;
         UI.lastSide = name;
         body.innerHTML = ''; act.innerHTML = '';
@@ -670,8 +680,9 @@
         if (s.aiH) r.style.setProperty('--ai-h', s.aiH + 'px'); else r.style.removeProperty('--ai-h');
     }
     UI.showAI = function () {
-        UI.full = null; A.settings.right = true; A.settings.aiCollapsed = false; A.saveSettings();
-        layout();
+        A.settings.aiCollapsed = false; A.saveSettings();
+        if (UI.full) { aiOpen = !aiOpen; layout(); return; }
+        A.settings.right = true; layout();
         var b = $('#aiPanel'); b.classList.remove('Flash'); void b.offsetWidth; b.classList.add('Flash');
     };
     function bindSplit() {
@@ -690,7 +701,7 @@
         var end = function () { if (!drag) return; drag = null; sp.classList.remove('Drag'); A.saveSettings(); };
         sp.addEventListener('pointerup', end); sp.addEventListener('pointercancel', end);
         sp.addEventListener('dblclick', function () { A.settings.aiH = 0; A.saveSettings(); applyAI(); });
-        var toggle = function (e) { if (e) e.stopPropagation(); A.settings.aiCollapsed = !A.settings.aiCollapsed; A.saveSettings(); applyAI(); };
+        var toggle = function (e) { if (e) e.stopPropagation(); if (UI.full) { if (e) { aiOpen = false; layout(); } return; } A.settings.aiCollapsed = !A.settings.aiCollapsed; A.saveSettings(); applyAI(); };
         $('#aiCollapse').addEventListener('click', toggle);
         $('#aiHeader').addEventListener('click', function (e) { if (!e.target.closest('button')) toggle(); });
     }
@@ -1145,42 +1156,96 @@
     // ================= layout toggles =================
     UI.full = null; // full screen: null, 'hide' (only the drawing) or 'ribbon' (with a slim ribbon: tabs and small icons). Not kept for the next start
     function noRibbon() { return A.tab === 'settings' || (UI.full ? UI.full === 'hide' : !A.settings.ribbon); }
-    // full screen has no side panels, so Properties opens as a window: the same panel, moved into it
-    var propsOpen = false;
+    // full screen has no side panels, so Properties, the side panel and Xuan AI open as windows: the same panels, moved into them.
+    // Windows and the bar of panel buttons can be dragged anywhere, and stick to an edge or corner when they come near one.
+    var propsOpen = false, sideOpen = false, aiOpen = false;
     function propsShown() { return UI.full ? propsOpen : A.settings.right; }
-    function placeProps() { // where it was dragged to last, but always inside the drawing area
-        var w = $('#propsWindow'), area = w.parentNode, at = A.settings.propsAt, gap = 10, below = (UI.full === 'ribbon' ? $('#ribbon').offsetHeight : 50) + gap;
-        var x = at ? at.x : area.clientWidth - w.offsetWidth - 62, y = at ? at.y : below; // left of the zoom buttons
-        x = Math.max(gap, Math.min(area.clientWidth - w.offsetWidth - gap, x)); y = Math.max(below, Math.min(area.clientHeight - 160, y));
-        w.style.left = x + 'px'; w.style.top = y + 'px'; w.style.maxHeight = Math.min(560, area.clientHeight - y - gap) + 'px';
-        return { x: x, y: y };
-    }
-    function showPropsWindow() {
-        var w = $('#propsWindow'), body = $('#propsBody'), home = propsOpen ? w : $('.Right_Top');
-        if (body.parentNode !== home) home.appendChild(body);
-        w.hidden = !propsOpen; $('#fullProps').classList.toggle('On', propsOpen); $('#fullProps').setAttribute('aria-expanded', String(propsOpen));
-        if (propsOpen) placeProps();
-    }
-    UI.propsWindow = function (on) { propsOpen = !!UI.full && (on == null ? !propsOpen : on); showPropsWindow(); renderProps(); return propsOpen; };
-    UI.propsWindowOpen = function () { return propsOpen; };
-    function bindPropsWindow() {
-        var bar = $('#propsHandle'), w = $('#propsWindow'), drag = null;
-        $('#fullProps').addEventListener('click', function () { UI.propsWindow(); });
-        $('#propsClose').addEventListener('click', function () { UI.propsWindow(false); });
-        bar.addEventListener('pointerdown', function (e) {
-            if (e.target.closest('button')) return;
-            e.preventDefault(); bar.setPointerCapture(e.pointerId); bar.classList.add('Drag');
-            drag = { x: e.clientX, y: e.clientY, left: w.offsetLeft, top: w.offsetTop };
+    var SNAP = 28, floats = {};
+    function floating(key, opts) { // key: where its place is kept in the settings
+        var el = $(opts.el), handle = $(opts.handle), drag = null;
+        var F = floats[key] = {};
+        // the room there is. A bar can also sit in the slim ribbon's row of tabs, between the last tab and the buttons on the right
+        var room = function () {
+            var area = el.parentNode, tools = $('#fullTools'), rib = UI.full === 'ribbon' ? $('#ribbon').offsetHeight : 0, r = { w: area.clientWidth, h: area.clientHeight, top: rib };
+            r.tools = r.w - tools.offsetLeft; r.toolsH = rib ? 0 : tools.offsetTop + tools.offsetHeight + 6;
+            if (opts.bar && rib) {
+                var last = $('#ribbonTabs').lastElementChild, k = UI.zoom || 1;
+                r.rowX = (last.getBoundingClientRect().right - area.getBoundingClientRect().left) / k + 10; r.rowEnd = r.w - r.tools - 10; r.rowH = $('#ribbonTabs').offsetHeight;
+            }
+            return r;
+        };
+        F.place = function () {
+            var at = A.settings[key] || opts.start, r = room(), dx = at.dx, dy = at.dy;
+            if (opts.bar) el.classList.toggle('Vertical', !!dx && !dy);
+            var w = el.offsetWidth, hh = el.offsetHeight, row = opts.bar && dy === 'top' && r.rowX != null && r.rowEnd - r.rowX >= w;
+            var x = dx === 'left' ? 0 : dx === 'right' ? r.w - w : dx === 'mid' ? (r.w - w) / 2 : at.x || 0;
+            x = Math.max(0, Math.min(r.w - w, x));
+            if (row) x = Math.max(r.rowX, Math.min(r.rowEnd - w, x));
+            var top = row ? Math.max(0, (r.rowH - hh) / 2) : x + w > r.w - r.tools - 4 ? Math.max(r.top, r.toolsH) : r.top; // never under the buttons at the top right
+            var y = dy === 'top' ? top : dy === 'bottom' ? r.h - hh : Math.max(top, Math.min(r.h - (opts.bar ? hh : Math.min(hh, 160)), at.y || 0));
+            el.classList.toggle('In_Row', !!row);
+            ['left', 'right'].forEach(function (d) { el.classList.toggle('Dock_' + d, dx === d && !row); });
+            ['top', 'bottom'].forEach(function (d) { el.classList.toggle('Dock_' + d, dy === d && !row); });
+            el.style.left = x + 'px';
+            // a window that sticks to the bottom grows upward when its content changes
+            el.style.top = dy === 'bottom' ? 'auto' : y + 'px'; el.style.bottom = dy === 'bottom' ? '0' : 'auto';
+            if (!opts.bar) el.style.maxHeight = Math.max(120, Math.min(opts.tall ? r.h : 600, dy === 'bottom' ? r.h - top : r.h - y)) + 'px';
+        };
+        handle.addEventListener('pointerdown', function (e) {
+            if (!UI.full || e.target.closest(opts.bar ? '.Activity_Button' : 'button') || (e.button && e.pointerType === 'mouse')) return;
+            e.preventDefault(); handle.setPointerCapture(e.pointerId); handle.classList.add('Drag');
+            var k = UI.zoom || 1, b = el.getBoundingClientRect(), a = el.parentNode.getBoundingClientRect();
+            drag = { x: e.clientX, y: e.clientY, left: (b.left - a.left) / k, top: (b.top - a.top) / k, h: el.offsetHeight, moved: false };
         });
-        bar.addEventListener('pointermove', function (e) {
+        handle.addEventListener('pointermove', function (e) {
             if (!drag) return;
-            var k = UI.zoom || 1;
-            A.settings.propsAt = { x: drag.left + (e.clientX - drag.x) / k, y: drag.top + (e.clientY - drag.y) / k };
-            A.settings.propsAt = placeProps();
+            var k = UI.zoom || 1, r = room(), mx = (e.clientX - drag.x) / k, my = (e.clientY - drag.y) / k;
+            if (!drag.moved && Math.hypot(mx, my) < 4) return;
+            drag.moved = true;
+            var box = el.parentNode.getBoundingClientRect(), w = el.offsetWidth, hh = opts.bar ? el.offsetHeight : drag.h, x = drag.left + mx, y = drag.top + my, px = (e.clientX - box.left) / k, py = (e.clientY - box.top) / k;
+            var at = { x: Math.round(x), y: Math.round(y) };
+            // a bar that is standing up is narrower than when it lies down, so let the finger decide too
+            if (x < SNAP || (opts.bar && px < SNAP)) at.dx = 'left'; else if (x + w > r.w - SNAP || (opts.bar && px > r.w - SNAP)) at.dx = 'right';
+            if (y < r.top + SNAP) at.dy = 'top'; else if (Math.abs(y + hh - r.h) < SNAP || py > r.h - SNAP * 2) at.dy = 'bottom'; // lower than that, a tall window gets shorter instead
+            A.settings[key] = at; F.place();
         });
-        var end = function () { if (!drag) return; drag = null; bar.classList.remove('Drag'); A.saveSettings(); };
-        bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end);
-        window.addEventListener('resize', function () { setTimeout(function () { if (propsOpen) placeProps(); }, 300); }); // after the UI Scale has settled
+        var end = function () { if (!drag) return; drag = null; handle.classList.remove('Drag'); A.saveSettings(); };
+        handle.addEventListener('pointerup', end); handle.addEventListener('pointercancel', end);
+        return F;
+    }
+    function placeFloats() {
+        if (!UI.full) return;
+        if (!$('#fullBar').hidden) floats.barAt.place();
+        if (propsOpen) floats.propsAt.place();
+        if (sideOpen) floats.sideAt.place();
+        if (aiOpen) floats.aiAt.place();
+    }
+    function showWindows() {
+        var full = !!UI.full, move = function (x, home) { if (x.parentNode !== home) home.appendChild(x); };
+        if (!full) propsOpen = sideOpen = aiOpen = false;
+        move($('#propsBody'), propsOpen ? $('#propsWindow') : $('.Right_Top'));
+        [$('#sideHeader'), $('#sideBody')].forEach(function (x) { move(x, sideOpen ? $('#sideWindow') : $('#side')); });
+        move($('#aiPanel'), aiOpen ? $('#aiWindow') : $('#right'));
+        $('#propsWindow').hidden = !propsOpen; $('#sideWindow').hidden = !sideOpen; $('#aiWindow').hidden = !aiOpen;
+        $('#fullBar').hidden = !full || !A.settings.fullBar;
+        [['#fullProps', propsOpen], ['#fullBarBtn', A.settings.fullBar]].forEach(function (x) { $(x[0]).classList.toggle('On', x[1]); $(x[0]).setAttribute('aria-expanded', String(!!x[1])); });
+        $$('#fullBar [data-act=show-ai]').forEach(function (b) { b.classList.toggle('On', aiOpen); });
+        placeFloats();
+    }
+    UI.propsWindow = function (on) { propsOpen = !!UI.full && (on == null ? !propsOpen : on); showWindows(); renderProps(); placeFloats(); return propsOpen; };
+    UI.sideWindow = function (name) { sideOpen = !!UI.full && !!name; if (name) A.settings.side = name; A.saveSettings(); showWindows(); renderSide(); placeFloats(); };
+    // Android's back button: closes the last window, true when there was one
+    UI.closeWindow = function () { if (aiOpen) aiOpen = false; else if (sideOpen) sideOpen = false; else if (propsOpen) propsOpen = false; else return false; layout(); return true; };
+    function bindWindows() {
+        floating('propsAt', { el: '#propsWindow', handle: '#propsHandle', start: { dx: 'right', dy: 'top' } });
+        floating('sideAt', { el: '#sideWindow', handle: '#sideHeader', start: { dx: 'left', dy: 'top' } });
+        floating('aiAt', { el: '#aiWindow', handle: '#aiHeader', start: { dx: 'right', dy: 'bottom' }, tall: true });
+        floating('barAt', { el: '#fullBar', handle: '#fullBar', start: { dx: 'mid', dy: 'top' }, bar: true });
+        $('#fullProps').addEventListener('click', function () { UI.propsWindow(); });
+        $('#fullBarBtn').addEventListener('click', function () { A.settings.fullBar = !A.settings.fullBar; A.saveSettings(); showWindows(); });
+        $('#propsClose').addEventListener('click', function () { UI.propsWindow(false); });
+        $('#sideClose').addEventListener('click', function () { UI.sideWindow(null); });
+        window.addEventListener('resize', function () { setTimeout(placeFloats, 300); }); // after the UI Scale has settled
     }
     UI.leaveFull = function () { UI.full = null; layout(); };
     UI.fullScreen = function () {
@@ -1209,13 +1274,12 @@
         document.body.classList.toggle('Full', !!UI.full);
         document.body.classList.toggle('Full_Ribbon', UI.full === 'ribbon');
         $('#fullTools').hidden = !UI.full;
-        if (!UI.full) propsOpen = false;
-        showPropsWindow();
+        showWindows();
         $('#cmdline').hidden = !s.cmdline;
         $$('[data-act=toggle-ribbon]').forEach(function (b) { b.classList.toggle('On', s.ribbon); });
         $$('[data-act=toggle-right]').forEach(function (b) { b.classList.toggle('On', s.right); });
         $$('[data-act=toggle-side]').forEach(function (b) { b.classList.toggle('On', !!s.side); });
-        renderSide(); renderProps(); applyAI();
+        renderSide(); renderProps(); applyAI(); placeFloats();
         setTimeout(A.resize, 0);
     }
     UI.layout = layout;
@@ -1336,7 +1400,7 @@
         }
         UI.applyStyle(A.settings.style);
         buildMenuBar(); buildNav(); bindCommandLine(); bindSearch(); renderAI(); bindSplit();
-        $$('[data-side]').forEach(function (b) { b.addEventListener('click', function () { UI.setSide(A.settings.side === b.dataset.side ? null : b.dataset.side); }); });
+        $$('[data-side]').forEach(function (b) { b.addEventListener('click', function () { UI.setSide(A.settings.side === b.dataset.side && (!UI.full || sideOpen) ? null : b.dataset.side); }); });
         $$('[data-act]').forEach(function (b) {
             b.addEventListener('click', function () {
                 var a = b.dataset.act;
@@ -1348,7 +1412,7 @@
                 else if (a === 'show-ai') UI.showAI();
             });
         });
-        $('#fullExit').addEventListener('click', UI.leaveFull); bindPropsWindow();
+        $('#fullExit').addEventListener('click', UI.leaveFull); bindWindows();
         A.attach($('#cv'));
         if (!A.restoreSession()) A.newDoc();
         A.on('doc', function () { buildTabs(); renderSide(); renderProps(); refreshCombos(); buildStatus(); });

@@ -838,3 +838,151 @@ body.Narrow .Right_Panel.AI_Wide { width: min(420px, calc(100% - 60px)); }
 .Full_Card:hover, .Full_Card:focus-visible { border-color: var(--accent); outline: none; }
 .Full_Card .ic { width: 34px; height: 34px; stroke-width: 1.4; margin-bottom: 3px; }
 .Full_Card span { font-size: 12px; color: var(--text-dim); }
+
+/* the full screen windows and the bar of panel buttons: dragged anywhere, flat on the side where they stick */
+.Full_Ribbon .Ribbon_Tabs { padding-right: 126px; overflow-x: auto; scrollbar-width: none; }
+.Full_Ribbon .Ribbon_Tab { flex-shrink: 0; }
+.Side_Window { width: 270px; }
+.AI_Window { width: 380px; height: 560px; }
+.AI_Window .Right_Bottom { height: 100% !important; flex: 1; min-height: 0; }
+.AI_Window .Panel_Body { flex: 1; }
+.AI_Window #aiWide { display: none; }
+#side #sideClose { display: none; }
+.Full_Bar { position: absolute; z-index: 7; display: flex; align-items: center; gap: 2px; padding: 3px 5px 3px 2px; background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 20px #0006; cursor: grab; touch-action: none; user-select: none; }
+.Full_Bar.Drag { cursor: grabbing; }
+.Full_Bar .Activity_Button { width: 36px; height: 34px; }
+.Full_Bar .Activity_Button .ic { width: 19px; height: 19px; }
+.Full_Bar .Activity_Button.On::before { display: none; }
+.Full_Grip { width: 16px; height: 26px; flex-shrink: 0; background: radial-gradient(circle, var(--text-dim) 1.2px, transparent 1.6px) center / 6px 7px; opacity: .7; }
+.Full_Bar.Vertical { flex-direction: column; padding: 2px 3px 5px; }
+.Full_Bar.Vertical .Full_Grip { width: 26px; height: 16px; background-size: 7px 6px; }
+.Full_Bar.In_Row { border-color: transparent; background: none; box-shadow: none; padding: 0; }
+.Full_Bar.In_Row .Activity_Button { height: 30px; }
+.Dock_left { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.Dock_right { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.Dock_top { border-top-left-radius: 0; border-top-right-radius: 0; }
+.Dock_bottom { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+
+/* ================= collaboration ================= */
+.Bar_Title_Center { display: flex; align-items: center; gap: 2px; }
+.Bar_Title_Center .Command_Search { flex: 1; min-width: 0; margin-left: 4px; }
+.Inbox_Button { position: relative; }
+.Inbox_Button.Open { background: var(--panel2); }
+.Inbox_Button .Badge, .R_Large .Badge { right: 1px; top: 1px; bottom: auto; background: #ff453a; }
+.Collab_Light i { flex-shrink: 0; }
+.Wifi_Light.Warn i { background: #ffcc00; }
+/* pictures */
+.Face { width: 28px; height: 28px; flex-shrink: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background-size: cover; background-position: center; color: #fff; font-size: 12px; font-weight: 700; user-select: none; }
+.Face.Big { width: 48px; height: 48px; font-size: 19px; }
+.Face.Me { width: 26px; height: 26px; margin: 0 4px; }
+.Mate_Online { width: 9px; height: 9px; flex-shrink: 0; border-radius: 50%; background: #ff453a; }
+.Mate_Online.On { background: #34c759; }
+/* the tab */
+.R_Large.Collab_Main { width: 104px; background: color-mix(in srgb, #ff453a 12%, transparent); }
+.R_Large.Collab_Main.On { background: color-mix(in srgb, #34c759 18%, transparent); }
+.R_Large.Collab_Main.Warn { background: color-mix(in srgb, #ffcc00 20%, transparent); }
+.Collab_Say { display: flex; align-items: center; gap: 5px; font-size: 11px; line-height: 1.15; }
+.Collab_Say i { width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; background: #ff453a; }
+.Collab_Say em { font-style: normal; }
+.On > .Collab_Say i { background: #34c759; }
+.Warn > .Collab_Say i { background: #ffcc00; }
+body:not(.Full_Ribbon) .R_Large[data-menu] { width: 68px; }
+.Collab_People { display: flex; align-items: center; gap: 6px; min-width: 200px; }
+.Collab_None { max-width: 210px; font-size: 12px; line-height: 1.4; color: var(--text-dim); }
+.Mate_Card { display: flex; align-items: center; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.Mate_Who { display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 4px 10px 4px 7px; border-radius: 7px; }
+.Mate_Who:hover, .Mate_Caret:hover, .Mate_Caret.Open { background: var(--ribbon-hover); }
+.Mate_Name { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.Mate_Dots { display: flex; flex-direction: column; gap: 5px; }
+.Mate_Color { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 0 1px #ffffff40; }
+.Mate_Caret { width: 30px; align-self: stretch; display: flex; align-items: center; justify-content: center; border-radius: 0 7px 7px 0; border-left: 1px solid var(--border); }
+.Mate_Caret .ic { width: 14px; height: 14px; }
+.Full_Ribbon .R_Large.Collab_Main { width: auto; gap: 7px; padding: 0 10px 0 8px; flex-direction: row; }
+.Full_Ribbon .Collab_Say { white-space: nowrap; font-size: 12px; }
+.Full_Ribbon .Mate_Who { min-height: 32px; padding: 0 8px 0 4px; gap: 6px; }
+.Full_Ribbon .Mate_Dots { gap: 3px; }
+.Full_Ribbon .Collab_People .Face { width: 24px; height: 24px; font-size: 11px; }
+.Full_Ribbon .Collab_None { max-width: none; white-space: nowrap; }
+/* small windows */
+.CW { max-height: calc(100vh / var(--z) - 40px); }
+.CW_Head { display: flex; align-items: center; justify-content: space-between; }
+.CW p { line-height: 1.5; }
+.Login { width: min(360px, calc(100vw / var(--z) - 30px)); }
+.Login_Title { padding-top: 14px; text-align: center; font-size: 22px; font-weight: 600; animation: loginfade 1.6s ease both; }
+@keyframes loginfade { from { opacity: 0; } }
+.Login_Loader { height: 4px; margin: 4px 20px; border-radius: 2px; background: var(--panel2); overflow: hidden; }
+.Login_Loader span { display: block; width: 35%; height: 100%; border-radius: 2px; background: var(--accent); animation: loginrun 1.3s ease-in-out infinite; }
+@keyframes loginrun { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+.Login .Login_Say { text-align: center; color: var(--text); }
+.Login .Login_More { text-align: center; font-size: 12px; min-height: 18px; }
+.Login .Modal_Buttons:empty { display: none; }
+.Person { display: flex; align-items: center; gap: 14px; font-size: 14px; }
+.Person b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.Person_Window { width: min(300px, calc(100vw / var(--z) - 30px)); }
+.Person .Person_Name { font-size: 16.25px; } /* 25% bigger than the app's text */
+.Person_Do { display: flex; gap: 8px; }
+.Person_Do button { flex: 1; height: 44px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: 8px; background: var(--panel2); }
+.Person_Do button:hover { border-color: var(--accent); }
+.Person_Do .ic { width: 22px; height: 22px; }
+.People_Find { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
+.People_Find:focus-within { border-color: var(--accent); }
+.Modal .People_Find input[type=text] { flex: 1; min-width: 0; height: 100%; padding: 0; border: none; background: none; }
+.People_List { min-height: 60px; max-height: 320px; overflow: auto; display: flex; flex-direction: column; gap: 2px; touch-action: pan-y; }
+.People_Window .People_List { min-height: 180px; }
+.People_Row { display: flex; align-items: center; flex-shrink: 0; border-radius: 8px; }
+.People_Row.On { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.People_Who { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 4px 10px; border-radius: 8px; text-align: left; }
+button.People_Who:hover { background: var(--panel2); }
+.People_Who > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.People_Who em { font-style: normal; font-size: 12px; color: var(--text-dim); }
+.People_Row .Icon_Button { width: 40px; height: 40px; }
+.People_None { padding: 18px 12px; text-align: center; font-size: 12px; color: var(--text-dim); }
+.Invite_Plus { align-self: center; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--accent); }
+.Invite_Plus .ic, .Invite_Plus .ic * { stroke: var(--accent-text); }
+/* lists under Messages and Notifications, and the cards that announce something */
+.Menu.Inbox { width: 320px; padding: 6px; }
+.Inbox h3 { padding: 6px 8px 8px; font-size: 13px; }
+.Inbox_Row { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 7px; text-align: left; }
+.Inbox_Row:hover { background: var(--panel2); }
+.Inbox_Row > span:nth-child(2), .Tell > span:nth-child(2) { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.Inbox_Row b, .Inbox_Row em, .Tell b, .Tell em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; }
+.Inbox_Row b, .Tell b { font-weight: 600; }
+.Inbox_Row em, .Inbox_Row small, .Tell em { font-size: 12px; color: var(--text-dim); }
+.Inbox_Row.New em { color: var(--text); }
+.Inbox_Row.New small { min-width: 18px; padding: 1px 5px; border-radius: 9px; background: #ff453a; color: #fff; text-align: center; font-size: 11px; font-weight: 700; }
+.Tells { position: fixed; top: 52px; right: 12px; z-index: 110; display: flex; flex-direction: column; gap: 8px; }
+.Tell { width: 280px; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); box-shadow: 0 12px 34px #000a; text-align: left; animation: pop .25s cubic-bezier(0, 1, 0, 1); }
+.Tell:hover { border-color: var(--accent); }
+
+/* ================= chat windows ================= */
+.Chat_Dock { position: fixed; right: 10px; bottom: 34px; z-index: 90; display: flex; flex-direction: row-reverse; align-items: flex-end; gap: 10px; pointer-events: none; }
+.Full .Chat_Dock { bottom: 10px; }
+.Chat { pointer-events: auto; width: 320px; max-width: calc(100vw / var(--z) - 20px); height: min(430px, calc(100vh / var(--z) - 110px)); display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 16px 50px #000b; overflow: hidden; animation: pop .25s cubic-bezier(0, 1, 0, 1); }
+.Chat header { flex-shrink: 0; height: 44px; display: flex; align-items: center; gap: 4px; padding: 0 5px 0 4px; background: var(--bar); border-bottom: 1px solid var(--border); }
+.Chat_Name { flex: 1; min-width: 0; height: 34px; padding: 0 8px; border-radius: 6px; text-align: left; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
+.Chat_Name.Group { cursor: pointer; }
+.Chat_Name.Group:hover { background: var(--panel2); }
+.Chat_Tools { display: flex; }
+.Chat_Tools .ic { width: 17px; height: 17px; }
+.Chat_Faces { flex-shrink: 0; display: flex; gap: 6px; padding: 7px 12px; overflow-x: auto; border-bottom: 1px solid var(--border); scrollbar-width: none; }
+.Chat .Face { cursor: pointer; }
+.Chat_Call { flex-shrink: 0; min-height: 42px; display: flex; align-items: center; gap: 6px; padding: 4px 8px 4px 12px; background: color-mix(in srgb, #34c759 14%, var(--panel)); border-bottom: 1px solid var(--border); font-size: 12px; }
+.Call_Dot { width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; background: #34c759; animation: simpulse 1.6s infinite; }
+.Call_Who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.Chat_Log { flex: 1; min-height: 0; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 3px; touch-action: pan-y; overscroll-behavior: contain; }
+.Chat_Day, .Chat_Note { align-self: center; padding: 6px 10px; font-size: 11px; color: var(--text-dim); text-align: center; }
+.Chat_Line { display: flex; align-items: flex-end; gap: 7px; max-width: 88%; }
+.Chat_Line.First { margin-top: 6px; }
+.Chat_Line.Mine { align-self: flex-end; }
+.Chat_Line .Face, .Face_Gap { width: 26px; height: 26px; flex-shrink: 0; align-self: flex-start; }
+.Chat_Text { min-width: 0; }
+.Chat_Text b { display: block; margin: 0 0 2px 4px; font-size: 11px; font-weight: 500; color: var(--text-dim); }
+.Chat_Text p { width: fit-content; padding: 7px 11px; border-radius: 14px; background: var(--panel2); line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.Mine .Chat_Text p { background: var(--accent); color: var(--accent-text); }
+.Chat footer { flex-shrink: 0; display: flex; align-items: flex-end; gap: 6px; padding: 8px; border-top: 1px solid var(--border); }
+.Chat textarea { flex: 1; min-width: 0; height: 36px; max-height: 96px; padding: 8px 12px; resize: none; border: 1px solid var(--border); border-radius: 18px; background: var(--bg); line-height: 18px; outline: none; }
+.Chat textarea:focus { border-color: var(--accent); }
+.Chat_Send { width: 36px; height: 36px; }
+.Chat_Send:disabled { opacity: .4; }
+@media (prefers-reduced-motion: reduce) { .Login_Title, .Call_Dot { animation: none; } }
+@media (max-width: 1100px) { .Collab_Light { padding: 0 4px; } }

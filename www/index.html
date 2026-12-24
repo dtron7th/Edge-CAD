@@ -50,6 +50,8 @@
             <nav class="Menu_Bar" id="menuBar"></nav>
         </div>
         <div class="Bar_Title_Center">
+            <button class="Icon_Button Inbox_Button" id="msgBtn" data-menu="messages" title="Messages" aria-label="Messages" data-icon="message"></button>
+            <button class="Icon_Button Inbox_Button" id="noteBtn" data-menu="notifications" title="Notifications" aria-label="Notifications" data-icon="bell"></button>
             <div class="Command_Search" id="cmdSearch">
                 <span data-icon="search"></span>
                 <input type="text" id="cmdSearchInput" placeholder="Search commands" autocomplete="off" spellcheck="false">
@@ -80,7 +82,7 @@
 
         <!-- ================= SIDE PANEL ================= -->
         <aside class="Side_Panel" id="side">
-            <div class="Panel_Header"><span id="sideTitle">EXPLORER</span><div class="Panel_Actions" id="sideActions"></div></div>
+            <div class="Panel_Header" id="sideHeader"><span id="sideTitle">EXPLORER</span><div class="Panel_Actions"><div class="Panel_Actions" id="sideActions"></div><button class="Icon_Button Small" id="sideClose" title="Close" aria-label="Close" data-icon="close"></button></div></div>
             <div class="Panel_Body" id="sideBody"></div>
         </aside>
 
@@ -108,13 +110,25 @@
                 <div class="Toast" id="toast"></div>
             </div>
 
-            <!-- full screen: Properties window and leave, at the top right -->
+            <!-- full screen: the bar of panel buttons, Properties window and leave, at the top right -->
             <div class="Full_Tools" id="fullTools" hidden>
+                <button class="Icon_Button" id="fullBarBtn" title="Panel buttons (files, layers, search, chemistry, AI)" aria-label="Panel buttons" aria-expanded="false" data-icon="sidebar"></button>
                 <button class="Icon_Button" id="fullProps" title="Properties window" aria-label="Properties window" aria-expanded="false" data-icon="props"></button>
                 <button class="Icon_Button" id="fullExit" title="Leave full screen (F11)" aria-label="Leave full screen" data-icon="fullexit"></button>
             </div>
             <div class="Props_Window" id="propsWindow" role="dialog" aria-label="Properties" hidden>
                 <div class="Panel_Header" id="propsHandle"><span>PROPERTIES</span><div class="Panel_Actions"><button class="Icon_Button Small" id="propsClose" title="Close" aria-label="Close" data-icon="close"></button></div></div>
+            </div>
+
+            <div class="Props_Window Side_Window" id="sideWindow" role="dialog" aria-label="Panel" hidden></div>
+            <div class="Props_Window AI_Window" id="aiWindow" role="dialog" aria-label="Xuan AI" hidden></div>
+            <div class="Full_Bar" id="fullBar" role="toolbar" aria-label="Panels" hidden>
+                <span class="Full_Grip" title="Drag to move"></span>
+                <button class="Activity_Button" data-side="explorer" title="Files" aria-label="Files" data-icon="files"></button>
+                <button class="Activity_Button" data-side="layers" title="Layers" aria-label="Layers" data-icon="layers"></button>
+                <button class="Activity_Button" data-side="commands" title="Search all commands" aria-label="Search" data-icon="search"></button>
+                <button class="Activity_Button" data-side="particles" title="Chemistry and particles" aria-label="Chemistry" data-icon="chem"></button>
+                <button class="Activity_Button" data-act="show-ai" title="Xuan AI" aria-label="Xuan AI" data-icon="ai"></button>
             </div>
 
             <div class="Settings_Page" id="settingsPage" hidden></div>
@@ -140,6 +154,7 @@
             <span class="Status_Item Status_Model">MODEL</span>
             <button class="Status_Toggle Usage_Btn" id="usageBtn" title="Xuan AI usage"><span data-icon="usage"></span><span>Usage</span></button>
             <button class="Status_Toggle Wifi_Light" id="wifiLight" aria-live="polite"><i></i><span>Wi-Fi</span></button>
+            <button class="Status_Toggle Wifi_Light Collab_Light Off" id="collabLight" aria-live="polite"><i></i><span>Collab off</span></button>
             <span class="Status_Item Status_Coords" id="coords">0.00, 0.00</span>
             <span class="Status_Item" id="statusCmd"></span>
         </div>
@@ -184,6 +199,10 @@
 <script src="js/ai-config.js"></script>
 <script src="js/ai-tools.js"></script>
 <script src="js/ai.js"></script>
+<script src="js/collab-config.js"></script>
+<script src="js/account.js"></script>
+<script src="js/collab.js"></script>
+<script src="js/chat.js"></script>
 <script src="js/updater.js"></script>
 <script src="js/splash.js"></script>
 </body>

@@ -25,6 +25,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- the website hands a login back to the app: xuancad://login?code=... -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="xuancad" android:host="login" />
+            </intent-filter>
+
         </activity>
 
         <provider
@@ -38,7 +46,14 @@
         </provider>
     </application>
 
+    <!-- the Sozin-X Login app, so Login can open it -->
+    <queries><package android:name="com.sozinx.login" /></queries>
+
     <!-- Permissions -->
+    <!-- voice calls in chats; Android asks the first time someone joins one -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- lets the Wi-Fi light in the status bar see the connection (Android grants this without asking) -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />

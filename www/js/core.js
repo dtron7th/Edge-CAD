@@ -23,7 +23,7 @@
         lwt: true, precision: 2, ltscale: 1, textH: 2.5, dimH: 2.5, hatchScale: 1, hatchPattern: 'ANSI31',
         polygonSides: 6, filletR: 0, chamferD1: 1, chamferD2: 1, offsetD: 10,
         style: 'devin-dark', customStyles: {}, ribbon: true, cmdline: true, side: 'explorer', right: true,
-        crosshair: true, gripSize: 8, aperture: 12, uiScale: 'auto', groupSel: true
+        crosshair: true, gripSize: 8, aperture: 12, fullBar: true, uiScale: 'auto', groupSel: true
     };
     App.loadSettings = function () {
         var s = {};
@@ -214,7 +214,7 @@
         try {
             localStorage.setItem('edgecad.session', JSON.stringify({
                 active: App.docs.indexOf(App.doc),
-                docs: App.docs.map(function (d) { return { name: d.name, saved: d.saved, dirty: d.dirty, data: App.serialize(d) }; })
+                docs: App.docs.map(function (d) { return { name: d.name, saved: d.saved, dirty: d.dirty, collab: d.collab || undefined, data: App.serialize(d) }; })
             }));
         } catch (e) { /* storage full: the drawing is still in memory */ }
     };
@@ -224,7 +224,7 @@
         if (!s || !s.docs || !s.docs.length) return false;
         s.docs.forEach(function (x) {
             var d = App.newDoc(x.name, x.data);
-            d.saved = x.saved; d.dirty = x.dirty;
+            d.saved = x.saved; d.dirty = x.dirty; d.collab = x.collab;
         });
         App.setDoc(App.docs[Math.max(0, Math.min(App.docs.length - 1, s.active || 0))]);
         return true;
