@@ -52,7 +52,7 @@ Test the server with `npm test` in `server/functions`.
 The Collaboration tab uses the accounts of sozin-x.com and the same Neon database.
 - `www/js/collab.js` is the shared drawing, invites and the tab; `chat.js` is messages and voice calls; `account.js` is logging in.
 - `collab-server/` is the server. It runs on Neon Functions (function `xuancollab`) next to the account server in Sozin-X-Login.
-- **Set it up, or update it after a change in `collab-server/src`:** double-click `Set Up Collaboration.bat`. After a change, first run `npm install` and `npm run build` in `collab-server`.
+- **Set it up, or update it after a change in `collab-server/src`:** double-click `Set Up Collaboration.bat`. Without a computer: the GitHub Actions tab, "Set Up Collaboration", Run workflow (needs the repo secret `NEON_API_KEY`). After a change, first run `npm install` and `npm run build` in `collab-server`.
 - Login: the app opens `sozin-x.com/xuan-cad-login.html` (in the DaryleCoin repo). If someone is logged in there, that page sends a one-time code back to the app; otherwise the app opens Sozin-X Login.
 - Two people changing the same object: the newest change wins. Undo only takes back your own changes.
 - Voice goes straight between the tablets, so some phone networks and offices block it. A TURN server would fix that.

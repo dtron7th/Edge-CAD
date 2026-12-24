@@ -1,0 +1,33 @@
+# Puts the collaboration server on Neon without a computer: Actions tab > Set Up Collaboration > Run workflow.
+# It does the same as "Set Up Collaboration.bat" and only runs when you start it.
+# Needs the repo secret NEON_API_KEY (Settings > Secrets and variables > Actions): a key made on console.neon.tech.
+name: Set Up Collaboration
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Check the key
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: |
+          if [ -z "$NEON_API_KEY" ]; then echo "::error::Add the NEON_API_KEY secret first (Settings > Secrets and variables > Actions)."; exit 1; fi
+      - name: Put the server on Neon and test it
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: node collab-server/setup.mjs
+      - name: Check the address in the app
+        run: |
+          if ! git diff --quiet -- www/js/collab-config.js; then git diff -- www/js/collab-config.js; echo "::error::The server works, but its address is different from the one in the app. Send Claude this."; exit 1; fi
+          echo "Collaboration is ready. Press Try again in Xuan CAD." >> "$GITHUB_STEP_SUMMARY"

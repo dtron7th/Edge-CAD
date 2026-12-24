@@ -13,11 +13,12 @@ const neon = (args, show) => spawnSync(`npx --yes neon@9 ${args}`, { cwd: here, 
 const json = (result) => { try { return JSON.parse(result.stdout.slice(result.stdout.search(/[[{]/))); } catch { return null; } };
 
 if (Number(process.versions.node.split('.')[0]) < 20) { stop('Node.js 20 or newer is needed. Get the LTS version from https://nodejs.org'); }
-console.log('1 of 3  Signing in to Neon (your browser may open)...');
-if (neon('me', true).status !== 0 && neon('login', true).status !== 0) { stop('Neon sign-in did not finish. Run this again.'); }
+const keyed = !!process.env.NEON_API_KEY;       // on GitHub (.github/workflows/collab-server.yml) a key signs in instead of the browser
+console.log(keyed ? '1 of 3  Signing in to Neon with the key...' : '1 of 3  Signing in to Neon (your browser may open)...');
+if (!keyed && neon('me', true).status !== 0 && neon('login', true).status !== 0) { stop('Neon sign-in did not finish. Run this again.'); }
 
 console.log('2 of 3  Putting the server on Neon (about a minute)...');
-if (neon(`functions deploy ${SLUG} --project-id ${PROJECT} --src dist/index.mjs --no-bundle`, true).status !== 0) { stop('Neon did not accept the server. Send Claude the message above.'); }
+if (neon(`functions deploy ${SLUG} --project-id ${PROJECT} --src dist/index.mjs --no-bundle`, true).status !== 0) { stop('Neon did not accept the server' + (keyed ? ' or the key (NEON_API_KEY)' : '') + '. Send Claude the message above.'); }
 
 console.log('3 of 3  Testing it...');
 const info = neon(`functions get ${SLUG} --project-id ${PROJECT} --output json`);
