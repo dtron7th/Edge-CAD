@@ -286,7 +286,7 @@
     var big = function (ic, label, fn, cls) { return h('button', { class: 'R_Large ' + (cls || ''), title: label, onclick: fn }, [icon(ic), h('span', { text: label })]); };
     UI.addRibbonTab({ tab: 'Collaboration', panels: [
         { title: 'Session', items: [{ custom: function () {
-            var b = h('button', { class: 'R_Large Collab_Main', onclick: C.toggle }, [icon('collab'), h('div', { class: 'Collab_Say' }, [h('i'), h('em', { class: 'Collab_Word' })])]);
+            var b = h('button', { class: 'R_Large Collab_Main', onclick: C.toggle }, [h('i', { class: 'Collab_Dot' }), icon('collab'), h('div', { class: 'Collab_Word' })]);
             setTimeout(light, 0); return b;
         } }] },
         { title: 'Account', items: [{ custom: function () { return big('login', AC.me ? 'Account' : 'Login', function () { AC.login(); }, 'Collab_Login'); } }, { custom: function () { return big('invite', 'Invite', C.invite); } }] },

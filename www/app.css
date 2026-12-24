@@ -881,11 +881,10 @@ body.Narrow .Right_Panel.AI_Wide { width: min(420px, calc(100% - 60px)); }
 .R_Large.Collab_Main { width: 104px; background: color-mix(in srgb, #ff453a 12%, transparent); }
 .R_Large.Collab_Main.On { background: color-mix(in srgb, #34c759 18%, transparent); }
 .R_Large.Collab_Main.Warn { background: color-mix(in srgb, #ffcc00 20%, transparent); }
-.Collab_Say { display: flex; align-items: center; gap: 5px; font-size: 11px; line-height: 1.15; }
-.Collab_Say i { width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; background: #ff453a; }
-.Collab_Say em { font-style: normal; }
-.On > .Collab_Say i { background: #34c759; }
-.Warn > .Collab_Say i { background: #ffcc00; }
+.Collab_Word { font-size: 11px; line-height: 1.15; }
+.Collab_Dot { position: absolute; top: 6px; left: 6px; width: 9px; height: 9px; border-radius: 50%; background: #ff453a; } /* the light sits in the button's top left corner */
+.On > .Collab_Dot { background: #34c759; }
+.Warn > .Collab_Dot { background: #ffcc00; }
 body:not(.Full_Ribbon) .R_Large[data-menu] { width: 68px; }
 .Collab_People { display: flex; align-items: center; gap: 6px; min-width: 200px; }
 .Collab_None { max-width: 210px; font-size: 12px; line-height: 1.4; color: var(--text-dim); }
@@ -897,8 +896,9 @@ body:not(.Full_Ribbon) .R_Large[data-menu] { width: 68px; }
 .Mate_Color { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 0 1px #ffffff40; }
 .Mate_Caret { width: 30px; align-self: stretch; display: flex; align-items: center; justify-content: center; border-radius: 0 7px 7px 0; border-left: 1px solid var(--border); }
 .Mate_Caret .ic { width: 14px; height: 14px; }
-.Full_Ribbon .R_Large.Collab_Main { width: auto; gap: 7px; padding: 0 10px 0 8px; flex-direction: row; }
-.Full_Ribbon .Collab_Say { white-space: nowrap; font-size: 12px; }
+.Full_Ribbon .R_Large.Collab_Main { width: auto; gap: 7px; padding: 0 10px 0 16px; flex-direction: row; }
+.Full_Ribbon .Collab_Word { white-space: nowrap; font-size: 12px; }
+.Full_Ribbon .Collab_Dot { top: 4px; left: 4px; }
 .Full_Ribbon .Mate_Who { min-height: 32px; padding: 0 8px 0 4px; gap: 6px; }
 .Full_Ribbon .Mate_Dots { gap: 3px; }
 .Full_Ribbon .Collab_People .Face { width: 24px; height: 24px; font-size: 11px; }
