@@ -756,7 +756,7 @@
         if (s.ortho && base && r.opts.ortho !== false) {
             if (Math.abs(p.x - base.x) > Math.abs(p.y - base.y)) p.y = base.y; else p.x = base.x;
         }
-        // Drawing Units: what is drawn from a first point gets a length that is a multiple of the chosen one. The direction stays
+        // Snap Settings, length snapping: what is drawn from a first point gets a length that is a multiple of the chosen one. The direction stays
         if (s.lenSnap && base && !r.opts.plain && !r.opts.angleMode) {
             var L = s.lenSnapStep, near1 = function (v) { return Math.round(v / L) * L; }, dx = p.x - base.x, dy = p.y - base.y, far = Math.hypot(dx, dy);
             if (r.opts.sides) { p.x = base.x + near1(dx); p.y = base.y + near1(dy); } // a rectangle: width and height
