@@ -35,7 +35,7 @@ for (let i = 0; i < 10 && !healthy; i++) {
     try {
         const answer = await fetch(address + '/health');
         last = answer.status + ' ' + (await answer.text()).slice(0, 200);
-        healthy = answer.ok && last.includes('"ok":true');
+        healthy = answer.ok && last.includes('"news":true');
     } catch (error) { last = error.message; }
     if (!healthy) { await new Promise((done) => setTimeout(done, 3000)); }
 }

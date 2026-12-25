@@ -1,7 +1,7 @@
 /* Collaboration: several people in the same drawing at the same time.
    Every object, layer and group of the shared drawing is one item on the server (collab-server/). This file compares the
-   drawing with what the server last had and sends only the difference; what others change comes in over one open connection
-   (the stream), together with notifications, chats and the setup of voice calls (chat.js).
+   drawing with what the server last had and sends only the difference; what others change comes in with the news
+   (/poll), together with notifications, chats and the setup of voice calls (chat.js).
    When two people change the same object, the newest change wins. Undo only takes back your own changes. */
 (function () {
     'use strict';
@@ -154,38 +154,31 @@
         };
     });
 
-    // ================= the stream =================
-    var live = null, tries = 0, openT = 0, heard = 0;
+    // ================= news from the server =================
+    // The app asks for news over and over; the server waits with its answer until there is some, 10 seconds at most
+    var live = null, tries = 0, openT = 0, heard = 0, seen_ = { news: null, signal: null, members: '' };
     function connect() {
-        clearTimeout(openT); hangUp();
+        clearTimeout(openT); live = null;
         if (!AC.token || !AC.server || (document.hidden && !C.project && !(A.chat && A.chat.inCall()))) { C.link = false; light(); return; }
-        var stop = new AbortController(), me = live = { stop: stop }, buf = '', dec = new TextDecoder();
-        var url = AC.server + '/stream?dev=' + AC.dev + (C.project ? '&project=' + C.project + '&since=' + (joining ? 0 : since) : '');
-        heard = Date.now();
-        fetch(url, { headers: { authorization: 'Bearer ' + AC.token }, signal: stop.signal, cache: 'no-store' }).then(function (r) {
-            if (live !== me) return;
-            if (r.status === 401) { AC.ask('/me').catch(function () { /* this logs out when it is true */ }); throw 0; }
-            if (r.status === 410) { ended('That collab session has ended.'); return; }
-            if (!r.ok) throw 0;
-            var rd = r.body.getReader();
-            return (function next() {
-                return rd.read().then(function (x) {
-                    if (live !== me) return;
-                    if (x.done) throw 0;
-                    heard = Date.now(); buf += dec.decode(x.value, { stream: true });
-                    var i;
-                    while ((i = buf.indexOf('\n')) >= 0) { var line = buf.slice(0, i); buf = buf.slice(i + 1); if (line) got(JSON.parse(line)); if (live !== me) return; }
-                    return next();
-                });
-            })();
-        }).catch(function () {
-            if (live !== me) return;
-            live = null; C.link = false; light();
-            openT = setTimeout(connect, Math.min(15000, 700 * Math.pow(2, tries++)));
-        });
+        var me = live = {}, project = C.project;
+        seen_.members = '';
+        (function next() {
+            var ask = { news: seen_.news, signal: seen_.signal, members: seen_.members, since: ready ? since : null };
+            AC.ask('/poll', { dev: AC.dev, project: project, seen: ask, quick: !C.link }).then(function (r) {
+                if (live !== me) return;
+                heard = Date.now(); tries = 0; C.why = '';
+                seen_.news = r.seen.news; seen_.signal = r.seen.signal; seen_.members = r.seen.members;
+                if (!C.link) { C.link = true; light(); }
+                r.messages.forEach(function (m) { if (live === me) got(m); });
+                if (live === me) setTimeout(function () { if (live === me) next(); }, r.messages.length ? 100 : 0); // many small changes come as one
+            }).catch(function (e) {
+                if (live !== me) return;
+                live = null; C.link = false; C.why = e.message || ''; light();
+                if (e.status !== 401) openT = setTimeout(connect, Math.min(15000, 700 * Math.pow(2, tries++)));
+            });
+        })();
     }
-    function hangUp() { var x = live; live = null; if (x) x.stop.abort(); }
-    setInterval(function () { if (live && Date.now() - heard > 35000) { C.link = false; light(); connect(); } }, 5000); // the server says something every 12 seconds
+    function hangUp() { clearTimeout(openT); live = null; }
     window.addEventListener('online', function () { tries = 0; if (AC.token) connect(); retry = 0; if (C.project) soon(0); });
     window.addEventListener('offline', function () { C.link = false; light(); });
     var hideT = 0;
@@ -195,13 +188,11 @@
         if (AC.token && (!live || Date.now() - heard > 15000)) { tries = 0; connect(); }
     });
     function got(m) {
-        if (m.t === 'hello') { C.link = true; tries = 0; light(); }
-        else if (m.t === 'items') { if (C.project) { take(m); soon(0); } }
+        if (m.t === 'items') { if (C.project) { take(m); soon(0); } }
         else if (m.t === 'members') { setPeople(m.people); }
         else if (m.t === 'inbox') { setNotes(m.notes); A.chat.inbox(m.chats); }
         else if (m.t === 'signal') { A.chat.signal(m); }
         else if (m.t === 'out') { ended(m.booted ? 'You were removed from the collab session.' : 'You left the collab session.'); }
-        else if (m.t === 'logout') { AC.ask('/me').catch(function () { /* logs out */ }); }
     }
 
     // ================= starting, joining, leaving =================
@@ -271,7 +262,7 @@
     // ================= the lights =================
     C.state = function () {
         if (!C.project) return opening ? { c: 'Warn', words: 'Collab starting\u2026' } : { c: 'Off', words: 'Collab off', more: 'Collab is off' };
-        if (!C.link || C.trouble || !ready) return { c: 'Warn', words: C.trouble && !C.cut ? 'Collab problem' : ready ? 'Collab reconnecting\u2026' : 'Collab connecting\u2026', more: C.trouble || 'Connecting. Your changes are kept and sent when the connection is back' };
+        if (!C.link || C.trouble || !ready) return { c: 'Warn', words: C.trouble && !C.cut ? 'Collab problem' : ready ? 'Collab reconnecting\u2026' : 'Collab connecting\u2026', more: C.trouble || C.why || 'Connecting. Your changes are kept and sent when the connection is back' };
         var n = C.people.filter(function (p) { return p.online; }).length;
         return { c: '', words: 'Collab on' + (n > 1 ? ' \u00b7 ' + n : ''), more: 'Collab is on: ' + (n > 1 ? n + ' people are here' : 'only you are here') };
     };
@@ -421,36 +412,46 @@
         paint('Loading\u2026'); load();
         return w;
     };
-    var asked = {}; // people invited from here in this session
     C.invite = function () {
         if (!AC.me) { AC.login().then(function (me) { if (me) C.invite(); }); return; }
-        var list = h('div', { class: 'People_List' }), w;
+        var list = h('div', { class: 'People_List' }), waiting = [], w, turn = 0;
+        var row = function (p, words, btn) { return h('div', { class: 'People_Row' }, [h('div', { class: 'People_Who' }, [AC.avatar(p), h('span', { text: p.name }), h('em', { text: words })]), btn]); };
         var paint = function () {
             list.innerHTML = '';
-            C.people.forEach(function (p) { if (p.id !== AC.me.id) list.appendChild(h('div', { class: 'People_Row' }, [h('div', { class: 'People_Who' }, [AC.avatar(p), h('span', { text: p.name }), h('em', { text: 'In the session' })])])); });
-            Object.keys(asked).forEach(function (id) { if (asked[id].project === C.project && !C.people.some(function (p) { return p.id === id; })) list.appendChild(h('div', { class: 'People_Row' }, [h('div', { class: 'People_Who' }, [AC.avatar(asked[id]), h('span', { text: asked[id].name }), h('em', { text: 'Invited' })])])); });
+            C.people.forEach(function (p) { if (p.id !== AC.me.id) list.appendChild(row(p, 'In the session', null)); });
+            waiting.forEach(function (p) {
+                if (C.people.some(function (x) { return x.id === p.id; })) return;
+                list.appendChild(row(p, 'Invited', h('button', { class: 'Icon_Button', title: 'Take back the invite for ' + p.name, 'aria-label': 'Take back the invite for ' + p.name, onclick: function () {
+                    this.disabled = true;
+                    AC.ask('/invite/cancel', { project: C.project, id: p.id }).then(function () { A.toast('Invite for ' + p.name + ' taken back'); }, function (e) { A.toast(e.message, 'warn'); }).then(load);
+                } }, [icon('minus')])));
+            });
             if (!list.firstChild) list.appendChild(h('p', { class: 'People_None', text: 'Press + to choose people.' }));
+        };
+        // who was invited and has not answered yet, also from before the app was closed
+        var load = function () {
+            var mine = ++turn;
+            if (!C.project) { waiting = []; paint(); return Promise.resolve(); }
+            return AC.ask('/invite/list', { project: C.project }).then(function (r) { if (mine === turn) { waiting = r.people; paint(); } }).catch(function () { /* the list stays as it was */ });
         };
         w = AC.window('Invite_Window', 'Invite people', [h('p', { class: 'Invite_What', text: 'To work on ' + (C.project ? C.name : A.doc.name) + ' with you.' }), list,
             h('button', { class: 'Invite_Plus', title: 'Add people', 'aria-label': 'Add people', onclick: function () {
-                var skip = {}; C.people.forEach(function (p) { skip[p.id] = true; });
+                var skip = {}; C.people.concat(waiting).forEach(function (p) { skip[p.id] = true; });
                 C.pick('Add people', 'Invite', skip, function (people) {
                     return (C.project ? Promise.resolve(true) : C.start()).then(function (on) {
                         if (!on) throw new Error('Collab could not start. Try again.');
                         return AC.ask('/invite', { project: C.project, ids: people.map(function (p) { return p.id; }) });
-                    }).then(function (r) {
-                        people.forEach(function (p) { asked[p.id] = Object.assign({ project: C.project }, p); });
-                        A.toast(r.sent === 1 ? 'Invite sent' : r.sent + ' invites sent'); if (w.el.isConnected) paint();
-                    });
+                    }).then(function (r) { A.toast(r.sent === 1 ? 'Invite sent' : r.sent + ' invites sent'); load(); });
                 });
-            } }, [icon('plus')])]);
-        paint();
+            } }, [icon('plus')])], function () { clearInterval(t); });
+        var t = setInterval(load, 4000);
+        paint(); load();
     };
 
     // ================= notifications =================
     var known = null;
     function setNotes(list) {
-        var fresh = known && list.filter(function (n) { return !known[n.id + n.at]; })[0];
+        var fresh = list.filter(function (n) { return !known || !known[n.id + n.at]; })[0]; // also the ones that came while the app was closed
         known = {}; list.forEach(function (n) { known[n.id + n.at] = true; });
         C.notes = list; C.badge('#noteBtn', list.length);
         if (fresh) C.tell({ id: fresh.from, name: fresh.name, pic: fresh.pic }, fresh.name, 'invited you to ' + fresh.project, function () { C.answer(fresh); });
@@ -499,7 +500,7 @@
         document.querySelectorAll('.Collab_Login span').forEach(function (s) { s.textContent = AC.me ? 'Account' : 'Login'; });
         var id = AC.me ? AC.me.id : null;
         if (id === wasMe) return;
-        wasMe = id; known = null;
+        wasMe = id; known = null; seen_ = { news: null, signal: null, members: '' };
         if (!id) { if (C.project) drop(); hangUp(); C.link = false; setNotes([]); known = null; A.chat.reset(); light(); return; }
         tries = 0; connect();
     });

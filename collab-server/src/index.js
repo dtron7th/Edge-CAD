@@ -1,7 +1,7 @@
 // The Xuan CAD collaboration server. It runs on Neon Functions, next to the Sozin-X database, and uses the same
 // accounts and sessions tables as the website (made by the account server in Sozin-X-Login).
-// The app sends changes with POST and listens on GET /stream: one JSON object per line, for as long as it is open.
-// Several copies of this server can run at once, so what they share goes through the database; each open stream looks
+// Everything is an ordinary POST. For news the app keeps asking /poll, which waits a while until there is something to tell.
+// Several copies of this server can run at once, so what they share goes through the database; a waiting /poll looks
 // for news a few times a second. Changes made through this same copy are passed on right away.
 import { createHash, randomBytes } from 'node:crypto';
 import pg from 'pg';
@@ -99,10 +99,10 @@ const whoIs = async (request) => {
 const PIC = `CASE WHEN a.picture = '' THEN 0 ELSE floor(extract(epoch FROM a.updated_at))::bigint END`;
 const account = async (id) => (await q(`SELECT a.id, a.name, ${PIC}::float8 AS pic FROM accounts a WHERE a.id = $1`, [id]))[0];
 
-// ---------- open streams ----------
-const streams = new Set();
-const wakeAccounts = (ids) => { for (const s of streams) { if (ids.includes(s.me)) { s.wake(); } } };
-const wakeProject = (id) => { for (const s of streams) { if (s.project === id) { s.wake(); } } };
+// ---------- apps waiting for news ----------
+const waiters = new Set();
+const wakeAccounts = (ids) => { for (const s of waiters) { if (ids.includes(s.me)) { s.wake(); } } };
+const wakeProject = (id) => { for (const s of waiters) { if (s.project === id) { s.wake(); } } };
 // tells people that their notifications or chats changed
 const news = async (ids, db = pool) => {
     if (!ids.length) { return; }
@@ -173,74 +173,74 @@ const inbox = async (me) => {
     return { t: 'inbox', notes, chats };
 };
 
-// ---------- the stream ----------
-const openStream = async (request, me) => {
-    const token = bearer(request), url = new URL(request.url), dev = device(url.searchParams.get('dev'));
-    let project = url.searchParams.get('project') || null, since = Number(url.searchParams.get('since')) || 0;
-    if (project) { await inProject(me, project); }
-    const encoder = new TextEncoder();
-    let closed = false, timer = 0, busy = false, again = false, seenNews = null, members = '', lastSignal = null, beat = 0, sent = 0, out = null, others = false;
-    const send = (data) => { if (!closed) { sent = Date.now(); out.enqueue(encoder.encode(JSON.stringify(data) + '\n')); } };
-    const me_ = { me, project, wake: () => { again = true; clearTimeout(timer); if (!busy) { run(); } } };
-    const stop = () => {
-        if (closed) { return; }
-        closed = true; clearTimeout(timer); streams.delete(me_);
-        if (![...streams].some((s) => s.me === me)) {               // gone: don't leave the online dot green
-            pool.query(`UPDATE xc_presence SET last_seen = now() - interval '1 hour' WHERE account_id = $1`, [me]).catch(() => {});
-            if (project) { pool.query(`UPDATE xc_members SET last_seen = now() - interval '1 hour', cursor = NULL WHERE project_id = $1 AND account_id = $2`, [project, me]).then(() => wakeProject(project)).catch(() => {}); }
+// ---------- news for the app ----------
+// The app asks "anything new since ...?" and this waits up to HOLD ms until there is. What was already seen comes from the app,
+// so nothing is lost when an answer doesn't arrive: the next question asks for the same again.
+const HOLD = 10000, NOBODY = '00000000-0000-0000-0000-000000000000';
+const look = async (me, dev, project, seen) => {
+    const out = [], now = { ...seen };
+    let others = false;
+    const state = (await q(`SELECT (SELECT news FROM xc_presence WHERE account_id = $1)::float8 AS news, (SELECT coalesce(max(id), 0) FROM xc_signals WHERE to_id = $1)::float8 AS signal,
+        (SELECT rev FROM xc_projects WHERE id = $2)::float8 AS rev`, [me, project]))[0];
+    if (state.news !== seen.news) { out.push(await inbox(me)); now.news = state.news; }
+    if (seen.signal === null) { now.signal = state.signal; }
+    else {
+        for (const s of await q('SELECT id::float8 AS id, body FROM xc_signals WHERE to_id = $1 AND to_dev = $2 AND id > $3 ORDER BY id', [me, dev, seen.signal])) { out.push({ t: 'signal', ...JSON.parse(s.body) }); now.signal = s.id; }
+    }
+    if (project) {
+        const people = await q(`SELECT a.id, a.name, ${PIC}::float8 AS pic, m.color, m.cursor, (m.last_seen > now() - make_interval(secs => $2)) AS online, (p.owner_id = a.id) AS owner
+            FROM xc_members m JOIN accounts a ON a.id = m.account_id JOIN xc_projects p ON p.id = m.project_id WHERE m.project_id = $1 AND NOT m.booted ORDER BY m.joined_at`, [project, ONLINE_SECONDS]);
+        if (me !== NOBODY && !people.some((p) => p.id === me)) {
+            const was = await q('SELECT booted FROM xc_members WHERE project_id = $1 AND account_id = $2', [project, me]);
+            out.push({ t: 'out', booted: !!(was[0] && was[0].booted) });
+        } else {
+            others = people.some((p) => p.id !== me && p.online);
+            if (seen.since === null || state.rev > seen.since) {
+                // rev was read before the items, so nothing can be missed; an item that arrives twice does no harm
+                const items = await q(`SELECT key AS k, data AS v, rev::float8 AS r FROM xc_items WHERE project_id = $1 AND rev > $2 ${seen.since ? '' : 'AND data IS NOT NULL'} ORDER BY ord`, [project, seen.since || 0]);
+                out.push({ t: 'items', rev: state.rev, items }); now.since = state.rev;
+            }
+            const members = hash(JSON.stringify(people)).slice(0, 16);
+            if (members !== seen.members) { now.members = members; out.push({ t: 'members', people: people.map((p) => ({ ...p, cursor: p.cursor ? JSON.parse(p.cursor) : null })) }); }
         }
-    };
-    const end = () => { if (!closed) { stop(); try { out.close(); } catch { /* already closed */ } } };
-    const tick = async () => {
-        const now = Date.now();
-        if (now - beat > 8000) {
-            beat = now;
-            const ok = await q(`WITH s AS (SELECT 1 FROM sessions WHERE token_hash = $2 AND expires_at > now())
-                INSERT INTO xc_presence (account_id, last_seen) SELECT $1, now() FROM s ON CONFLICT (account_id) DO UPDATE SET last_seen = now() RETURNING 1`, [me, token]);
-            if (!ok.length) { known.delete(token); send({ t: 'logout' }); end(); return; }
-            if (project) { await q('UPDATE xc_members SET last_seen = now() WHERE project_id = $1 AND account_id = $2 AND NOT booted', [project, me]); }
-            if (Math.random() < 0.01) { tidy(); }
-        }
-        const state = (await q(`SELECT (SELECT news FROM xc_presence WHERE account_id = $1)::float8 AS news, (SELECT coalesce(max(id), 0) FROM xc_signals WHERE to_id = $1)::float8 AS signal,
-            (SELECT rev FROM xc_projects WHERE id = $2)::float8 AS rev`, [me, project]))[0];
-        if (state.news !== seenNews) { send(await inbox(me)); seenNews = state.news; }
-        if (lastSignal === null) { lastSignal = state.signal; }
-        else if (state.signal > lastSignal) {
-            for (const s of await q('SELECT id::float8 AS id, body FROM xc_signals WHERE to_id = $1 AND to_dev = $2 AND id > $3 ORDER BY id', [me, dev, lastSignal])) { send({ t: 'signal', ...JSON.parse(s.body) }); }
-            lastSignal = state.signal;
-        }
-        if (project) {
-            const people = await q(`SELECT a.id, a.name, ${PIC}::float8 AS pic, m.color, m.cursor, (m.last_seen > now() - make_interval(secs => $2)) AS online, (p.owner_id = a.id) AS owner
-                FROM xc_members m JOIN accounts a ON a.id = m.account_id JOIN xc_projects p ON p.id = m.project_id WHERE m.project_id = $1 AND NOT m.booted ORDER BY m.joined_at`, [project, ONLINE_SECONDS]);
-            if (!people.some((p) => p.id === me)) {
-                const was = await q('SELECT booted FROM xc_members WHERE project_id = $1 AND account_id = $2', [project, me]);
-                send({ t: 'out', booted: !!(was[0] && was[0].booted) }); project = me_.project = null;
-            } else {
-                others = people.some((p) => p.id !== me && p.online);
-                if (state.rev > since || first) {
-                    // rev was read before the items, so nothing can be missed; an item that arrives twice does no harm
-                    const items = await q(`SELECT key AS k, data AS v, rev::float8 AS r FROM xc_items WHERE project_id = $1 AND rev > $2 ${since ? '' : 'AND data IS NOT NULL'} ORDER BY ord`, [project, since]);
-                    send({ t: 'items', first, rev: state.rev, items }); since = state.rev; first = false;
-                }
-                const text = JSON.stringify(people);
-                if (text !== members) { members = text; send({ t: 'members', people: people.map((p) => ({ ...p, cursor: p.cursor ? JSON.parse(p.cursor) : null })) }); }
+    }
+    return { messages: out, seen: now, others };
+};
+const beats = new Map();       // who was marked as online, and when
+const beat = async (me, project) => {
+    const key = me + ' ' + project;
+    if (Date.now() - (beats.get(key) || 0) < 8000) { return; }
+    if (beats.size > 5000) { beats.clear(); }
+    beats.set(key, Date.now());
+    await q('INSERT INTO xc_presence (account_id, last_seen) VALUES ($1, now()) ON CONFLICT (account_id) DO UPDATE SET last_seen = now()', [me]);
+    if (project) { await q('UPDATE xc_members SET last_seen = now() WHERE project_id = $1 AND account_id = $2 AND NOT booted', [project, me]); }
+    if (Math.random() < 0.01) { tidy(); }
+};
+const poll = async (request, body) => {
+    const me = await whoIs(request), dev = device(body.dev), project = body.project ? uuid(body.project) : null, got = body.seen && typeof body.seen === 'object' ? body.seen : {};
+    limit(me, 'poll', 900);
+    const number = (v) => (Number.isFinite(v) ? v : null);
+    const seen = { news: number(got.news), signal: number(got.signal), since: number(got.since), members: typeof got.members === 'string' ? got.members : '' };
+    const until = Date.now() + (body.quick === true ? 0 : HOLD), waiting = { me, project, wake: () => {} };
+    let woken = false;
+    waiting.wake = () => { woken = true; };
+    waiters.add(waiting);
+    try {
+        for (;;) {
+            woken = false;
+            await beat(me, project);
+            const { others, ...answer } = await look(me, dev, project, seen);
+            seen.signal = answer.seen.signal;
+            if (answer.messages.length || Date.now() >= until) { return answer; }
+            if (!woken) {
+                await new Promise((go) => {
+                    const t = setTimeout(go, Math.min(others ? 250 : project ? 1000 : 2500, Math.max(50, until - Date.now())));
+                    waiting.wake = () => { clearTimeout(t); go(); };
+                });
+                waiting.wake = () => { woken = true; };
             }
         }
-        if (Date.now() - sent > 12000) { send({ t: 'ping' }); }
-    };
-    let first = !since, fails = 0;
-    const run = async () => {
-        busy = true;
-        do {
-            again = false;
-            try { await tick(); fails = 0; } catch (error) { console.error('stream:', error.message); if (++fails > 4) { end(); } }
-        } while (again && !closed);
-        busy = false;
-        if (!closed) { timer = setTimeout(run, fails ? 2000 : project ? (others ? 250 : 1200) : 3000); }
-    };
-    streams.add(me_);
-    return new Response(new ReadableStream({ start(controller) { out = controller; send({ t: 'hello' }); run(); }, cancel() { stop(); } }),
-        { headers: { ...HEADERS, 'content-type': 'application/x-ndjson', 'cache-control': 'no-store, no-transform' } });
+    } finally { waiters.delete(waiting); }
 };
 const tidy = () => {
     pool.query(`DELETE FROM xc_signals WHERE created_at < now() - interval '2 minutes'`).catch(() => {});
@@ -250,6 +250,7 @@ const tidy = () => {
 
 // ---------- requests ----------
 const routes = {
+    '/poll': poll,
     // logging in to the app: the website, where this person is logged in, asks for a one-time code for the app that opened it.
     // The code only works together with a secret that never leaves the app, so a code or link that reaches anyone else is useless.
     '/grant': async (request, body) => {
@@ -371,6 +372,17 @@ const routes = {
             ON CONFLICT (project_id, to_id) DO UPDATE SET from_id = $2, created_at = now() RETURNING to_id`, [p.id, me, ids]);
         await news(sent.map((r) => r.to_id)); wakeAccounts(sent.map((r) => r.to_id));
         return { sent: sent.length };
+    },
+    '/invite/list': async (request, body) => {
+        const me = await whoIs(request), p = await inProject(me, body.project);
+        limit(me, 'invites', 60);
+        return { people: await q(`SELECT a.id, a.name, ${PIC}::float8 AS pic FROM xc_invites i JOIN accounts a ON a.id = i.to_id WHERE i.project_id = $1 ORDER BY i.created_at`, [p.id]) };
+    },
+    '/invite/cancel': async (request, body) => {
+        const me = await whoIs(request), p = await inProject(me, body.project), id = uuid(body.id);
+        const gone = await q('DELETE FROM xc_invites WHERE project_id = $1 AND to_id = $2 RETURNING 1', [p.id, id]);
+        if (gone.length) { await news([id]); wakeAccounts([id]); }
+        return { ok: true };
     },
     '/invite/answer': async (request, body) => {
         const me = await whoIs(request), id = uuid(body.id);
@@ -540,11 +552,9 @@ export default {
             const path = new URL(request.url).pathname.replace(/\/+$/, '') || '/';
             if (!process.env.DATABASE_URL) { throw new Error('DATABASE_URL is missing'); }
             await prepare();
-            if (request.method === 'GET' && path === '/health') { await q('SELECT 1'); return reply(200, { ok: true }); }
-            if (request.method === 'GET' && path === '/stream') {
-                const me = await whoIs(request);
-                limit(me, 'stream', 60);
-                return await openStream(request, me);
+            if (request.method === 'GET' && path === '/health') {
+                await look(NOBODY, 'health00', NOBODY, { news: null, signal: 0, since: null, members: '' });   // the queries for news also work on this database
+                return reply(200, { ok: true, news: true });
             }
             const route = request.method === 'POST' && Object.hasOwn(routes, path) ? routes[path] : null;
             if (!route) { throw new Refused(404, 'Not found.'); }
