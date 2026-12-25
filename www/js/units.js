@@ -9,8 +9,8 @@
     U.TYPES = { decimal: 'Decimal', scientific: 'Scientific', engineering: 'Engineering', architectural: 'Architectural', fractional: 'Fractional' };
     // the grid and snap each system starts with; what you set is kept for each system
     U.START = {
-        metric: { lenUnit: 'mm', gridSpacing: 10, gridMajor: 5, gridUnit: 'mm', snapSpacing: 5, snapY: 5, snapUnit: 'mm' },
-        imperial: { lenUnit: 'in', gridSpacing: 25.4, gridMajor: 12, gridUnit: 'ft', snapSpacing: 12.7, snapY: 12.7, snapUnit: 'in' }
+        metric: { lenUnit: 'mm', gridSpacing: 10, gridMajor: 5, gridUnit: 'mm', snapSpacing: 5, snapY: 5, snapUnit: 'mm', lenSnapStep: 1 },
+        imperial: { lenUnit: 'in', gridSpacing: 25.4, gridMajor: 12, gridUnit: 'ft', snapSpacing: 12.7, snapY: 12.7, snapUnit: 'in', lenSnapStep: 25.4 / 16 }
     };
     var S = function () { return A.settings; };
     U.imperial = function () { return S().system === 'imperial'; };
@@ -62,6 +62,11 @@
         var v = mm / U.MM[unit], n = v * 64;
         if (unit === 'in' && U.fractions() && Math.abs(n - Math.round(n)) < 1e-6) return fraction(Math.round(n), 64);
         return String(+v.toFixed(6));
+    };
+    // a length for an input box, in the chosen units and style, without useless zeros
+    U.short = function (mm) {
+        var t = U.format(mm, 6);
+        return U.fractions() ? t : t.replace(/(\.\d*?)0+(?=$|E|")/, '$1').replace(/\.(?=$|E|")/, '');
     };
     U.setSystem = function (name) {
         var s = S(); if (s.system === name) return;

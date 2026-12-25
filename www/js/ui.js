@@ -230,7 +230,7 @@
         View: [
             { label: 'Zoom Extents', icon: 'zoomext', cmd: 'ZOOMEXTENTS' }, { label: 'Zoom Window', icon: 'zoomwin', cmd: 'ZOOMWINDOW' },
             { label: 'Zoom In', icon: 'zoomin', cmd: 'ZOOMIN' }, { label: 'Zoom Out', icon: 'zoomout', cmd: 'ZOOMOUT' }, { label: 'Pan', icon: 'pan', cmd: 'PAN' }, '-',
-            { label: 'Grid', icon: 'grid', cmd: 'GRID', key: 'F7', check: 'grid' }, { label: 'Snap', icon: 'snap', cmd: 'SNAP', key: 'F9', check: 'snap' }, { label: 'Snap Settings\u2026', icon: 'snap', cmd: 'DSETTINGS' },
+            { label: 'Grid', icon: 'grid', cmd: 'GRID', key: 'F7', check: 'grid' }, { label: 'Snap', icon: 'snap', cmd: 'SNAP', key: 'F9', check: 'snap' }, { label: 'Snap Settings\u2026', icon: 'magnet', cmd: 'DSETTINGS' }, { label: 'Drawing Units\u2026', icon: 'units', cmd: 'UNITS' },
             { label: 'Ortho', icon: 'ortho', cmd: 'ORTHO', key: 'F8', check: 'ortho' }, { label: 'Object Snap', icon: 'osnap', cmd: 'OSNAP', key: 'F3', check: 'osnap' },
             { label: 'Lineweight display', icon: 'lwt', cmd: 'LWDISPLAY', check: 'lwt' },
             { label: 'Smooth zoom & pan', icon: 'pan', fn: function () { A.settings.smoothView = !A.settings.smoothView; A.saveSettings(); A.stopViewMotion(true); A.toast('Smooth zoom & pan ' + (A.settings.smoothView ? 'on' : 'off')); }, check: 'smoothView' }, '-',
@@ -362,7 +362,7 @@
                 { col: [['ZOOMIN', 'Zoom In', 'zoomin'], ['ZOOMOUT', 'Zoom Out', 'zoomout'], ['PAN', 'Pan', 'pan']] }
             ] },
             { title: 'Drawing Aids', items: [
-                { toggle: 'grid', cmd: 'GRID', label: 'Grid', icon: 'grid' }, { toggle: 'snap', cmd: 'SNAP', label: 'Snap', icon: 'snap' }, { large: 'DSETTINGS', label: 'Snap Settings', icon: 'units' },
+                { toggle: 'grid', cmd: 'GRID', label: 'Grid', icon: 'grid' }, { toggle: 'snap', cmd: 'SNAP', label: 'Snap', icon: 'snap' }, { large: 'DSETTINGS', label: 'Snap Settings', icon: 'magnet' }, { large: 'UNITS', label: 'Drawing Units', icon: 'units' },
                 { toggle: 'ortho', cmd: 'ORTHO', label: 'Ortho', icon: 'ortho' }, { toggle: 'osnap', cmd: 'OSNAP', label: 'Object Snap', icon: 'osnap' },
                 { toggle: 'lwt', cmd: 'LWDISPLAY', label: 'Lineweight', icon: 'lwt' },
                 { custom: function () { return h('div', { class: 'R_Col' }, [numField('Grid', 'gridSpacing'), numField('Snap', 'snapSpacing'), numField('LT scale', 'ltscale')]); } }
@@ -598,6 +598,7 @@
         $('#viewport').hidden = s;
         if (s && UI.full) UI.leaveFull();
         if (s && snapOpen) UI.snapSettings(false);
+        if (s && unitsOpen) UI.drawingUnits(false);
         $('#ribbon').hidden = noRibbon();
         if (s) buildSettings();
         buildTabs();
@@ -991,6 +992,9 @@
     function buildStatus() {
         var s = $('#statusToggles');
         s.innerHTML = '';
+        var ub = h('button', { class: 'Status_Toggle' + (A.settings.lenSnap ? ' On' : '') + (unitsOpen ? ' Window_Open' : ''), id: 'unitsButton', title: 'Drawing units: imperial or metric, format, and snap to the nearest length', 'aria-haspopup': 'dialog' }, [icon('units'), h('span', { text: 'UNITS' })]);
+        ub.addEventListener('click', function () { UI.drawingUnits(); });
+        s.appendChild(ub);
         [['grid', 'GRID', 'grid', 'F7'], ['snap', 'SNAP', 'snap', 'F9'], ['ortho', 'ORTHO', 'ortho', 'F8'], ['osnap', 'OSNAP', 'osnap', 'F3'], ['lwt', 'LWDISPLAY', 'lwt', '']].forEach(function (t) {
             var b = h('button', { class: 'Status_Toggle' + (A.settings[t[0]] ? ' On' : ''), title: t[1] + (t[3] ? ' (' + t[3] + ')' : '') }, [icon(t[2]), h('span', { text: t[0] === 'lwt' ? 'LWT' : t[1] })]);
             if (t[0] === 'snap') { b.id = 'snapButton'; b.title = 'Snap settings (F9 turns snap on and off)'; b.setAttribute('aria-haspopup', 'dialog'); b.classList.toggle('Window_Open', snapOpen); b.addEventListener('click', function () { UI.snapSettings(); }); }
@@ -1052,7 +1056,7 @@
             setRow('Major line every', 'Draw a darker line every N grid lines', numIn('gridMajor', 1, 1)),
             setRow('Snap to grid', 'Cursor jumps to the snap spacing (F9)', sw('snap')),
             setRow('Snap spacing', '', numIn('snapSpacing', 0.0001)),
-            setRow('Units', 'Metric or imperial, and how lengths are written', h('button', { class: 'Button', text: 'Snap Settings', onclick: function () { UI.snapSettings(true); } })),
+            setRow('Units', 'Metric or imperial, and how lengths are written', h('button', { class: 'Button', text: 'Drawing Units', onclick: function () { UI.drawingUnits(true); } })),
             setRow('Ortho', 'Keep lines horizontal or vertical (F8)', sw('ortho')),
             setRow('Object snap', 'Snap to endpoints, midpoints, centers... (F3)', sw('osnap')),
             setRow('Lineweight display', 'Show line widths on screen', sw('lwt')),
@@ -1230,6 +1234,7 @@
     }
     function placeFloats() {
         if (snapOpen) floats.snapAt.place();
+        if (unitsOpen) floats.unitsAt.place();
         if (!UI.full) return;
         if (!$('#fullBar').hidden) floats.barAt.place();
         if (propsOpen) floats.propsAt.place();
@@ -1258,6 +1263,8 @@
         floating('aiAt', { el: '#aiWindow', handle: '#aiHeader', start: { dx: 'right', dy: 'bottom' }, tall: true });
         floating('barAt', { el: '#fullBar', handle: '#fullBar', start: { dx: 'mid', dy: 'top' }, bar: true });
         floating('snapAt', { el: '#snapWindow', handle: '#snapHandle', start: { dx: 'right', dy: 'bottom' }, always: true, tall: true });
+        floating('unitsAt', { el: '#unitsWindow', handle: '#unitsHandle', start: { dx: 'right', dy: 'bottom' }, always: true, tall: true });
+        $('#unitsClose').addEventListener('click', function () { UI.drawingUnits(false); });
         $('#snapClose').addEventListener('click', function () { UI.snapSettings(false); });
         $('#fullProps').addEventListener('click', function () { UI.propsWindow(); });
         $('#fullBarBtn').addEventListener('click', function () { A.settings.fullBar = !A.settings.fullBar; A.saveSettings(); showWindows(); });
@@ -1266,20 +1273,31 @@
         window.addEventListener('resize', function () { setTimeout(placeFloats, 300); }); // after the UI Scale has settled
     }
 
-    // ================= Snap Settings window: grid lines, snap, units =================
-    var snapOpen = false, snapSync = [];
+    // ================= Drawing Units and Snap Settings windows =================
+    var snapOpen = false, snapSync = [], unitsOpen = false, unitsSync = [];
     UI.snapSettings = function (on) {
         snapOpen = on == null ? !snapOpen : on;
+        if (snapOpen && unitsOpen) UI.drawingUnits(false);
         if (snapOpen && A.tab === 'settings') { UI.settingsOpen = false; A.tab = 'doc'; showCenter(); }
         var w = $('#snapWindow'); w.hidden = !snapOpen;
         if (snapOpen) { if (!snapSync.length) buildSnap(); syncSnap(); floats.snapAt.place(); }
         buildStatus();
     };
     UI.snapSettingsOpen = function () { return snapOpen; };
-    function syncSnap() { if (snapOpen) snapSync.forEach(function (f) { f(); }); }
+    UI.drawingUnits = function (on) {
+        unitsOpen = on == null ? !unitsOpen : on;
+        if (unitsOpen && snapOpen) UI.snapSettings(false);
+        if (unitsOpen && A.tab === 'settings') { UI.settingsOpen = false; A.tab = 'doc'; showCenter(); }
+        $('#unitsWindow').hidden = !unitsOpen;
+        if (unitsOpen) { if (!unitsSync.length) buildUnits(); syncSnap(); floats.unitsAt.place(); }
+        buildStatus();
+    };
+    UI.drawingUnitsOpen = function () { return unitsOpen; };
+    function syncSnap() { (snapOpen ? snapSync : unitsOpen ? unitsSync : []).forEach(function (f) { f(); }); }
     function unitsChanged() { A.saveSettings(); buildRibbon(); renderProps(); renderPrompt(); A.redraw(); }
-    function buildSnap() {
-        var s = A.settings, un = A.units, body = $('#snapBody');
+    // what both windows are made of. sync: gets a function for each control that shows the current setting
+    function settingsKit(body, sync) {
+        var s = A.settings, un = A.units;
         var keep = function (e) { e.stopPropagation(); if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.target.blur(); };
         body.addEventListener('keydown', keep);
         var row = function (label, ctl, cls) { return h('div', { class: 'Snap_Row' + (cls ? ' ' + cls : '') }, [h('label', { text: label }), h('div', { class: 'Snap_Ctl' }, [].concat(ctl))]); };
@@ -1287,7 +1305,7 @@
         var pick = function (label, list, get, set) { // list(): [[value, words], ...]
             var el = h('select', { 'aria-label': label }), was = '';
             el.addEventListener('change', function () { set(el.value); unitsChanged(); });
-            snapSync.push(function () {
+            sync.push(function () {
                 var l = list(), k = JSON.stringify(l);
                 if (k !== was) { was = k; el.innerHTML = ''; l.forEach(function (o) { el.appendChild(h('option', { value: String(o[0]), text: o[1] })); }); }
                 el.value = String(get()); el.disabled = l.length < 2;
@@ -1297,7 +1315,7 @@
         var flip = function (key, label) {
             var b = h('button', { class: 'Switch', role: 'switch', 'aria-label': label });
             b.addEventListener('click', function () { s[key] = !s[key]; if (key === 'snapEqual') s.snapY = s.snapSpacing; A.saveSettings(); A.redraw(); });
-            snapSync.push(function () { b.classList.toggle('On', !!s[key]); b.setAttribute('aria-checked', String(!!s[key])); });
+            sync.push(function () { b.classList.toggle('On', !!s[key]); b.setAttribute('aria-checked', String(!!s[key])); });
             return b;
         };
         // a length: the number, and the unit it counts in. Choosing another unit keeps the number: 1 in becomes 1 ft
@@ -1305,7 +1323,7 @@
             var i = h('input', { type: 'text', 'aria-label': label });
             i.addEventListener('focus', function () { i.select(); });
             i.addEventListener('change', function () { var v = un.parse(i.value, s[unitKey]); if (v > 0) set(v); A.saveSettings(); A.redraw(); });
-            snapSync.push(function () { i.value = un.inUnit(get(), s[unitKey]); i.inputMode = un.imperial() ? 'text' : 'decimal'; i.disabled = !!(off && off()); });
+            sync.push(function () { i.value = un.inUnit(get(), s[unitKey]); i.inputMode = un.imperial() ? 'text' : 'decimal'; i.disabled = !!(off && off()); });
             return i;
         };
         var unitOf = function (label, unitKey, keys) {
@@ -1315,22 +1333,61 @@
         };
 
         // units
-        var seg = h('div', { class: 'Snap_Seg', role: 'group', 'aria-label': 'Units' }, [['metric', 'Metric'], ['imperial', 'Imperial']].map(function (o) {
+        var seg = h('div', { class: 'Snap_Seg', role: 'group', 'aria-label': 'Units' }, [['imperial', 'Imperial'], ['metric', 'Metric']].map(function (o) {
             var b = h('button', { text: o[1] });
             b.addEventListener('click', function () { un.setSystem(o[0]); unitsChanged(); });
-            snapSync.push(function () { b.classList.toggle('On', s.system === o[0]); b.setAttribute('aria-pressed', String(s.system === o[0])); });
+            sync.push(function () { b.classList.toggle('On', s.system === o[0]); b.setAttribute('aria-pressed', String(s.system === o[0])); });
             return b;
         }));
-        var sample = h('b', { class: 'Snap_Sample' });
-        snapSync.push(function () { sample.textContent = E.len(un.imperial() ? 18.75 * 25.4 : 1234.5) + (un.feet() ? '' : ' ' + un.unit()); });
-        part('Units', [row('System', seg),
-            row('Type', pick('Type', function () { return Object.keys(un.TYPES).map(function (k) { return [k, un.TYPES[k]]; }); }, function () { return s.lenType; }, un.setType)),
-            row('Show lengths in', pick('Show lengths in', function () { return un.feet() ? [['x', 'Feet and inches']] : un.LIST[s.system].map(function (u) { return [u, un.NAMES[u]]; }); }, function () { return un.feet() ? 'x' : s.lenUnit; }, function (u) { s.lenUnit = u; })),
-            row('Precision', pick('Precision', function () {
+        var type = pick('Type', function () { return Object.keys(un.TYPES).map(function (k) { return [k, un.TYPES[k]]; }); }, function () { return s.lenType; }, un.setType);
+        var shown = pick('Show lengths in', function () { return un.feet() ? [['x', 'Feet and inches']] : un.LIST[s.system].map(function (u) { return [u, un.NAMES[u]]; }); }, function () { return un.feet() ? 'x' : s.lenUnit; }, function (u) { s.lenUnit = u; });
+        var precision = pick('Precision', function () {
                 if (un.fractions()) return [1, 2, 4, 8, 16, 32, 64].map(function (d) { return [d, d === 1 ? 'Whole' : '1/' + d]; });
                 return [0, 1, 2, 3, 4, 5, 6, 7, 8].map(function (d) { return [d, (0).toFixed(d) + (s.lenType === 'scientific' ? 'E+01' : '')]; });
-            }, function () { return un.fractions() ? s.fracDen : s.precision; }, function (v) { if (un.fractions()) s.fracDen = +v; else s.precision = +v; })),
-            row('Example', sample)]);
+            }, function () { return un.fractions() ? s.fracDen : s.precision; }, function (v) { if (un.fractions()) s.fracDen = +v; else s.precision = +v; });
+        var sample = h('b', { class: 'Snap_Sample' });
+        sync.push(function () { sample.textContent = E.len(un.imperial() ? 18.75 * 25.4 : 1234.5) + (un.feet() ? '' : ' ' + un.unit()); });
+        return { row: row, part: part, pick: pick, flip: flip, length: length, unitOf: unitOf, seg: seg, type: type, shown: shown, precision: precision, sample: sample };
+    }
+    // like SketchUp's: the units, how lengths are written, and the length that drawing snaps to
+    function buildUnits() {
+        var s = A.settings, un = A.units, K = settingsKit($('#unitsBody'), unitsSync);
+        K.part('System', [K.seg]);
+        var list = h('div', { class: 'Units_Types', role: 'radiogroup', 'aria-label': 'Format' });
+        ['architectural', 'decimal', 'engineering', 'fractional', 'scientific'].forEach(function (t) {
+            var eg = h('span'), b = h('button', { role: 'radio' }, [h('i'), h('b', { text: un.TYPES[t] }), eg]);
+            b.addEventListener('click', function () { un.setType(t); unitsChanged(); });
+            unitsSync.push(function () {
+                var on = s.lenType === t, was = s.lenType, feet = t === 'architectural' || t === 'engineering';
+                s.lenType = t; eg.textContent = E.len(un.imperial() || feet ? 18.75 * 25.4 : 1234.5) + (feet ? '' : ' ' + un.unit()); s.lenType = was; // an example of each
+                b.classList.toggle('On', on); b.setAttribute('aria-checked', String(on));
+            });
+            list.appendChild(b);
+        });
+        K.part('Format', [list, K.row('Show lengths in', K.shown), K.row('Precision', K.precision)]);
+
+        var on = K.flip('lenSnap', 'Length snapping'), i = h('input', { type: 'text', 'aria-label': 'Snap to the nearest', autocomplete: 'off', spellcheck: 'false' }), note = h('p', { class: 'Units_Note', role: 'status' }), bad = false;
+        i.addEventListener('focus', function () { i.select(); });
+        i.addEventListener('change', function () { // typed in the chosen units and format; other units work with their name, like 2cm
+            var v = un.parse(i.value);
+            bad = !(v >= 0.001);
+            if (!bad) { s.lenSnapStep = v; s.lenSnap = true; }
+            A.saveSettings(); A.redraw();
+        });
+        unitsSync.push(function () {
+            var L = s.lenSnapStep, u = un.feet() ? '' : ' ' + un.unit();
+            i.value = un.short(L); i.inputMode = un.imperial() ? 'text' : 'decimal';
+            note.classList.toggle('Bad', bad);
+            note.textContent = bad ? 'That is not a length. Try ' + (un.feet() ? '1/2", 6" or 1\'' : un.imperial() ? '1/2, 0.25 or 1ft' : '5, 2.5 or 1cm') + '.'
+                : s.lenSnap ? 'What you draw is ' + [1, 2, 3].map(function (n) { return un.short(L * n); }).join(', ') + '\u2026' + u + ' long.' : 'Off: lengths are free. Type a value to turn it on.';
+            bad = false;
+        });
+        K.part('Snap to the nearest', [K.row('Length snapping', on), K.row('Snap to the nearest', [i, unitTag()]), note]);
+        function unitTag() { var t = h('span', { class: 'Units_Tag' }); unitsSync.push(function () { t.textContent = un.label(); }); return t; }
+    }
+    function buildSnap() {
+        var s = A.settings, un = A.units, K = settingsKit($('#snapBody'), snapSync), row = K.row, part = K.part, flip = K.flip, length = K.length, unitOf = K.unitOf;
+        part('Units', [row('System', K.seg), row('Type', K.type), row('Show lengths in', K.shown), row('Precision', K.precision), row('Example', K.sample)]);
 
         // grid lines
         var count = h('input', { type: 'number', min: 1, max: 100, step: 1, inputmode: 'numeric', 'aria-label': 'Minor squares in a major square' });

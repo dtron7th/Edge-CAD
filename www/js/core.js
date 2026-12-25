@@ -18,7 +18,7 @@
 
     // ---------- settings ----------
     App.defaults = {
-        grid: true, gridSpacing: 10, gridMajor: 5, gridUnit: 'mm', gridMinorOn: true, gridMajorOn: true, snap: false, snapSpacing: 5, snapY: 5, snapEqual: true, snapUnit: 'mm',
+        grid: true, gridSpacing: 10, gridMajor: 5, gridUnit: 'mm', gridMinorOn: true, gridMajorOn: true, snap: false, snapSpacing: 5, snapY: 5, snapEqual: true, snapUnit: 'mm', lenSnap: false, lenSnapStep: 1,
         system: 'metric', lenType: 'decimal', lenUnit: 'mm', fracDen: 16, ortho: false, osnap: true,
         smoothView: false, osnapModes: { end: true, mid: true, cen: true, quad: true, int: true, node: true, nea: false },
         lwt: true, precision: 2, ltscale: 1, textH: 2.5, dimH: 2.5, hatchScale: 1, hatchPattern: 'ANSI31',
@@ -30,6 +30,7 @@
         var s = {};
         try { s = JSON.parse(localStorage.getItem('edgecad.settings') || '{}'); } catch (e) { s = {}; }
         App.settings = Object.assign({}, JSON.parse(JSON.stringify(App.defaults)), s);
+        if (s.lenSnapStep == null && s.system === 'imperial') App.settings.lenSnapStep = 25.4 / 16;
         if (s.snapSpacing && !s.snapY) App.settings.snapY = s.snapSpacing; // from before X and Y could differ
         App.settings.osnapModes = Object.assign({}, App.defaults.osnapModes, s.osnapModes || {});
     };
@@ -753,6 +754,13 @@
         var p = { x: raw.x, y: raw.y }, base = r.opts.base;
         if (s.ortho && base && r.opts.ortho !== false) {
             if (Math.abs(p.x - base.x) > Math.abs(p.y - base.y)) p.y = base.y; else p.x = base.x;
+        }
+        // Drawing Units: what is drawn from a first point gets a length that is a multiple of the chosen one. The direction stays
+        if (s.lenSnap && base && !r.opts.plain && !r.opts.angleMode) {
+            var L = s.lenSnapStep, near1 = function (v) { return Math.round(v / L) * L; }, dx = p.x - base.x, dy = p.y - base.y, far = Math.hypot(dx, dy);
+            if (r.opts.sides) { p.x = base.x + near1(dx); p.y = base.y + near1(dy); } // a rectangle: width and height
+            else { var k = far ? near1(far) / far : 0; p.x = base.x + dx * k; p.y = base.y + dy * k; }
+            return { p: p, k: 'grid' };
         }
         if (s.snap) {
             var g = s.snapSpacing, gy = s.snapEqual ? g : s.snapY;

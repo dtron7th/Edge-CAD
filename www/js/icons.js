@@ -56,6 +56,7 @@ window.ICONS = (function () {
         grid: s('<path d="M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18"/>'),
         snap: s('<path class="a" d="M3 3h18v18H3z" stroke-dasharray="1 3"/><circle cx="9" cy="9" r="1.4"/><circle cx="15" cy="15" r="1.4"/><path d="M9 9l6 6"/>'),
         ortho: s('<path d="M5 3v16h16"/><path class="a" d="M5 19l6-6"/>'),
+        magnet: s('<path d="M5 4v8a7 7 0 0 0 14 0V4h-4v8a3 3 0 0 1-6 0V4z"/><path class="a" d="M5 8h4M15 8h4"/>'),
         units: s('<path d="M3 15 15 3l6 6L9 21z"/><path class="a" d="M7 11l2 2M10 8l3 3M13 5l2 2"/>'),
         osnap: s('<rect x="6" y="6" width="12" height="12"/><path class="a" d="M12 3v6M12 15v6M3 12h6M15 12h6"/>'),
         lwt: s('<line x1="3" y1="6" x2="21" y2="6" stroke-width="1"/><line x1="3" y1="12" x2="21" y2="12" stroke-width="2.4"/><line x1="3" y1="18" x2="21" y2="18" stroke-width="4"/>'),

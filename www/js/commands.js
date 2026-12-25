@@ -155,7 +155,7 @@
         var a = await A.getPoint('Specify first corner point');
         if (!a) return;
         var rect = function (b) { return mk({ type: 'pline', closed: true, pts: [cp(a), P(b.x, a.y), cp(b), P(a.x, b.y)] }); };
-        var b = await A.getPoint('Specify other corner point (or type @width,height)', { base: a, rubber: false, ortho: false, preview: function (q) { return [rect(q)]; } });
+        var b = await A.getPoint('Specify other corner point (or type @width,height)', { base: a, rubber: false, ortho: false, sides: true, preview: function (q) { return [rect(q)]; } });
         if (!b || Math.abs(b.x - a.x) < 1e-9 || Math.abs(b.y - a.y) < 1e-9) return;
         A.snapshot(); A.add(rect(b));
     });
@@ -753,7 +753,8 @@
     };
     def('GRID', ['GR'], toggle('grid', 'Grid'), { instant: true });
     def('SNAP', ['SN'], toggle('snap', 'Snap'), { instant: true });
-    def('DSETTINGS', ['DS', 'SE', 'UNITS', 'UN'], function () { A.ui.snapSettings(true); }, { instant: true, label: 'Snap Settings' });
+    def('DSETTINGS', ['DS', 'SE'], function () { A.ui.snapSettings(true); }, { instant: true, label: 'Snap Settings' });
+    def('UNITS', ['UN', 'DDUNITS'], function () { A.ui.drawingUnits(true); }, { instant: true, label: 'Drawing Units' });
     def('ORTHO', ['OR'], toggle('ortho', 'Ortho'), { instant: true });
     def('OSNAP', ['OS'], toggle('osnap', 'Object snap'), { instant: true });
     def('LWDISPLAY', ['LWT', 'LW'], toggle('lwt', 'Lineweight display'), { instant: true });
