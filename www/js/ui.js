@@ -1030,23 +1030,37 @@
             var b = h('button', { class: 'Status_Toggle' + (A.settings[t[0]] ? ' On' : ''), title: t[1] + (t[3] ? ' (' + t[3] + ')' : '') }, [icon(t[2]), h('span', { text: t[0] === 'lwt' ? 'LWT' : t[1] })]);
             if (t[0] === 'snap') { b.id = 'snapButton'; b.title = 'Snap settings (F9 turns snap on and off)'; b.setAttribute('aria-haspopup', 'dialog'); b.classList.toggle('Window_Open', snapOpen); b.classList.toggle('On', A.settings.snap || A.settings.lenSnap); b.addEventListener('click', function () { UI.snapSettings(); }); }
             else b.addEventListener('click', function () { A.run(t[1]); });
-            if (t[0] === 'osnap') b.addEventListener('contextmenu', function (e) { e.preventDefault(); osnapMenu(b); });
             s.appendChild(b);
+            if (t[0] !== 'osnap') return;
+            var om = h('button', { class: 'Status_Toggle Osnap_Arrow', 'data-menu': 'osnap', title: 'Object snap modes', 'aria-label': 'Object snap modes', 'aria-haspopup': 'menu' }, [icon('chevdown')]);
+            om.addEventListener('click', function () { if (om.classList.contains('Open')) UI.closePopups(); else osnapMenu(om); });
+            b.addEventListener('contextmenu', function (e) { e.preventDefault(); osnapMenu(om); });
+            s.appendChild(om);
         });
-        var om = h('button', { class: 'Status_Toggle', title: 'Object snap modes' }, [icon('chevdown')]);
-        om.addEventListener('click', function () { osnapMenu(om); });
-        s.appendChild(om);
         s.appendChild(h('span', { class: 'Status_Sep' }));
         var lay = h('button', { class: 'Status_Toggle', title: 'Current layer' }, [icon('layers'), h('span', { text: A.doc ? A.doc.cur.layer : '0' })]);
         lay.addEventListener('click', function () { UI.layerMenu(lay); });
         s.appendChild(lay);
         s.appendChild(h('span', { class: 'Status_Item', text: 'Xuan CAD ' + A.version }));
     }
-    function osnapMenu(anchor) {
-        var names = { end: 'Endpoint', mid: 'Midpoint', cen: 'Center', quad: 'Quadrant', int: 'Intersection', node: 'Node', nea: 'Nearest' };
-        UI.menu(anchor, Object.keys(names).map(function (k) {
-            return { label: names[k], checked: A.settings.osnapModes[k], fn: function () { A.settings.osnapModes[k] = !A.settings.osnapModes[k]; A.saveSettings(); osnapMenu(anchor); } };
-        }), { right: true });
+    function setOsnap(k, on) {
+        A.settings.osnapModes[k] = on;
+        if (on && !A.settings.osnap) { A.settings.osnap = true; $$('.Osnap_Arrow').forEach(function (x) { x.previousSibling.classList.add('On'); }); } // picking one turns object snap on
+        A.saveSettings(); A.redraw();
+    }
+    function osnapMenu(anchor) { // stays open, to turn several on or off
+        UI.closePopups(); anchor.classList.add('Open');
+        var m = h('div', { class: 'Menu Osnap_Menu', role: 'menu' });
+        m.style.maxHeight = (innerHeight - 50) / (UI.zoom || 1) + 'px';
+        A.OSNAPS.forEach(function (o) {
+            var row = h('button', { class: 'Menu_Row', role: 'menuitemcheckbox', title: o[2] }, [icon('check'), icon('os' + o[0]), h('span', { text: o[1] })]);
+            var show = function () { var on = !!A.settings.osnapModes[o[0]]; row.classList.toggle('On', on); row.setAttribute('aria-checked', String(on)); };
+            row.addEventListener('click', function () { setOsnap(o[0], !A.settings.osnapModes[o[0]]); show(); });
+            show(); m.appendChild(row);
+        });
+        m.appendChild(h('div', { class: 'Menu_Sep' }));
+        m.appendChild(h('button', { class: 'Menu_Row', role: 'menuitem', onclick: function () { UI.closePopups(); UI.openSettings(); var x = $('#osnapSettings'); if (x) x.scrollIntoView({ block: 'start' }); } }, [h('span', { class: 'Osnap_Gap' }), icon('settings'), h('span', { text: 'Object Snap Settings\u2026' })]));
+        place(m, anchor, { right: true });
     }
     function buildNav() {
         var n = $('#navBar');
@@ -1096,13 +1110,14 @@
             setRow('Smooth zoom & pan', 'Zooming and panning glide to a stop with a smooth damped motion, and a pan you let go keeps gliding. Off: the view moves instantly.', sw('smoothView', function () { A.stopViewMotion(true); }))
         ]);
         inner.appendChild(h('div', { class: 'Set_Section' }, [h('h2', { text: 'Drawing aids' }), aids]));
-        var names = { end: 'Endpoint', mid: 'Midpoint', cen: 'Center', quad: 'Quadrant', int: 'Intersection', node: 'Node', nea: 'Nearest' };
-        var og = h('div', { class: 'Osnap_Grid' }, Object.keys(names).map(function (k) {
-            var cb = h('input', { type: 'checkbox', checked: s.osnapModes[k] });
-            cb.addEventListener('change', function () { s.osnapModes[k] = cb.checked; A.saveSettings(); });
-            return h('label', { class: 'Check' }, [cb, names[k]]);
+        var og = h('div', { class: 'Osnap_Grid' }, A.OSNAPS.map(function (o) {
+            var cb = h('input', { type: 'checkbox', checked: s.osnapModes[o[0]] });
+            cb.addEventListener('change', function () { setOsnap(o[0], cb.checked); });
+            return h('label', { class: 'Check' }, [cb, icon('os' + o[0]), h('span', {}, [h('b', { text: o[1] }), h('small', { text: o[2] })])]);
         }));
-        inner.appendChild(h('div', { class: 'Set_Section' }, [h('h2', { text: 'Object snap modes' }), h('div', { class: 'Set_Card' }, [og])]));
+        var every = function (on) { A.OSNAPS.forEach(function (o) { setOsnap(o[0], on); }); $$('input', og).forEach(function (x) { x.checked = on; }); };
+        inner.appendChild(h('div', { class: 'Set_Section', id: 'osnapSettings' }, [h('h2', { text: 'Object snap modes' }), h('div', { class: 'Set_Card' }, [og, h('div', { class: 'Osnap_All' }, [
+            h('button', { class: 'Button', text: 'Select all', onclick: function () { every(true); } }), h('button', { class: 'Button', text: 'Clear all', onclick: function () { every(false); } })])])]));
 
         // styles
         var grid = h('div', { class: 'Style_Grid' });

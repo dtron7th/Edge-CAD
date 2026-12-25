@@ -108,6 +108,73 @@
         return G.dist(q, s) < G.dist(q, e) ? s : e;
     };
 
+    // ---------- object snap helpers: points on a curve seen from a point b ----------
+    // where a line from b meets the curve at a right angle
+    G.perpPoints = function (b, p) {
+        if (p.t === 'seg') { var t = G.projT(b, p.a, p.b), f = G.lerp(p.a, p.b, t); return t >= -1e-9 && t <= 1 + 1e-9 ? [f] : []; }
+        var c = { x: p.cx, y: p.cy };
+        if (G.dist(b, c) < EPS) return [];
+        var a = G.ang(c, b);
+        return [a, a + Math.PI].filter(function (x) { return p.full || G.onArc(x, p.a1, p.a2); }).map(function (x) { return G.polar(c, x, p.r); });
+    };
+    // where a line from b touches a circle or arc
+    G.tanPoints = function (b, p) {
+        var c = { x: p.cx, y: p.cy }, d = G.dist(b, c);
+        if (p.t !== 'arc' || d <= p.r * (1 + 1e-9)) return [];
+        var a = G.ang(c, b), k = Math.acos(p.r / d);
+        return [a + k, a - k].filter(function (x) { return p.full || G.onArc(x, p.a1, p.a2); }).map(function (x) { return G.polar(c, x, p.r); });
+    };
+    G.ellipsePerp = function (b, e) {
+        var out = [], c = Math.cos(e.rot || 0), s = Math.sin(e.rot || 0), dx = b.x - e.c.x, dy = b.y - e.c.y, x = dx * c + dy * s, y = dy * c - dx * s;
+        var f = function (t) { return (e.rx * Math.cos(t) - x) * -e.rx * Math.sin(t) + (e.ry * Math.sin(t) - y) * e.ry * Math.cos(t); };
+        for (var i = 0, n = 180; i < n; i++) {
+            var lo = TAU * (i + 0.37) / n, hi = TAU * (i + 1.37) / n, up = f(lo) > 0;
+            if (up === f(hi) > 0) continue;
+            for (var k = 0; k < 50; k++) { var m = (lo + hi) / 2; if (f(m) > 0 === up) lo = m; else hi = m; }
+            out.push(onEllipse(e, lo));
+        }
+        return out;
+    };
+    G.ellipseTan = function (b, e) { // squeezed to a circle of radius 1, where it is easy, and back
+        var c = Math.cos(e.rot || 0), s = Math.sin(e.rot || 0), dx = b.x - e.c.x, dy = b.y - e.c.y, x = (dx * c + dy * s) / e.rx, y = (dy * c - dx * s) / e.ry, d = Math.hypot(x, y);
+        if (d <= 1 + 1e-9) return [];
+        var a = Math.atan2(y, x), k = Math.acos(1 / d);
+        return [onEllipse(e, a + k), onEllipse(e, a - k)];
+    };
+    function onEllipse(e, t) {
+        var c = Math.cos(e.rot || 0), s = Math.sin(e.rot || 0), x = e.rx * Math.cos(t), y = e.ry * Math.sin(t);
+        return { x: e.c.x + x * c - y * s, y: e.c.y + x * s + y * c };
+    }
+    // the same two for a curve drawn as short straight pieces
+    G.curvePerp = function (b, prims) {
+        var out = [], last = null;
+        prims.forEach(function (p) {
+            var d = G.sub(p.b, p.a), s = G.dot(G.sub(p.a, b), d), e = G.dot(G.sub(p.b, b), d);
+            if (last !== null && last * s < 0) out.push(p.a);
+            if (s <= 0 && e >= 0) out.push(G.lerp(p.a, p.b, G.projT(b, p.a, p.b)));
+            last = e;
+        });
+        return out;
+    };
+    G.curveTan = function (b, prims) {
+        var out = [], last = null;
+        prims.forEach(function (p) {
+            var k = G.cross(G.sub(p.a, b), G.sub(p.b, p.a));
+            if (last !== null && last * k < 0) out.push(p.a);
+            last = k;
+        });
+        return out;
+    };
+    // middle of the area inside a closed outline
+    G.centroid = function (pts) {
+        var o = pts[0], a = 0, x = 0, y = 0;
+        for (var i = 0, n = pts.length; i < n; i++) {
+            var p = G.sub(pts[i], o), q = G.sub(pts[(i + 1) % n], o), k = G.cross(p, q);
+            a += k; x += (p.x + q.x) * k; y += (p.y + q.y) * k;
+        }
+        return Math.abs(a) < EPS ? null : { x: o.x + x / (3 * a), y: o.y + y / (3 * a) };
+    };
+
     // ---------- intersections ----------
     // line-line, returns {t, u} params (unbounded)
     G.llParams = function (p1, p2, p3, p4) {

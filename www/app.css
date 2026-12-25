@@ -347,7 +347,20 @@ select { background: var(--panel); border: 1px solid var(--border); border-radiu
 .Var_Row { display: flex; align-items: center; gap: 10px; height: 34px; }
 .Var_Row span { flex: 1; font-size: 12px; }
 .Var_Row button { width: 70px; height: 26px; border-radius: 5px; border: 1px solid #ffffff33; font: 10px var(--mono); }
-.Osnap_Grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; padding: 10px 16px 14px; }
+.Osnap_Grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px 18px; padding: 14px 16px; }
+.Osnap_Grid .ic { width: 20px; height: 20px; flex: none; }
+.Osnap_Grid .Check { height: auto; min-height: 30px; }
+.Osnap_Grid span { display: flex; flex-direction: column; }
+.Osnap_Grid b { font-weight: 500; }
+.Osnap_Grid small { font-size: 11px; color: var(--text-dim); }
+.Osnap_All { display: flex; gap: 8px; padding: 0 16px 14px; }
+.Osnap_Grid input { flex: none; }
+.Osnap_Menu .Menu_Row .ic { width: 18px; height: 18px; }
+.Osnap_Menu .Menu_Row > .ic:first-child, .Osnap_Gap { width: 14px; height: 14px; }
+.Osnap_Menu .Menu_Row > .ic:first-child { visibility: hidden; stroke: var(--icon-accent); }
+.Osnap_Menu .Menu_Row.On > .ic:first-child { visibility: visible; }
+.Status_Toggle.Osnap_Arrow { min-width: 24px; padding: 0 4px; margin-left: -2px; }
+.Status_Toggle.Osnap_Arrow.Open { background: var(--panel2); }
 .Check { display: flex; align-items: center; gap: 8px; height: 30px; cursor: pointer; }
 .Check input { width: 18px; height: 18px; accent-color: var(--accent); }
 

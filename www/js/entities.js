@@ -224,7 +224,7 @@
                 e.pts.forEach(function (p) { add(p, 'node'); });
                 break;
             case 'point': add(e.p, 'node'); break;
-            case 'text': add(e.p, 'node'); break;
+            case 'text': add(e.p, 'ins'); break;
             case 'dim': add(e.p1, 'node'); add(e.p2, 'node'); break;
             case 'joint': add(e.p, 'node'); if (e.p2) add(e.p2, 'node'); break;
         }

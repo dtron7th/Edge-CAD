@@ -20,12 +20,20 @@
     App.defaults = {
         grid: true, gridSpacing: 10, gridMajor: 5, gridUnit: 'mm', gridMinorOn: true, gridMajorOn: true, snap: false, snapSpacing: 5, snapY: 5, snapEqual: true, snapUnit: 'mm', lenSnap: false, lenSnapStep: 1, lenPresets: [], human: true,
         system: 'metric', lenType: 'decimal', lenUnit: 'mm', fracDen: 16, ortho: false, osnap: true,
-        smoothView: false, osnapModes: { end: true, mid: true, cen: true, quad: true, int: true, node: true, nea: false },
+        smoothView: false, osnapModes: { end: true, mid: true, cen: true, gcen: false, node: true, quad: true, int: true, ext: true, ins: true, per: false, tan: false, nea: false, app: false, par: false },
         lwt: true, precision: 2, ltscale: 1, textH: 2.5, dimH: 2.5, hatchScale: 1, hatchPattern: 'ANSI31',
         polygonSides: 6, filletR: 0, chamferD1: 1, chamferD2: 1, offsetD: 10,
         style: 'devin-dark', customStyles: {}, ribbon: true, cmdline: true, side: 'explorer', right: true,
         crosshair: true, gripSize: 8, aperture: 12, fullBar: true, uiScale: 'auto', groupSel: true
     };
+    // object snap modes, in AutoCAD's order: key, name, what it does
+    App.OSNAPS = [
+        ['end', 'Endpoint', 'Ends of lines, arcs and polylines'], ['mid', 'Midpoint', 'Middle of a line or arc'], ['cen', 'Center', 'Center of a circle, arc or ellipse'],
+        ['gcen', 'Geometric Center', 'Middle of a closed polyline or spline'], ['node', 'Node', 'Points, dimension origins and spline points'], ['quad', 'Quadrant', 'Right, top, left and bottom of a circle'],
+        ['int', 'Intersection', 'Where two objects cross'], ['ext', 'Extension', 'Hold on an end for a moment, then move along the extended line or arc'], ['ins', 'Insertion', 'Where a text starts'],
+        ['per', 'Perpendicular', 'At a right angle to an object, from the last point'], ['tan', 'Tangent', 'Just touching a circle, arc or curve, from the last point'], ['nea', 'Nearest', 'The nearest spot on an object'],
+        ['app', 'Apparent Intersection', 'Where two objects would cross if they were longer'], ['par', 'Parallel', 'Hold on a line for a moment, then draw next to it']
+    ];
     App.loadSettings = function () {
         var s = {};
         try { s = JSON.parse(localStorage.getItem('edgecad.settings') || '{}'); } catch (e) { s = {}; }
@@ -575,11 +583,40 @@
             case 'int': c.moveTo(s.x - r, s.y - r); c.lineTo(s.x + r, s.y + r); c.moveTo(s.x + r, s.y - r); c.lineTo(s.x - r, s.y + r); break;
             case 'node': c.arc(s.x, s.y, r, 0, TAU); c.moveTo(s.x - r * 0.7, s.y - r * 0.7); c.lineTo(s.x + r * 0.7, s.y + r * 0.7); c.moveTo(s.x + r * 0.7, s.y - r * 0.7); c.lineTo(s.x - r * 0.7, s.y + r * 0.7); break;
             case 'nea': c.moveTo(s.x - r, s.y - r); c.lineTo(s.x + r, s.y - r); c.lineTo(s.x - r, s.y + r); c.lineTo(s.x + r, s.y + r); c.closePath(); break;
+            case 'gcen': for (var i = 0; i < 5; i++) c[i ? 'lineTo' : 'moveTo'](s.x + r * 1.15 * Math.sin(i * TAU / 5), s.y - r * 1.15 * Math.cos(i * TAU / 5)); c.closePath(); c.moveTo(s.x + 1.5, s.y); c.arc(s.x, s.y, 1.5, 0, TAU); break;
+            case 'ext': c.moveTo(s.x - r * 0.7, s.y - r * 0.7); c.lineTo(s.x + r * 0.7, s.y + r * 0.7); c.moveTo(s.x + r * 0.7, s.y - r * 0.7); c.lineTo(s.x - r * 0.7, s.y + r * 0.7); break;
+            case 'ins': c.rect(s.x - r, s.y - r, r * 1.3, r * 1.3); c.rect(s.x - r * 0.3, s.y - r * 0.3, r * 1.3, r * 1.3); break;
+            case 'per': c.moveTo(s.x - r, s.y - r); c.lineTo(s.x - r, s.y + r); c.lineTo(s.x + r, s.y + r); c.moveTo(s.x - r, s.y); c.lineTo(s.x, s.y); c.lineTo(s.x, s.y + r); break;
+            case 'tan': c.arc(s.x, s.y + 1.5, r * 0.8, 0, TAU); c.moveTo(s.x - r, s.y - r * 0.8 + 1.5); c.lineTo(s.x + r, s.y - r * 0.8 + 1.5); break;
+            case 'app': c.rect(s.x - r, s.y - r, 2 * r, 2 * r); c.moveTo(s.x - r, s.y - r); c.lineTo(s.x + r, s.y + r); c.moveTo(s.x + r, s.y - r); c.lineTo(s.x - r, s.y + r); break;
+            case 'par': c.moveTo(s.x - r, s.y + r * 0.6); c.lineTo(s.x + r * 0.5, s.y - r); c.moveTo(s.x - r * 0.5, s.y + r); c.lineTo(s.x + r, s.y - r * 0.6); break;
             case 'grid': c.arc(s.x, s.y, 3, 0, TAU); break;
         }
         c.stroke();
-        var names = { end: 'Endpoint', mid: 'Midpoint', cen: 'Center', quad: 'Quadrant', int: 'Intersection', node: 'Node', nea: 'Nearest' };
-        if (names[hit.k]) tooltip(c, s.x + 12, s.y + 14, [names[hit.k]], '#2ee66b');
+        var mode = App.OSNAPS.filter(function (o) { return o[0] === hit.k; })[0], base = App.req && App.req.opts.base, from = hit.k === 'par' ? base : hit.k === 'ext' && hit.lines.length === 1 ? hit.lines[0].from : null;
+        if (mode) tooltip(c, s.x + 12, s.y + 14, [mode[1] + (from ? ': ' + E.len(G.dist(from, hit.p)) : '')], '#2ee66b');
+        c.restore();
+    }
+    // what Extension and Parallel hold on to: a small cross on each end, a parallel sign on the line, and the dashed line being followed
+    function drawTracks(c) {
+        if (!App.req || !tracks.length || !App.settings.osnap) return;
+        c.save(); c.strokeStyle = '#2ee66b'; c.lineWidth = 1.5; c.setLineDash([]);
+        tracks.forEach(function (t) {
+            if (!App.settings.osnapModes[t.k]) return;
+            var s = App.w2s(t.at); c.beginPath();
+            if (t.k === 'ext') { c.moveTo(s.x - 5, s.y); c.lineTo(s.x + 5, s.y); c.moveTo(s.x, s.y - 5); c.lineTo(s.x, s.y + 5); }
+            else { c.moveTo(s.x - 6, s.y + 3); c.lineTo(s.x + 2, s.y - 6); c.moveTo(s.x - 2, s.y + 6); c.lineTo(s.x + 6, s.y - 3); }
+            c.stroke();
+        });
+        if (App.snapHit && App.snapHit.lines) {
+            c.lineWidth = 1; c.setLineDash([3, 4]);
+            App.snapHit.lines.forEach(function (l) {
+                var p = l.prim, h = App.snapHit.p, list = [];
+                if (p.t === 'seg') list.push(G.segPrim(l.from, h));
+                else { var o = { x: p.cx, y: p.cy }, a = G.ang(o, h); list.push(G.dist(l.from, G.primStart(p)) < G.dist(l.from, G.primEnd(p)) ? G.arcPrim(p.cx, p.cy, p.r, p.a1, a) : G.arcPrim(p.cx, p.cy, p.r, a, p.a2)); }
+                c.beginPath(); App.pathPrims(c, list); c.stroke();
+            });
+        }
         c.restore();
     }
     function tooltip(c, x, y, lines, col) {
@@ -687,6 +724,7 @@
             c.fillRect(Math.min(a.x, z.x), Math.min(a.y, z.y), Math.abs(z.x - a.x), Math.abs(z.y - a.y));
             c.strokeRect(Math.min(a.x, z.x) + 0.5, Math.min(a.y, z.y) + 0.5, Math.abs(z.x - a.x), Math.abs(z.y - a.y));
         }
+        if (App.mouse.inside) drawTracks(c);
         if (App.snapHit && App.mouse.inside) drawSnapMarker(c, App.snapHit);
         drawUcs(c);
         // crosshair
@@ -713,34 +751,123 @@
     };
 
     // ---------- snapping ----------
-    App.snap = function (raw) {
-        var s = App.settings, r = App.req, v = App.doc.view;
-        if (!r || !(r.kind === 'point' || r.kind === 'number' || r.kind === 'gripdest')) return null;
-        var ap = (App.mouse.touch ? 24 : s.aperture) / v.scale, best = null, bd = ap;
-        if (s.osnap && r.opts.osnap !== false) {
-            var near = App.doc.ents.filter(function (e) {
-                if (!App.visible(e) || (r.opts.exclude && r.opts.exclude.indexOf(e) >= 0)) return false;
-                var b = E.bbox(e);
-                return raw.x >= b.x1 - ap && raw.x <= b.x2 + ap && raw.y >= b.y1 - ap && raw.y <= b.y2 + ap;
+    // Extension and Parallel work on what the pointer rested on: tracks holds those ends (ext) and lines (par) until a point is picked
+    var tracks = [], resting = null, restTimer = 0, REST = 180;
+    function dropTracks() { tracks = []; resting = null; clearTimeout(restTimer); }
+    var isPath = function (e) { return e.type === 'line' || e.type === 'arc' || e.type === 'pline'; };
+    var pointer = function (r) { return r && (r.kind === 'point' || r.kind === 'number' || r.kind === 'gripdest'); };
+    function aperture() { return (App.mouse.touch ? 24 : App.settings.aperture) / App.doc.view.scale; }
+    function nearEnts(raw, ap, r) {
+        return App.doc.ents.filter(function (e) {
+            if (e.human || !App.visible(e) || (r.opts.exclude && r.opts.exclude.indexOf(e) >= 0)) return false;
+            var b = E.bbox(e);
+            return raw.x >= b.x1 - ap && raw.x <= b.x2 + ap && raw.y >= b.y1 - ap && raw.y <= b.y2 + ap;
+        });
+    }
+    function restOn(raw) { // called on every move: starts the wait on a new end or line
+        var s = App.settings, M = s.osnapModes, r = App.req;
+        if (!pointer(r) || !s.osnap || r.opts.osnap === false || !(M.ext || M.par)) return;
+        var ap = aperture(), found = [], de = ap, dl = ap, end = null, line = null;
+        nearEnts(raw, ap, r).filter(isPath).forEach(function (e) {
+            E.prims(e).forEach(function (p) {
+                if (M.ext) [G.primStart(p), G.primEnd(p)].forEach(function (q) { var d = G.dist(raw, q); if (d < de) { de = d; end = { k: 'ext', at: q, e: e }; } });
+                if (M.par && p.t === 'seg' && r.opts.base && !r.opts.sides) { var d = G.distPrim(raw, p); if (d < dl) { dl = d; line = { k: 'par', at: G.nearestOnPrim(raw, p), dir: G.norm(G.sub(p.b, p.a)), key: [p.a.x, p.a.y, p.b.x, p.b.y].join() }; } }
             });
-            var M = s.osnapModes, pri = { end: 0, int: 0, cen: 0.15, quad: 0.1, mid: 0.05, node: 0, nea: 0.6 };
-            near.forEach(function (e) {
-                E.snaps(e).forEach(function (h) {
-                    if (!M[h.k]) return;
-                    var d = G.dist(raw, h.p) * (1 + (pri[h.k] || 0));
-                    if (d < bd) { bd = d; best = { p: h.p, k: h.k }; }
+        });
+        if (end) { end.key = end.at.x + ',' + end.at.y; found.push(end); }
+        if (line) found.push(line);
+        var key = found.map(function (f) { return f.k + f.key; }).join('|');
+        if (resting && resting.key === key) return;
+        clearTimeout(restTimer); resting = { key: key };
+        if (!found.length) return;
+        restTimer = setTimeout(function () {
+            if (App.req !== r) return;
+            found.forEach(function (f) {
+                tracks = tracks.filter(function (t) { return !(t.k === f.k && t.key === f.key); }); // the newest is last
+                tracks.push(f);
+            });
+            ['ext', 'par'].forEach(function (k) { var l = tracks.filter(function (t) { return t.k === k; }); if (l.length > 3) tracks.splice(tracks.indexOf(l[0]), 1); });
+            App.redraw();
+        }, REST);
+    }
+    // the lines and arcs to follow now, as far as the pointer: { from, prim, k }
+    function trackLines(raw, ap, r) {
+        var out = [], M = App.settings.osnapModes, base = r.opts.base;
+        tracks.forEach(function (t) {
+            if (!M[t.k]) return;
+            if (t.k === 'par') {
+                if (!base || r.opts.sides) return;
+                var L = G.dist(base, raw) + ap * 4;
+                out.push({ k: 'par', from: base, prim: G.segPrim(G.add(base, G.mul(t.dir, -L)), G.add(base, G.mul(t.dir, L))) });
+                return;
+            }
+            E.prims(t.e).forEach(function (p) {
+                [[G.primStart(p), -1], [G.primEnd(p), 1]].forEach(function (q) {
+                    if (G.dist(q[0], t.at) > 1e-9 * (1 + G.len(t.at))) return;
+                    if (p.t === 'seg') out.push({ k: 'ext', from: q[0], prim: G.segPrim(q[0], G.add(q[0], G.mul(G.norm(G.sub(p.b, p.a)), q[1] * (G.dist(q[0], raw) + ap * 4)))) });
+                    else if (!p.full) out.push({ k: 'ext', from: q[0], prim: G.arcPrim(p.cx, p.cy, p.r, p.a2, p.a1) });
                 });
             });
+        });
+        return out.filter(function (l) { return G.distPrim(raw, l.prim) < ap && G.dist(l.from, raw) > ap; });
+    }
+    App.snap = function (raw) {
+        var s = App.settings, r = App.req, v = App.doc.view;
+        if (!pointer(r)) return null;
+        var ap = aperture(), best = null, bd = ap;
+        if (s.osnap && r.opts.osnap !== false) {
+            var near = nearEnts(raw, ap, r), from = r.opts.base;
+            var M = s.osnapModes, pri = { end: 0, int: 0, cen: 0.15, gcen: 0.15, quad: 0.1, mid: 0.05, node: 0, ins: 0, per: 0.1, tan: 0.1, app: 0.1 };
+            var offer = function (p, k) {
+                if (!M[k]) return;
+                var d = G.dist(raw, p) * (1 + (pri[k] || 0));
+                if (d < bd) { bd = d; best = { p: { x: p.x, y: p.y }, k: k }; }
+            };
+            near.forEach(function (e) {
+                E.snaps(e).forEach(function (h) { offer(h.p, h.k); });
+                if (M.gcen && (e.type === 'pline' || e.type === 'spline') && e.closed) { var g = G.centroid(E.loop(e)); if (g) offer(g, 'gcen'); }
+                if (!from || !(M.per || M.tan) || e.type === 'text' || e.type === 'joint' || e.type === 'hatch') return;
+                var pr = E.prims(e), away = function (q) { return G.dist(q, from) > 1e-6 * (1 + G.len(from)); }; // not the point it starts from
+                if (M.per) (e.type === 'ellipse' ? G.ellipsePerp(from, e) : e.type === 'spline' ? G.curvePerp(from, pr) : [].concat.apply([], pr.map(function (p) { return G.perpPoints(from, p); }))).filter(away).forEach(function (q) { offer(q, 'per'); });
+                if (M.tan) (e.type === 'ellipse' ? G.ellipseTan(from, e) : e.type === 'spline' ? G.curveTan(from, pr) : [].concat.apply([], pr.map(function (p) { return G.tanPoints(from, p); }))).filter(away).forEach(function (q) { offer(q, 'tan'); });
+            });
+            // only the pieces under the pointer can cross there
+            var under = near.map(function (e) { return E.prims(e).map(function (p, n) { return { p: p, n: n }; }).filter(function (x) { return G.distPrim(raw, x.p) < ap; }); });
             if (M.int && near.length < 60) {
-                var pr = near.map(function (e) { return E.prims(e); });
                 for (var i = 0; i < near.length; i++) for (var j = i; j < near.length; j++) {
-                    for (var a = 0; a < pr[i].length; a++) for (var b2 = (i === j ? a + 2 : 0); b2 < pr[j].length; b2++) {
-                        G.intersect(pr[i][a], pr[j][b2]).forEach(function (p) {
-                            var d = G.dist(raw, p);
-                            if (d < bd) { bd = d; best = { p: p, k: 'int' }; }
-                        });
-                    }
+                    under[i].forEach(function (x) { under[j].forEach(function (y) {
+                        if (i === j && y.n < x.n + 2) return;
+                        G.intersect(x.p, y.p).forEach(function (p) { offer(p, 'int'); });
+                    }); });
                 }
+            }
+            if (!best && tracks.length) {
+                var tl = trackLines(raw, ap, r), hit = function (p, k, lines, d) { if (d < bd) { bd = d; best = { p: p, k: k, lines: lines }; } };
+                tl.forEach(function (l, n) { // two of them crossing, or one crossing an object
+                    tl.slice(n + 1).forEach(function (m) { G.intersect(l.prim, m.prim).forEach(function (p) { hit(p, 'int', [l, m], G.dist(raw, p)); }); });
+                    under.forEach(function (u) { u.forEach(function (x) { G.intersect(l.prim, x.p).forEach(function (p) { if (G.dist(p, l.from) > ap / 10) hit(p, 'int', [l], G.dist(raw, p)); }); }); });
+                });
+                if (!best) tl.forEach(function (l) {
+                    var q = G.nearestOnPrim(raw, l.prim), d = G.dist(raw, q);
+                    if (l.k === 'par' && s.lenSnap && !r.opts.plain) { // length snapping still picks the length
+                        var len = G.dist(l.from, q), to = Math.round(len / s.lenSnapStep) * s.lenSnapStep;
+                        if (len && to) q = G.lerp(l.from, q, to / len);
+                    }
+                    hit(q, l.k, [l], d);
+                });
+            }
+            if (!best && M.app) { // lines and arcs made longer, if they pass under the pointer
+                var longer = [];
+                App.doc.ents.forEach(function (e) {
+                    if (longer.length > 60 || !isPath(e) || !App.visible(e) || (r.opts.exclude && r.opts.exclude.indexOf(e) >= 0)) return;
+                    E.prims(e).forEach(function (p) {
+                        var full = p.t === 'arc' ? G.arcPrim(p.cx, p.cy, p.r, 0, TAU, true) : null, d;
+                        if (full) d = G.distPrim(raw, full);
+                        else { var l = G.dist(p.a, p.b); if (l < 1e-9) return; d = Math.abs(G.cross(G.sub(p.b, p.a), G.sub(raw, p.a))) / l; var u = G.mul(G.sub(p.b, p.a), 1 / l), f = G.add(p.a, G.mul(u, G.dot(G.sub(raw, p.a), u))); full = G.segPrim(G.add(f, G.mul(u, -4 * ap)), G.add(f, G.mul(u, 4 * ap))); }
+                        if (d < ap) longer.push(full);
+                    });
+                });
+                longer.forEach(function (x, n) { longer.slice(n + 1).forEach(function (y) { G.intersect(x, y).forEach(function (p) { offer(p, 'app'); }); }); });
             }
             if (!best && M.nea) {
                 near.forEach(function (e) {
@@ -815,6 +942,7 @@
     function ask(kind, msg, opts) {
         if (App.req) App.req.reject(App.CANCEL);
         return new Promise(function (resolve, reject) {
+            dropTracks();
             App.req = { kind: kind, msg: msg, opts: opts || {}, resolve: resolve, reject: reject, picked: [] };
             App.snapHit = App.mouse.inside ? App.snap(App.mouse.w) : null;
             App.emit('prompt', App.req);
@@ -1116,6 +1244,7 @@
     function move(sx, sy) {
         App.mouse.sx = sx; App.mouse.sy = sy;
         App.mouse.w = App.s2w(sx, sy);
+        restOn(App.mouse.w);
         App.snapHit = App.snap(App.mouse.w);
         var r = App.req;
         App.hover = (!App.mouse.touch && (!r || r.kind === 'select' || r.kind === 'entity')) ? App.pickAt(sx, sy, r && r.opts.filter) : null;
