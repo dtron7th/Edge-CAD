@@ -68,6 +68,12 @@
         var t = U.format(mm, 6);
         return U.fractions() ? t : t.replace(/(\.\d*?)0+(?=$|E|")/, '$1').replace(/\.(?=$|E|")/, '');
     };
+    // the same for a small box: 1/8in, 4ft, 5mm (feet with inches stay as 1'-6")
+    U.tag = function (mm) {
+        var t = U.short(mm);
+        if (!U.feet()) return t + U.unit();
+        return t.slice(-4) === "'-0\"" ? t.slice(0, -4) + 'ft' : t.indexOf("'") < 0 ? t.replace('"', 'in') : t;
+    };
     U.setSystem = function (name) {
         var s = S(); if (s.system === name) return;
         var keep = {}; Object.keys(U.START.metric).forEach(function (k) { keep[k] = s[k]; });

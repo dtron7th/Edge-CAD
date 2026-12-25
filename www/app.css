@@ -1019,4 +1019,21 @@ button.People_Who:hover { background: var(--panel2); }
 .Units_Tag { align-self: center; padding-left: 10px; font-size: 12px; color: var(--text-dim); white-space: nowrap; }
 .Units_Note { font-size: 12px; line-height: 1.45; color: var(--text-dim); }
 .Units_Note.Bad { color: #ff8a80; }
+/* saved snap lengths: square boxes right of the command bar, which gives up the width they need */
+.Command_Bar { display: flex; gap: 4px; }
+.Command_Bar .Command_Row { flex: 1 1 0; min-width: 190px; }
+.Snap_Presets { display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.Snap_Presets::-webkit-scrollbar { display: none; }
+.Snap_Presets[hidden] { display: none; }
+.Viewport > .Snap_Presets { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); max-width: calc(100% - 110px); z-index: 5; }
+.Snap_Preset { flex: none; min-width: 36px; height: 36px; padding: 0 5px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.Snap_Preset:hover { background: var(--panel2); }
+.Snap_Preset.On { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 24%, var(--panel)); color: var(--icon-accent); }
+.Units_Presets { display: flex; flex-wrap: wrap; gap: 10px; }
+.Units_Presets:empty { display: none; }
+.Units_Presets > div { display: flex; }
+.Units_Presets .Snap_Preset { border-radius: 6px 0 0 6px; }
+.Units_Remove { width: 32px; height: 36px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border); border-left: none; border-radius: 0 6px 6px 0; }
+.Units_Remove:hover { background: var(--panel2); }
+.Units_Remove .ic { width: 14px; height: 14px; }
 .Snap_View { width: 100%; height: 96px; border: 1px solid var(--border); border-radius: 6px; background: var(--canvas); }

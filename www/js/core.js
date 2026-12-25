@@ -18,7 +18,7 @@
 
     // ---------- settings ----------
     App.defaults = {
-        grid: true, gridSpacing: 10, gridMajor: 5, gridUnit: 'mm', gridMinorOn: true, gridMajorOn: true, snap: false, snapSpacing: 5, snapY: 5, snapEqual: true, snapUnit: 'mm', lenSnap: false, lenSnapStep: 1,
+        grid: true, gridSpacing: 10, gridMajor: 5, gridUnit: 'mm', gridMinorOn: true, gridMajorOn: true, snap: false, snapSpacing: 5, snapY: 5, snapEqual: true, snapUnit: 'mm', lenSnap: false, lenSnapStep: 1, lenPresets: [],
         system: 'metric', lenType: 'decimal', lenUnit: 'mm', fracDen: 16, ortho: false, osnap: true,
         smoothView: false, osnapModes: { end: true, mid: true, cen: true, quad: true, int: true, node: true, nea: false },
         lwt: true, precision: 2, ltscale: 1, textH: 2.5, dimH: 2.5, hatchScale: 1, hatchPattern: 'ANSI31',

@@ -1349,6 +1349,31 @@
         sync.push(function () { sample.textContent = E.len(un.imperial() ? 18.75 * 25.4 : 1234.5) + (un.feet() ? '' : ' ' + un.unit()); });
         return { row: row, part: part, pick: pick, flip: flip, length: length, unitOf: unitOf, seg: seg, type: type, shown: shown, precision: precision, sample: sample };
     }
+    // ---------- snap presets: saved in Drawing Units, one tap in the corner of the drawing ----------
+    var PRESETS_MAX = 10;
+    function presetOn(x) { var s = A.settings; return s.lenSnap && s.system === x.system && Math.abs(s.lenSnapStep - x.mm) < 1e-9; }
+    function usePreset(x) { // tapping the one in use turns length snapping off
+        var s = A.settings, on = !presetOn(x), other = s.system !== x.system;
+        if (on && other) { A.units.setSystem(x.system); s.lenType = x.type; s.lenUnit = x.unit; } // a 5mm preset brings Metric back, 1/8in Imperial
+        if (on) s.lenSnapStep = x.mm;
+        s.lenSnap = on;
+        if (on && other) unitsChanged(); else { A.saveSettings(); A.redraw(); }
+    }
+    function presetBox(x) {
+        var on = presetOn(x), b = h('button', { class: 'Snap_Preset' + (on ? ' On' : ''), text: x.tag, title: on ? 'Turn length snapping off' : 'Snap lengths to the nearest ' + x.tag, 'aria-pressed': String(on) });
+        b.addEventListener('click', function () { usePreset(x); });
+        return b;
+    }
+    function showPresets() {
+        var bar = $('#snapPresets'), list = A.settings.lenPresets, x = bar.scrollLeft;
+        bar.innerHTML = ''; bar.hidden = !list.length;
+        list.forEach(function (p) { bar.appendChild(presetBox(p)); });
+        bar.scrollLeft = x;
+    }
+    function placePresets() { // right of the command bar, which gets shorter for them; on their own when it is hidden
+        (A.settings.cmdline ? $('#cmdBar') : $('#viewport')).appendChild($('#snapPresets'));
+    }
+
     // like SketchUp's: the units, how lengths are written, and the length that drawing snaps to
     function buildUnits() {
         var s = A.settings, un = A.units, K = settingsKit($('#unitsBody'), unitsSync);
@@ -1366,11 +1391,11 @@
         });
         K.part('Format', [list, K.row('Show lengths in', K.shown), K.row('Precision', K.precision)]);
 
-        var on = K.flip('lenSnap', 'Length snapping'), i = h('input', { type: 'text', 'aria-label': 'Snap to the nearest', autocomplete: 'off', spellcheck: 'false' }), note = h('p', { class: 'Units_Note', role: 'status' }), bad = false;
+        var on = K.flip('lenSnap', 'Length snapping'), i = h('input', { type: 'text', 'aria-label': 'Snap to the nearest', autocomplete: 'off', spellcheck: 'false' }), note = h('p', { class: 'Units_Note', role: 'status' }), bad = false, refused = false, told = '';
         i.addEventListener('focus', function () { i.select(); });
         i.addEventListener('change', function () { // typed in the chosen units and format; other units work with their name, like 2cm
             var v = un.parse(i.value);
-            bad = !(v >= 0.001);
+            bad = refused = !(v >= 0.001);
             if (!bad) { s.lenSnapStep = v; s.lenSnap = true; }
             A.saveSettings(); A.redraw();
         });
@@ -1381,8 +1406,30 @@
             note.textContent = bad ? 'That is not a length. Try ' + (un.feet() ? '1/2", 6" or 1\'' : un.imperial() ? '1/2, 0.25 or 1ft' : '5, 2.5 or 1cm') + '.'
                 : s.lenSnap ? 'What you draw is ' + [1, 2, 3].map(function (n) { return un.short(L * n); }).join(', ') + '\u2026' + u + ' long.' : 'Off: lengths are free. Type a value to turn it on.';
             bad = false;
+            if (told) { note.textContent = told; told = ''; }
         });
-        K.part('Snap to the nearest', [K.row('Length snapping', on), K.row('Snap to the nearest', [i, unitTag()]), note]);
+        var save = h('button', { class: 'Button Primary', text: 'Save preset' }), saved = h('div', { class: 'Units_Presets' });
+        save.addEventListener('click', function () {
+            if (refused) { refused = false; return; } // what was typed is not a length: the message says so, and nothing is saved
+            var L = s.lenSnapStep, tag = un.tag(L), list = s.lenPresets;
+            if (list.some(function (x) { return x.system === s.system && Math.abs(x.mm - L) < 1e-9; })) told = tag + ' is already saved.';
+            else if (list.length >= PRESETS_MAX) told = 'You can keep ' + PRESETS_MAX + ' presets. Remove one first.';
+            else {
+                s.lenPresets = list.concat({ mm: L, tag: tag, system: s.system, type: s.lenType, unit: s.lenUnit }); s.lenSnap = true;
+                told = tag + ' saved. Tap its box next to the command bar.';
+            }
+            A.saveSettings(); A.redraw(); note.scrollIntoView({ block: 'nearest' });
+        });
+        i.addEventListener('input', function () { refused = false; });
+        unitsSync.push(function () {
+            saved.innerHTML = '';
+            s.lenPresets.forEach(function (x) {
+                var del = h('button', { class: 'Units_Remove', title: 'Remove ' + x.tag, 'aria-label': 'Remove ' + x.tag }, [icon('close')]);
+                del.addEventListener('click', function () { s.lenPresets = s.lenPresets.filter(function (y) { return y !== x; }); A.saveSettings(); });
+                saved.appendChild(h('div', {}, [presetBox(x), del]));
+            });
+        });
+        K.part('Snap to the nearest', [K.row('Length snapping', on), K.row('Snap to the nearest', [i, unitTag()]), save, note, saved]);
         function unitTag() { var t = h('span', { class: 'Units_Tag' }); unitsSync.push(function () { t.textContent = un.label(); }); return t; }
     }
     function buildSnap() {
@@ -1478,6 +1525,7 @@
         $('#fullTools').hidden = !UI.full;
         showWindows();
         $('#cmdline').hidden = !s.cmdline;
+        placePresets();
         $$('[data-act=toggle-ribbon]').forEach(function (b) { b.classList.toggle('On', s.ribbon); });
         $$('[data-act=toggle-right]').forEach(function (b) { b.classList.toggle('On', s.right); });
         $$('[data-act=toggle-side]').forEach(function (b) { b.classList.toggle('On', !!s.side); });
@@ -1623,7 +1671,8 @@
         A.on('sim', function () { renderProps(); });
         A.on('layers', function () { if (A.settings.side === 'layers') renderSide(); renderProps(); refreshCombos(); buildStatus(); });
         A.on('files', function () { if (A.settings.side === 'explorer') renderSide(); });
-        A.on('settings', function () { buildStatus(); refreshCombos(); syncSnap(); $$('input[data-length]').forEach(function (i) { if (i !== document.activeElement) i.dispatchEvent(new Event('lengths')); }); });
+        showPresets();
+        A.on('settings', function () { showPresets(); buildStatus(); refreshCombos(); syncSnap(); $$('input[data-length]').forEach(function (i) { if (i !== document.activeElement) i.dispatchEvent(new Event('lengths')); }); });
         A.on('log', renderLog);
         A.on('prompt', renderPrompt);
         A.on('command', function () { renderProps(); renderPrompt(); if (!A.cmd) renderLog(); });
