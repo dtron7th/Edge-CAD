@@ -5,7 +5,7 @@
     var mk = function (o) { return A.make(o); };
     var P = function (x, y) { return { x: x, y: y }; };
     var cp = function (p) { return { x: p.x, y: p.y }; };
-    var fmt = function (v) { return E.fmt(v); };
+    var fmt = function (v) { return E.fmt(v); }, len = function (v) { return E.len(v); };
 
     function ghosts(ents, m) { return ents.map(function (e) { var c = E.transform(E.clone(e), m); c.ghost = false; return c; }); }
     // copies of grouped objects go into new groups of their own (like AutoCAD's copied groups)
@@ -161,7 +161,7 @@
     });
 
     def('POLYGON', ['POL'], async function () {
-        var n = await A.getNumber('Enter number of sides', { def: A.settings.polygonSides });
+        var n = await A.getNumber('Enter number of sides', { plain: true, def: A.settings.polygonSides });
         if (!n) return;
         n = Math.max(3, Math.min(1024, Math.round(n)));
         A.settings.polygonSides = n; A.saveSettings();
@@ -233,7 +233,7 @@
         if (!pat) return;
         var scale = A.settings.hatchScale;
         if (pat.kw !== 'Solid') {
-            scale = await A.getNumber('Pattern scale', { def: A.settings.hatchScale });
+            scale = await A.getNumber('Pattern scale', { plain: true, def: A.settings.hatchScale });
             if (!scale) return;
         }
         A.settings.hatchPattern = pat.kw.toUpperCase(); A.settings.hatchScale = scale; A.saveSettings();
@@ -342,7 +342,7 @@
         var copy = false, k;
         for (;;) {
             k = await A.getNumber('Specify scale factor or [Copy]' + (copy ? ' (copy on)' : ''), {
-                base: b, keywords: ['Copy'], def: A.lastScale || 1,
+                base: b, plain: true, keywords: ['Copy'], def: A.lastScale || 1,
                 preview: function (q) { var f = G.dist(b, q) / (A.scaleRef || 1); return f > 1e-9 ? ghosts(sel, G.mat.scale(b, f)) : []; }
             });
             if (k && k.kw) { copy = !copy; continue; }
@@ -450,7 +450,7 @@
 
     def('FILLET', ['F'], async function () {
         for (;;) {
-            var s = await A.getEntity('Select first object or [Radius/Polyline]  (radius = ' + fmt(A.settings.filletR) + ')', { keywords: ['Radius', 'Polyline'] });
+            var s = await A.getEntity('Select first object or [Radius/Polyline]  (radius = ' + len(A.settings.filletR) + ')', { keywords: ['Radius', 'Polyline'] });
             if (!s) return;
             if (s.kw === 'Radius') {
                 var r = await A.getNumber('Specify fillet radius', { def: A.settings.filletR });
@@ -474,7 +474,7 @@
     });
     def('CHAMFER', ['CHA'], async function () {
         for (;;) {
-            var s = await A.getEntity('Select first line or [Distance/Polyline]  (d1 = ' + fmt(A.settings.chamferD1) + ', d2 = ' + fmt(A.settings.chamferD2) + ')', { keywords: ['Distance', 'Polyline'] });
+            var s = await A.getEntity('Select first line or [Distance/Polyline]  (d1 = ' + len(A.settings.chamferD1) + ', d2 = ' + len(A.settings.chamferD2) + ')', { keywords: ['Distance', 'Polyline'] });
             if (!s) return;
             if (s.kw === 'Distance') {
                 var d1 = await A.getNumber('Specify first chamfer distance', { def: A.settings.chamferD1 });
@@ -504,8 +504,8 @@
         var sel = await A.getSelection();
         if (!sel) return;
         var b = A.extents(sel), w = (b.x2 - b.x1) || 10, h = (b.y2 - b.y1) || 10;
-        var cols = await A.getNumber('Enter the number of columns', { def: A.arrCols || 4 }); if (!cols) return;
-        var rows = await A.getNumber('Enter the number of rows', { def: A.arrRows || 3 }); if (!rows) return;
+        var cols = await A.getNumber('Enter the number of columns', { plain: true, def: A.arrCols || 4 }); if (!cols) return;
+        var rows = await A.getNumber('Enter the number of rows', { plain: true, def: A.arrRows || 3 }); if (!rows) return;
         cols = Math.max(1, Math.round(cols)); rows = Math.max(1, Math.round(rows));
         var preview = function (dx, dy) {
             var out = [];
@@ -526,9 +526,9 @@
         if (!sel) return;
         var c = await A.getPoint('Specify center point of array');
         if (!c) return;
-        var n = await A.getNumber('Enter number of items', { def: A.polN || 6 }); if (!n) return;
+        var n = await A.getNumber('Enter number of items', { plain: true, def: A.polN || 6 }); if (!n) return;
         n = Math.max(2, Math.round(n));
-        var fill = await A.getNumber('Specify the angle to fill (+ = counter-clockwise)', { def: A.polFill || 360 }); if (fill == null) return;
+        var fill = await A.getNumber('Specify the angle to fill (+ = counter-clockwise)', { plain: true, def: A.polFill || 360 }); if (fill == null) return;
         var rotItems = await A.getKeyword('Rotate items as they are copied?', ['Yes', 'No'], 'Yes'); if (!rotItems) return;
         A.polN = n; A.polFill = fill;
         var step = Math.abs(fill) >= 360 ? TAU / n : G.rad(fill) / (n - 1);
@@ -610,7 +610,7 @@
             var a = await A.getNumber('Specify rotation angle', { base: b, angleMode: true, preview: function (x) { return ghosts(sel, G.mat.rotate(b, G.ang(b, x))); } });
             if (a == null) return; m = G.mat.rotate(b, G.rad(a));
         } else if (p.kw === 'Scale') {
-            var k = await A.getNumber('Specify scale factor', { base: b, def: 1, preview: function (x) { var f = G.dist(b, x); return f > 1e-9 ? ghosts(sel, G.mat.scale(b, f)) : []; } });
+            var k = await A.getNumber('Specify scale factor', { plain: true, base: b, def: 1, preview: function (x) { var f = G.dist(b, x); return f > 1e-9 ? ghosts(sel, G.mat.scale(b, f)) : []; } });
             if (!k) return; m = G.mat.scale(b, k);
         } else if (p.kw === 'Mirror') {
             q = await A.getPoint('Specify second point of mirror line', { base: b, preview: function (x) { return G.dist(b, x) > 1e-9 ? ghosts(sel, G.mat.mirror(b, x)) : []; } });
@@ -687,7 +687,7 @@
         if (!a) return;
         var b = await A.getPoint('Specify second point', { base: a });
         if (!b) return;
-        var msg = 'Distance = ' + fmt(G.dist(a, b)) + ',  Angle = ' + fmt(G.deg(G.normA(G.ang(a, b)))) + '\u00b0,  Delta X = ' + fmt(b.x - a.x) + ',  Delta Y = ' + fmt(b.y - a.y);
+        var msg = 'Distance = ' + len(G.dist(a, b)) + ',  Angle = ' + fmt(G.deg(G.normA(G.ang(a, b)))) + '\u00b0,  Delta X = ' + len(b.x - a.x) + ',  Delta Y = ' + len(b.y - a.y);
         A.log(msg); A.toast(msg);
     });
     def('AREA', ['AA'], async function () {
@@ -695,13 +695,13 @@
         if (!s) return;
         var r = E.area(s.e);
         if (!r) { A.log('That object is not closed', 'warn'); return; }
-        var msg = 'Area = ' + fmt(r.area) + (r.perim ? ',  Perimeter = ' + fmt(r.perim) : '');
+        var msg = 'Area = ' + E.sq(r.area) + (r.perim ? ',  Perimeter = ' + len(r.perim) : '');
         A.log(msg); A.toast(msg);
     });
     def('ID', [], async function () {
         var p = await A.getPoint('Specify point');
         if (!p) return;
-        var msg = 'X = ' + fmt(p.x) + '   Y = ' + fmt(p.y);
+        var msg = 'X = ' + len(p.x) + '   Y = ' + len(p.y);
         A.log(msg); A.toast(msg);
     });
     def('SELECTALL', ['ALL', 'AI_SELALL'], function () {
@@ -753,6 +753,7 @@
     };
     def('GRID', ['GR'], toggle('grid', 'Grid'), { instant: true });
     def('SNAP', ['SN'], toggle('snap', 'Snap'), { instant: true });
+    def('DSETTINGS', ['DS', 'SE', 'UNITS', 'UN'], function () { A.ui.snapSettings(true); }, { instant: true, label: 'Snap Settings' });
     def('ORTHO', ['OR'], toggle('ortho', 'Ortho'), { instant: true });
     def('OSNAP', ['OS'], toggle('osnap', 'Object snap'), { instant: true });
     def('LWDISPLAY', ['LWT', 'LW'], toggle('lwt', 'Lineweight display'), { instant: true });

@@ -557,7 +557,7 @@
 
     // ---------- commands ----------
     // while the simulation runs, only these work (everything else waits for Stop)
-    var SIM_OK = { PLAY: 1, PAUSE: 1, STOP: 1, ZOOMEXTENTS: 1, ZOOMIN: 1, ZOOMOUT: 1, ZOOMWINDOW: 1, ZOOM: 1, PAN: 1, GRID: 1, SNAP: 1, ORTHO: 1, OSNAP: 1, LWDISPLAY: 1, SETTINGS: 1, HELP: 1, USAGE: 1, LAYER: 1, UISCALEUP: 1, UISCALEDOWN: 1, UISCALERESET: 1, SAVE: 1, SAVEAS: 1, EXPORTPNG: 1, EXPORTDXF: 1, SHARE: 1, NEW: 0 };
+    var SIM_OK = { PLAY: 1, PAUSE: 1, STOP: 1, ZOOMEXTENTS: 1, ZOOMIN: 1, ZOOMOUT: 1, ZOOMWINDOW: 1, ZOOM: 1, PAN: 1, GRID: 1, SNAP: 1, DSETTINGS: 1, ORTHO: 1, OSNAP: 1, LWDISPLAY: 1, SETTINGS: 1, HELP: 1, USAGE: 1, LAYER: 1, UISCALEUP: 1, UISCALEDOWN: 1, UISCALERESET: 1, SAVE: 1, SAVEAS: 1, EXPORTPNG: 1, EXPORTDXF: 1, SHARE: 1, NEW: 0 };
     var run = A.run;
     A.run = function (name, arg) {
         if (P.active && !SIM_OK[name]) { A.toast('Stop the simulation to edit the drawing', 'warn'); return; }
@@ -777,6 +777,7 @@
         var T = P.TYPES[e.kind], o = e.params || (e.params = Object.assign({}, P.defaults[e.kind]));
         var g = [];
         var set = function (k, v) { A.snapshot(); o[k] = v; A.changed(); };
+        var len = function (label, k) { return r.row(label, r.len(e, function () { return +o[k] || 0; }, function (v) { o[k] = v; })); };
         var n = function (label, k, unit, min) { return r.row(label + (unit ? ' (' + unit + ')' : ''), r.num(e, function () { return +o[k] || 0; }, function (v) { if (min == null || v >= min) o[k] = v; })); };
         g.push(r.row('Type', r.ro(T.label)));
         // each end: what it holds, an eyedropper to pick a group or shape in the drawing, and a clear button
@@ -803,14 +804,14 @@
                 break;
             case 'spring':
                 g.push(n('Stiffness', 'stiffness', 'Hz', 0.05), n('Damping', 'damping', '0\u20131', 0));
-                g.push(r.row('Rest length', r.num(e, function () { return +o.length > 0 ? o.length : G.dist(e.p, e.p2); }, function (v) { if (v > 0) o.length = v; })));
+                g.push(r.row('Rest length', r.len(e, function () { return +o.length > 0 ? o.length : G.dist(e.p, e.p2); }, function (v) { if (v > 0) o.length = v; })));
                 break;
             case 'rope':
-                g.push(r.row('Length', r.num(e, function () { return +o.length > 0 ? o.length : G.dist(e.p, e.p2); }, function (v) { if (v > 0) o.length = v; })));
+                g.push(r.row('Length', r.len(e, function () { return +o.length > 0 ? o.length : G.dist(e.p, e.p2); }, function (v) { if (v > 0) o.length = v; })));
                 break;
             case 'slider':
                 g.push(r.row('Limits', r.sel([['0', 'Off'], ['1', 'On']], o.limit ? '1' : '0', function (v) { set('limit', v === '1'); })));
-                if (o.limit) g.push(n('Lower limit', 'lower'), n('Upper limit', 'upper'));
+                if (o.limit) g.push(len('Lower limit', 'lower'), len('Upper limit', 'upper'));
                 g.push(r.row('Motor', r.sel([['0', 'Off'], ['1', 'On']], o.motor ? '1' : '0', function (v) { set('motor', v === '1'); })));
                 if (o.motor) g.push(n('Speed', 'speed', 'units/s'), n('Max force', 'force', 'N', 0));
                 break;

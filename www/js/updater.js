@@ -208,6 +208,7 @@ window.EdgeUpdater = (function () {
         if (ask) { ask.remove(); return; }
         if (pop && pop.children.length) { A.ui.closePopups(); return; }
         if (A.req || A.cmd) { A.cancel(); return; }
+        if (A.ui.snapSettingsOpen()) { A.ui.snapSettings(false); return; }
         if (A.ui.closeWindow()) { return; }
         if (A.ui.full) { A.ui.leaveFull(); return; }
         if (A.tab === 'settings') { A.ui.settingsOpen = false; A.tab = 'doc'; A.ui.showCenter(); return; }

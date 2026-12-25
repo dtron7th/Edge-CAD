@@ -230,7 +230,7 @@
         View: [
             { label: 'Zoom Extents', icon: 'zoomext', cmd: 'ZOOMEXTENTS' }, { label: 'Zoom Window', icon: 'zoomwin', cmd: 'ZOOMWINDOW' },
             { label: 'Zoom In', icon: 'zoomin', cmd: 'ZOOMIN' }, { label: 'Zoom Out', icon: 'zoomout', cmd: 'ZOOMOUT' }, { label: 'Pan', icon: 'pan', cmd: 'PAN' }, '-',
-            { label: 'Grid', icon: 'grid', cmd: 'GRID', key: 'F7', check: 'grid' }, { label: 'Snap', icon: 'snap', cmd: 'SNAP', key: 'F9', check: 'snap' },
+            { label: 'Grid', icon: 'grid', cmd: 'GRID', key: 'F7', check: 'grid' }, { label: 'Snap', icon: 'snap', cmd: 'SNAP', key: 'F9', check: 'snap' }, { label: 'Snap Settings\u2026', icon: 'snap', cmd: 'DSETTINGS' },
             { label: 'Ortho', icon: 'ortho', cmd: 'ORTHO', key: 'F8', check: 'ortho' }, { label: 'Object Snap', icon: 'osnap', cmd: 'OSNAP', key: 'F3', check: 'osnap' },
             { label: 'Lineweight display', icon: 'lwt', cmd: 'LWDISPLAY', check: 'lwt' },
             { label: 'Smooth zoom & pan', icon: 'pan', fn: function () { A.settings.smoothView = !A.settings.smoothView; A.saveSettings(); A.stopViewMotion(true); A.toast('Smooth zoom & pan ' + (A.settings.smoothView ? 'on' : 'off')); }, check: 'smoothView' }, '-',
@@ -362,7 +362,7 @@
                 { col: [['ZOOMIN', 'Zoom In', 'zoomin'], ['ZOOMOUT', 'Zoom Out', 'zoomout'], ['PAN', 'Pan', 'pan']] }
             ] },
             { title: 'Drawing Aids', items: [
-                { toggle: 'grid', cmd: 'GRID', label: 'Grid', icon: 'grid' }, { toggle: 'snap', cmd: 'SNAP', label: 'Snap', icon: 'snap' },
+                { toggle: 'grid', cmd: 'GRID', label: 'Grid', icon: 'grid' }, { toggle: 'snap', cmd: 'SNAP', label: 'Snap', icon: 'snap' }, { large: 'DSETTINGS', label: 'Snap Settings', icon: 'units' },
                 { toggle: 'ortho', cmd: 'ORTHO', label: 'Ortho', icon: 'ortho' }, { toggle: 'osnap', cmd: 'OSNAP', label: 'Object Snap', icon: 'osnap' },
                 { toggle: 'lwt', cmd: 'LWDISPLAY', label: 'Lineweight', icon: 'lwt' },
                 { custom: function () { return h('div', { class: 'R_Col' }, [numField('Grid', 'gridSpacing'), numField('Snap', 'snapSpacing'), numField('LT scale', 'ltscale')]); } }
@@ -421,7 +421,17 @@
         b.dataset.cmd = cmd;
         return b;
     }
+    var LENGTHS = { textH: 1, dimH: 1, gridSpacing: 1, snapSpacing: 1 }; // settings that are lengths
+    function lenInput(key) {
+        var show = function () { return E.len(A.settings[key], 4).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, ''); }, inp = h('input', { type: 'text', value: show(), inputmode: A.units.imperial() ? 'text' : 'decimal' });
+        inp.dataset.length = key;
+        inp.addEventListener('lengths', function () { inp.value = show(); }); // changed somewhere else
+        inp.addEventListener('change', function () { var v = A.units.parse(inp.value); if (v > 0) { A.settings[key] = v; A.saveSettings(); A.redraw(); } inp.value = show(); });
+        inp.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') inp.blur(); });
+        return inp;
+    }
     function numField(label, key, min, max, step) {
+        if (LENGTHS[key]) return h('label', { class: 'R_Field' }, [h('span', { text: label }), lenInput(key)]);
         var inp = h('input', { type: 'number', value: A.settings[key], step: step || 'any', min: min != null ? min : 0, max: max != null ? max : null, inputmode: 'decimal' });
         inp.addEventListener('change', function () { var v = parseFloat(inp.value); if (isFinite(v) && v > (key === 'precision' ? -1 : 0)) { A.settings[key] = key === 'precision' ? Math.round(v) : v; A.saveSettings(); A.redraw(); } else inp.value = A.settings[key]; });
         inp.addEventListener('keydown', function (e) { e.stopPropagation(); });
@@ -587,6 +597,7 @@
         $('#settingsPage').hidden = !s;
         $('#viewport').hidden = s;
         if (s && UI.full) UI.leaveFull();
+        if (s && snapOpen) UI.snapSettings(false);
         $('#ribbon').hidden = noRibbon();
         if (s) buildSettings();
         buildTabs();
@@ -820,7 +831,7 @@
         var lwSel = h('select', {}, (getv('lw') == null ? [h('option', { text: '*varies*', value: '' })] : []).concat(['bylayer'].concat(A.LINEWEIGHTS).map(function (v) { return h('option', { value: v, text: lwLabel(v), selected: String(v) === String(getv('lw')) }); })));
         lwSel.addEventListener('change', function () { if (!lwSel.value) return; var v = lwSel.value; setv('lw', v === 'bylayer' || v === 'default' ? v : +v); });
         group(target ? 'General' : 'General (new objects)', [row('Color', colBtn), row('Layer', laySel), row('Linetype', ltSel), row('Lineweight', lwSel)]);
-        var PH = A.physics, helpers = { row: row, num: num, ro: ro, group: group, sel: function (opts, val, fn) {
+        var PH = A.physics, helpers = { row: row, num: function (e, get, set) { return num(e, get, set, true); }, len: num, ro: ro, group: group, sel: function (opts, val, fn) {
             var se = h('select', {}, opts.map(function (o) { return h('option', { value: o[0], text: o[1], selected: String(val) === o[0] }); }));
             se.addEventListener('change', function () { fn(se.value); renderProps(); });
             return se;
@@ -837,18 +848,19 @@
         if (!target) {
             var v = d.view;
             group('View', [
-                row('Center X', ro(E.fmt(v.cx))), row('Center Y', ro(E.fmt(v.cy))), row('Zoom', ro((v.scale * 100 / 4).toFixed(0) + '%')),
+                row('Center X', ro(E.len(v.cx))), row('Center Y', ro(E.len(v.cy))), row('Zoom', ro((v.scale * 100 / 4).toFixed(0) + '%')),
                 row('Objects', ro(String(d.ents.length))), row('Layers', ro(String(d.layers.length)))
             ]);
         }
     }
     function ro(v) { return h('input', { type: 'text', value: v, readonly: true }); }
-    function num(e, get, set) {
-        var inp = h('input', { type: 'text', inputmode: 'decimal', value: E.fmt(get(), Math.max(A.settings.precision, 4)) });
+    function num(e, get, set, plain) { // a length in the chosen units; plain: an angle or a factor
+        var show = function () { return plain ? E.fmt(get(), Math.max(A.settings.precision, 4)) : E.len(get(), 4); };
+        var inp = h('input', { type: 'text', inputmode: !plain && A.units.imperial() ? 'text' : 'decimal', value: show() });
         inp.addEventListener('keydown', function (ev) { ev.stopPropagation(); if (ev.key === 'Enter') inp.blur(); });
         inp.addEventListener('change', function () {
-            var v = parseFloat(inp.value);
-            if (!isFinite(v)) { inp.value = E.fmt(get(), 4); return; }
+            var v = plain ? parseFloat(inp.value) : A.units.parse(inp.value);
+            if (!isFinite(v)) { inp.value = show(); return; }
             A.snapshot(); set(v); A.changed(); renderProps();
         });
         return inp;
@@ -860,37 +872,37 @@
             case 'line':
                 xy('Start', e.a); xy('End', e.b);
                 g.push(row('Length', num(e, function () { return G.dist(e.a, e.b); }, function (v) { var a = G.ang(e.a, e.b); e.b = G.polar(e.a, a, v); })));
-                g.push(row('Angle', num(e, function () { return deg(G.ang(e.a, e.b)); }, function (v) { var l = G.dist(e.a, e.b); e.b = G.polar(e.a, G.rad(v), l); })));
+                g.push(row('Angle', num(e, function () { return deg(G.ang(e.a, e.b)); }, function (v) { var l = G.dist(e.a, e.b); e.b = G.polar(e.a, G.rad(v), l); }, true)));
                 break;
             case 'circle':
                 xy('Center', e.c);
                 g.push(row('Radius', num(e, function () { return e.r; }, function (v) { if (v > 0) e.r = v; })));
                 g.push(row('Diameter', num(e, function () { return e.r * 2; }, function (v) { if (v > 0) e.r = v / 2; })));
-                g.push(row('Circumference', ro(E.fmt(G.TAU * e.r))), row('Area', ro(E.fmt(Math.PI * e.r * e.r))));
+                g.push(row('Circumference', ro(E.len(G.TAU * e.r))), row('Area', ro(E.sq(Math.PI * e.r * e.r))));
                 break;
             case 'arc':
                 xy('Center', e.c);
                 g.push(row('Radius', num(e, function () { return e.r; }, function (v) { if (v > 0) e.r = v; })));
-                g.push(row('Start angle', num(e, function () { return deg(e.a1); }, function (v) { e.a1 = G.rad(v); })));
-                g.push(row('End angle', num(e, function () { return deg(e.a2); }, function (v) { e.a2 = G.rad(v); })));
-                g.push(row('Arc length', ro(E.fmt(E.length(e)))));
+                g.push(row('Start angle', num(e, function () { return deg(e.a1); }, function (v) { e.a1 = G.rad(v); }, true)));
+                g.push(row('End angle', num(e, function () { return deg(e.a2); }, function (v) { e.a2 = G.rad(v); }, true)));
+                g.push(row('Arc length', ro(E.len(E.length(e)))));
                 break;
             case 'pline':
                 var cl = h('select', {}, [h('option', { value: '1', text: 'Yes', selected: e.closed }), h('option', { value: '0', text: 'No', selected: !e.closed })]);
                 cl.addEventListener('change', function () { A.snapshot(); e.closed = cl.value === '1'; A.changed(); renderProps(); });
-                g.push(row('Vertices', ro(String(e.pts.length))), row('Closed', cl), row('Length', ro(E.fmt(E.length(e)))));
-                var ar = E.area(e); if (ar) g.push(row('Area', ro(E.fmt(ar.area))));
+                g.push(row('Vertices', ro(String(e.pts.length))), row('Closed', cl), row('Length', ro(E.len(E.length(e)))));
+                var ar = E.area(e); if (ar) g.push(row('Area', ro(E.sq(ar.area))));
                 break;
             case 'ellipse':
                 xy('Center', e.c);
                 g.push(row('Major radius', num(e, function () { return e.rx; }, function (v) { if (v > 0) e.rx = v; })));
                 g.push(row('Minor radius', num(e, function () { return e.ry; }, function (v) { if (v > 0) e.ry = v; })));
-                g.push(row('Rotation', num(e, function () { return deg(e.rot); }, function (v) { e.rot = G.rad(v); })));
+                g.push(row('Rotation', num(e, function () { return deg(e.rot); }, function (v) { e.rot = G.rad(v); }, true)));
                 break;
             case 'spline':
                 var sc = h('select', {}, [h('option', { value: '1', text: 'Yes', selected: e.closed }), h('option', { value: '0', text: 'No', selected: !e.closed })]);
                 sc.addEventListener('change', function () { A.snapshot(); e.closed = sc.value === '1'; A.changed(); renderProps(); });
-                g.push(row('Fit points', ro(String(e.pts.length))), row('Closed', sc), row('Length', ro(E.fmt(E.length(e)))));
+                g.push(row('Fit points', ro(String(e.pts.length))), row('Closed', sc), row('Length', ro(E.len(E.length(e)))));
                 break;
             case 'point': xy('Position', e.p); break;
             case 'text':
@@ -899,7 +911,7 @@
                 tx.addEventListener('change', function () { A.snapshot(); e.text = tx.value; A.changed(); });
                 g.push(row('Contents', tx));
                 g.push(row('Height', num(e, function () { return e.h; }, function (v) { if (v > 0) e.h = v; })));
-                g.push(row('Rotation', num(e, function () { return deg(e.rot || 0); }, function (v) { e.rot = G.rad(v); })));
+                g.push(row('Rotation', num(e, function () { return deg(e.rot || 0); }, function (v) { e.rot = G.rad(v); }, true)));
                 xy('Position', e.p);
                 break;
             case 'dim':
@@ -913,9 +925,9 @@
                 var ps = h('select', {}, ['ANSI31', 'SOLID', 'GRID', 'CROSS', 'DOTS', 'BRICK'].map(function (p) { return h('option', { value: p, text: p, selected: e.pattern === p }); }));
                 ps.addEventListener('change', function () { A.snapshot(); e.pattern = ps.value; A.changed(); });
                 g.push(row('Pattern', ps));
-                g.push(row('Scale', num(e, function () { return e.scale; }, function (v) { if (v > 0) e.scale = v; })));
-                g.push(row('Angle', num(e, function () { return e.angle || 0; }, function (v) { e.angle = v; })));
-                var ha = E.area(e); if (ha) g.push(row('Area', ro(E.fmt(ha.area))));
+                g.push(row('Scale', num(e, function () { return e.scale; }, function (v) { if (v > 0) e.scale = v; }, true)));
+                g.push(row('Angle', num(e, function () { return e.angle || 0; }, function (v) { e.angle = v; }, true)));
+                var ha = E.area(e); if (ha) g.push(row('Area', ro(E.sq(ha.area))));
                 break;
         }
         if (g.length) group('Geometry', g);
@@ -940,7 +952,7 @@
         var msg = r.msg;
         var kws = r.opts.keywords || [];
         p.appendChild(document.createTextNode(msg));
-        if (r.kind === 'number' && r.opts.def != null) p.appendChild(document.createTextNode(' <' + E.fmt(r.opts.def, 4).replace(/\.?0+$/, '') + '>'));
+        if (r.kind === 'number' && r.opts.def != null) p.appendChild(document.createTextNode(' <' + (r.opts.plain || r.opts.angleMode ? E.fmt(r.opts.def, 4).replace(/\.?0+$/, '') : A.settings.lenType === 'decimal' ? E.len(r.opts.def, 4).replace(/\.?0+$/, '') : E.len(r.opts.def)) + '>'));
         if (r.kind === 'keyword' && r.opts.def) p.appendChild(document.createTextNode(' <' + r.opts.def + '>'));
         p.appendChild(document.createTextNode(': '));
         inp.placeholder = r.kind === 'string' ? 'Type text, then Enter' : (r.kind === 'point' || r.kind === 'gripdest') ? 'tap, or type x,y  @dx,dy  @d<angle' : '';
@@ -981,7 +993,8 @@
         s.innerHTML = '';
         [['grid', 'GRID', 'grid', 'F7'], ['snap', 'SNAP', 'snap', 'F9'], ['ortho', 'ORTHO', 'ortho', 'F8'], ['osnap', 'OSNAP', 'osnap', 'F3'], ['lwt', 'LWDISPLAY', 'lwt', '']].forEach(function (t) {
             var b = h('button', { class: 'Status_Toggle' + (A.settings[t[0]] ? ' On' : ''), title: t[1] + (t[3] ? ' (' + t[3] + ')' : '') }, [icon(t[2]), h('span', { text: t[0] === 'lwt' ? 'LWT' : t[1] })]);
-            b.addEventListener('click', function () { A.run(t[1]); });
+            if (t[0] === 'snap') { b.id = 'snapButton'; b.title = 'Snap settings (F9 turns snap on and off)'; b.setAttribute('aria-haspopup', 'dialog'); b.classList.toggle('Window_Open', snapOpen); b.addEventListener('click', function () { UI.snapSettings(); }); }
+            else b.addEventListener('click', function () { A.run(t[1]); });
             if (t[0] === 'osnap') b.addEventListener('contextmenu', function (e) { e.preventDefault(); osnapMenu(b); });
             s.appendChild(b);
         });
@@ -1018,6 +1031,7 @@
         return b;
     }
     function numIn(key, min, step) {
+        if (LENGTHS[key]) return lenInput(key);
         var i = h('input', { type: 'number', value: A.settings[key], min: min, step: step || 'any', inputmode: 'decimal' });
         i.addEventListener('keydown', function (e) { e.stopPropagation(); });
         i.addEventListener('change', function () { var v = parseFloat(i.value); if (isFinite(v) && v >= min) { A.settings[key] = step === 1 ? Math.round(v) : v; A.saveSettings(); A.redraw(); } else i.value = A.settings[key]; });
@@ -1038,6 +1052,7 @@
             setRow('Major line every', 'Draw a darker line every N grid lines', numIn('gridMajor', 1, 1)),
             setRow('Snap to grid', 'Cursor jumps to the snap spacing (F9)', sw('snap')),
             setRow('Snap spacing', '', numIn('snapSpacing', 0.0001)),
+            setRow('Units', 'Metric or imperial, and how lengths are written', h('button', { class: 'Button', text: 'Snap Settings', onclick: function () { UI.snapSettings(true); } })),
             setRow('Ortho', 'Keep lines horizontal or vertical (F8)', sw('ortho')),
             setRow('Object snap', 'Snap to endpoints, midpoints, centers... (F3)', sw('osnap')),
             setRow('Lineweight display', 'Show line widths on screen', sw('lwt')),
@@ -1166,8 +1181,8 @@
         var F = floats[key] = {};
         // the room there is. A bar can also sit in the slim ribbon's row of tabs, between the last tab and the buttons on the right
         var room = function () {
-            var area = el.parentNode, tools = $('#fullTools'), rib = UI.full === 'ribbon' ? $('#ribbon').offsetHeight : 0, r = { w: area.clientWidth, h: area.clientHeight, top: rib };
-            r.tools = r.w - tools.offsetLeft; r.toolsH = rib ? 0 : tools.offsetTop + tools.offsetHeight + 6;
+            var area = el.parentNode, tools = $('#fullTools'), rib = UI.full === 'ribbon' ? $('#ribbon').offsetHeight : UI.full ? 0 : $('#viewport').offsetTop, r = { w: area.clientWidth, h: area.clientHeight, top: rib };
+            r.tools = UI.full ? r.w - tools.offsetLeft : 0; r.toolsH = rib || !UI.full ? 0 : tools.offsetTop + tools.offsetHeight + 6;
             if (opts.bar && rib) {
                 var last = $('#ribbonTabs').lastElementChild, k = UI.zoom || 1;
                 r.rowX = (last.getBoundingClientRect().right - area.getBoundingClientRect().left) / k + 10; r.rowEnd = r.w - r.tools - 10; r.rowH = $('#ribbonTabs').offsetHeight;
@@ -1192,7 +1207,7 @@
             if (!opts.bar) el.style.maxHeight = Math.max(120, Math.min(opts.tall ? r.h : 600, dy === 'bottom' ? r.h - top : r.h - y)) + 'px';
         };
         handle.addEventListener('pointerdown', function (e) {
-            if (!UI.full || e.target.closest(opts.bar ? '.Activity_Button' : 'button') || (e.button && e.pointerType === 'mouse')) return;
+            if ((!UI.full && !opts.always) || e.target.closest(opts.bar ? '.Activity_Button' : 'button') || (e.button && e.pointerType === 'mouse')) return;
             e.preventDefault(); handle.setPointerCapture(e.pointerId); handle.classList.add('Drag');
             var k = UI.zoom || 1, b = el.getBoundingClientRect(), a = el.parentNode.getBoundingClientRect();
             drag = { x: e.clientX, y: e.clientY, left: (b.left - a.left) / k, top: (b.top - a.top) / k, h: el.offsetHeight, moved: false };
@@ -1214,6 +1229,7 @@
         return F;
     }
     function placeFloats() {
+        if (snapOpen) floats.snapAt.place();
         if (!UI.full) return;
         if (!$('#fullBar').hidden) floats.barAt.place();
         if (propsOpen) floats.propsAt.place();
@@ -1241,11 +1257,140 @@
         floating('sideAt', { el: '#sideWindow', handle: '#sideHeader', start: { dx: 'left', dy: 'top' } });
         floating('aiAt', { el: '#aiWindow', handle: '#aiHeader', start: { dx: 'right', dy: 'bottom' }, tall: true });
         floating('barAt', { el: '#fullBar', handle: '#fullBar', start: { dx: 'mid', dy: 'top' }, bar: true });
+        floating('snapAt', { el: '#snapWindow', handle: '#snapHandle', start: { dx: 'right', dy: 'bottom' }, always: true, tall: true });
+        $('#snapClose').addEventListener('click', function () { UI.snapSettings(false); });
         $('#fullProps').addEventListener('click', function () { UI.propsWindow(); });
         $('#fullBarBtn').addEventListener('click', function () { A.settings.fullBar = !A.settings.fullBar; A.saveSettings(); showWindows(); });
         $('#propsClose').addEventListener('click', function () { UI.propsWindow(false); });
         $('#sideClose').addEventListener('click', function () { UI.sideWindow(null); });
         window.addEventListener('resize', function () { setTimeout(placeFloats, 300); }); // after the UI Scale has settled
+    }
+
+    // ================= Snap Settings window: grid lines, snap, units =================
+    var snapOpen = false, snapSync = [];
+    UI.snapSettings = function (on) {
+        snapOpen = on == null ? !snapOpen : on;
+        if (snapOpen && A.tab === 'settings') { UI.settingsOpen = false; A.tab = 'doc'; showCenter(); }
+        var w = $('#snapWindow'); w.hidden = !snapOpen;
+        if (snapOpen) { if (!snapSync.length) buildSnap(); syncSnap(); floats.snapAt.place(); }
+        buildStatus();
+    };
+    UI.snapSettingsOpen = function () { return snapOpen; };
+    function syncSnap() { if (snapOpen) snapSync.forEach(function (f) { f(); }); }
+    function unitsChanged() { A.saveSettings(); buildRibbon(); renderProps(); renderPrompt(); A.redraw(); }
+    function buildSnap() {
+        var s = A.settings, un = A.units, body = $('#snapBody');
+        var keep = function (e) { e.stopPropagation(); if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.target.blur(); };
+        body.addEventListener('keydown', keep);
+        var row = function (label, ctl, cls) { return h('div', { class: 'Snap_Row' + (cls ? ' ' + cls : '') }, [h('label', { text: label }), h('div', { class: 'Snap_Ctl' }, [].concat(ctl))]); };
+        var part = function (title, rows) { body.appendChild(h('div', { class: 'Snap_Part' }, [h('h4', { text: title })].concat(rows))); };
+        var pick = function (label, list, get, set) { // list(): [[value, words], ...]
+            var el = h('select', { 'aria-label': label }), was = '';
+            el.addEventListener('change', function () { set(el.value); unitsChanged(); });
+            snapSync.push(function () {
+                var l = list(), k = JSON.stringify(l);
+                if (k !== was) { was = k; el.innerHTML = ''; l.forEach(function (o) { el.appendChild(h('option', { value: String(o[0]), text: o[1] })); }); }
+                el.value = String(get()); el.disabled = l.length < 2;
+            });
+            return el;
+        };
+        var flip = function (key, label) {
+            var b = h('button', { class: 'Switch', role: 'switch', 'aria-label': label });
+            b.addEventListener('click', function () { s[key] = !s[key]; if (key === 'snapEqual') s.snapY = s.snapSpacing; A.saveSettings(); A.redraw(); });
+            snapSync.push(function () { b.classList.toggle('On', !!s[key]); b.setAttribute('aria-checked', String(!!s[key])); });
+            return b;
+        };
+        // a length: the number, and the unit it counts in. Choosing another unit keeps the number: 1 in becomes 1 ft
+        var length = function (label, unitKey, get, set, off) {
+            var i = h('input', { type: 'text', 'aria-label': label });
+            i.addEventListener('focus', function () { i.select(); });
+            i.addEventListener('change', function () { var v = un.parse(i.value, s[unitKey]); if (v > 0) set(v); A.saveSettings(); A.redraw(); });
+            snapSync.push(function () { i.value = un.inUnit(get(), s[unitKey]); i.inputMode = un.imperial() ? 'text' : 'decimal'; i.disabled = !!(off && off()); });
+            return i;
+        };
+        var unitOf = function (label, unitKey, keys) {
+            return pick(label, function () { return un.LIST[s.system].map(function (u) { return [u, un.NAMES[u].toLowerCase()]; }); }, function () { return s[unitKey]; }, function (u) {
+                var k = un.MM[u] / un.MM[s[unitKey]]; keys.forEach(function (x) { s[x] *= k; }); s[unitKey] = u;
+            });
+        };
+
+        // units
+        var seg = h('div', { class: 'Snap_Seg', role: 'group', 'aria-label': 'Units' }, [['metric', 'Metric'], ['imperial', 'Imperial']].map(function (o) {
+            var b = h('button', { text: o[1] });
+            b.addEventListener('click', function () { un.setSystem(o[0]); unitsChanged(); });
+            snapSync.push(function () { b.classList.toggle('On', s.system === o[0]); b.setAttribute('aria-pressed', String(s.system === o[0])); });
+            return b;
+        }));
+        var sample = h('b', { class: 'Snap_Sample' });
+        snapSync.push(function () { sample.textContent = E.len(un.imperial() ? 18.75 * 25.4 : 1234.5) + (un.feet() ? '' : ' ' + un.unit()); });
+        part('Units', [row('System', seg),
+            row('Type', pick('Type', function () { return Object.keys(un.TYPES).map(function (k) { return [k, un.TYPES[k]]; }); }, function () { return s.lenType; }, un.setType)),
+            row('Show lengths in', pick('Show lengths in', function () { return un.feet() ? [['x', 'Feet and inches']] : un.LIST[s.system].map(function (u) { return [u, un.NAMES[u]]; }); }, function () { return un.feet() ? 'x' : s.lenUnit; }, function (u) { s.lenUnit = u; })),
+            row('Precision', pick('Precision', function () {
+                if (un.fractions()) return [1, 2, 4, 8, 16, 32, 64].map(function (d) { return [d, d === 1 ? 'Whole' : '1/' + d]; });
+                return [0, 1, 2, 3, 4, 5, 6, 7, 8].map(function (d) { return [d, (0).toFixed(d) + (s.lenType === 'scientific' ? 'E+01' : '')]; });
+            }, function () { return un.fractions() ? s.fracDen : s.precision; }, function (v) { if (un.fractions()) s.fracDen = +v; else s.precision = +v; })),
+            row('Example', sample)]);
+
+        // grid lines
+        var count = h('input', { type: 'number', min: 1, max: 100, step: 1, inputmode: 'numeric', 'aria-label': 'Minor squares in a major square' });
+        count.addEventListener('change', function () { // the major square keeps its size and is divided again
+            var n = Math.round(+count.value), major = s.gridSpacing * s.gridMajor;
+            if (n >= 1 && n <= 100) { s.gridMajor = n; s.gridSpacing = major / n; }
+            A.saveSettings(); A.redraw();
+        });
+        snapSync.push(function () { count.value = s.gridMajor; });
+        var view = h('canvas', { class: 'Snap_View', 'aria-hidden': 'true' });
+        part('Grid lines', [view, row('Show grid (F7)', flip('grid', 'Show grid')),
+            row('Major square', length('Major square', 'gridUnit', function () { return s.gridSpacing * s.gridMajor; }, function (v) { s.gridSpacing = v / s.gridMajor; })),
+            row('Minor squares in it', count),
+            row('Minor square', length('Minor square', 'gridUnit', function () { return s.gridSpacing; }, function (v) { s.gridSpacing = v; })),
+            row('Grid unit', unitOf('Grid unit', 'gridUnit', ['gridSpacing'])),
+            row('Major lines', flip('gridMajorOn', 'Major lines')), row('Minor lines', flip('gridMinorOn', 'Minor lines'))]);
+
+        // snap
+        var chips = h('div', { class: 'Snap_Chips' }), chipsFor = '';
+        var chip = function (label, mm, unit) {
+            var b = h('button', { class: 'Button', text: label });
+            b.addEventListener('click', function () { s.snapSpacing = s.snapY = mm == null ? s.gridSpacing : mm; s.snapUnit = unit || s.gridUnit; s.snapEqual = true; s.snap = true; A.saveSettings(); A.redraw(); });
+            b.dataset.mm = mm == null ? '' : mm; chips.appendChild(b);
+        };
+        snapSync.push(function () {
+            if (chipsFor !== s.system) {
+                chipsFor = s.system; chips.innerHTML = '';
+                (un.imperial() ? [['1/16 in', 25.4 / 16, 'in'], ['1/8 in', 3.175, 'in'], ['1/4 in', 6.35, 'in'], ['1/2 in', 12.7, 'in'], ['1 in', 25.4, 'in'], ['1 ft', 304.8, 'ft'], ['1 yd', 914.4, 'yd']]
+                    : [['1 mm', 1, 'mm'], ['5 mm', 5, 'mm'], ['1 cm', 10, 'cm'], ['5 cm', 50, 'cm'], ['10 cm', 100, 'cm'], ['50 cm', 500, 'cm'], ['1 m', 1000, 'm']]).forEach(function (x) { chip(x[0], x[1], x[2]); });
+                chip('Same as grid', null, '');
+            }
+            Array.prototype.forEach.call(chips.children, function (b) { b.classList.toggle('Primary', !!b.dataset.mm && s.snap && s.snapEqual && Math.abs(b.dataset.mm - s.snapSpacing) < 1e-9); });
+        });
+        part('Snap', [row('Snap on (F9)', flip('snap', 'Snap on')), row('Snap to the nearest', chips, 'Tall'),
+            row('Snap spacing X', length('Snap spacing X', 'snapUnit', function () { return s.snapSpacing; }, function (v) { s.snapSpacing = v; if (s.snapEqual) s.snapY = v; })),
+            row('Snap spacing Y', length('Snap spacing Y', 'snapUnit', function () { return s.snapEqual ? s.snapSpacing : s.snapY; }, function (v) { s.snapY = v; }, function () { return s.snapEqual; })),
+            row('Snap unit', unitOf('Snap unit', 'snapUnit', ['snapSpacing', 'snapY'])),
+            row('Equal X and Y', flip('snapEqual', 'Equal X and Y spacing'))]);
+        snapSync.push(function () { drawSnapView(view); });
+    }
+    function drawSnapView(cv) { // a little over two major squares, with the snap points as dots
+        var s = A.settings, w = cv.clientWidth, hh = cv.clientHeight, r = 2; if (!w) return;
+        cv.width = w * r; cv.height = hh * r;
+        var c = cv.getContext('2d'), major = s.gridSpacing * s.gridMajor, k = w / (major * 2.4), ox = w * 0.1, oy = hh * 0.86;
+        c.scale(r, r);
+        var line = function (step, color) {
+            if (step * k < 2) return;
+            c.beginPath(); c.strokeStyle = color; c.lineWidth = 1;
+            for (var i = Math.ceil(-ox / k / step); ox + i * step * k <= w; i++) { var x = Math.round(ox + i * step * k) + 0.5; c.moveTo(x, 0); c.lineTo(x, hh); }
+            for (var j = Math.ceil((oy - hh) / k / step); oy - j * step * k >= 0; j++) { var y = Math.round(oy - j * step * k) + 0.5; c.moveTo(0, y); c.lineTo(w, y); }
+            c.stroke();
+        };
+        c.globalAlpha = 0.12; if (s.grid && s.gridMinorOn) line(s.gridSpacing, A.css['--text']);
+        c.globalAlpha = 0.4; if (s.grid && s.gridMajorOn) line(major, A.css['--text']); else if (s.grid && s.gridMinorOn) { c.globalAlpha = 0.12; line(major, A.css['--text']); }
+        c.globalAlpha = 1;
+        var gx = s.snapSpacing * k, gy = (s.snapEqual ? s.snapSpacing : s.snapY) * k;
+        if (s.snap && gx >= 9 && gy >= 9) {
+            c.fillStyle = '#2ee66b';
+            for (var a = Math.ceil(-ox / gx); ox + a * gx <= w; a++) for (var b = Math.ceil((oy - hh) / gy); oy - b * gy >= 0; b++) c.fillRect(ox + a * gx - 1, oy - b * gy - 1, 2.5, 2.5);
+        }
     }
     UI.leaveFull = function () { UI.full = null; layout(); };
     UI.fullScreen = function () {
@@ -1421,13 +1566,13 @@
         A.on('sim', function () { renderProps(); });
         A.on('layers', function () { if (A.settings.side === 'layers') renderSide(); renderProps(); refreshCombos(); buildStatus(); });
         A.on('files', function () { if (A.settings.side === 'explorer') renderSide(); });
-        A.on('settings', function () { buildStatus(); refreshCombos(); });
+        A.on('settings', function () { buildStatus(); refreshCombos(); syncSnap(); $$('input[data-length]').forEach(function (i) { if (i !== document.activeElement) i.dispatchEvent(new Event('lengths')); }); });
         A.on('log', renderLog);
         A.on('prompt', renderPrompt);
         A.on('command', function () { renderProps(); renderPrompt(); if (!A.cmd) renderLog(); });
         A.on('pan', function () { $('#viewport').classList.toggle('Pan', A.panMode); refreshCombos(); $$('.Nav_Bar [data-cmd=PAN]').forEach(function (b) { b.classList.toggle('On', A.panMode); }); });
         var coords = $('#coords');
-        A.on('cursor', function (p) { coords.textContent = E.fmt(p.x, 4) + ', ' + E.fmt(p.y, 4); });
+        A.on('cursor', function (p) { coords.textContent = E.len(p.x, 4) + ', ' + E.len(p.y, 4) + (A.units.feet() ? '' : ' ' + A.units.unit()); });
         A.on('view', function () { if (!A.selected().length && propsShown()) { clearTimeout(init.vt); init.vt = setTimeout(renderProps, 200); } });
         buildRibbon(); buildTabs(); buildStatus(); layout(); showCenter(); renderPrompt();
         A.log('Welcome to Xuan CAD. Pick a tool from the ribbon or type a command (L, C, REC, TR...).');

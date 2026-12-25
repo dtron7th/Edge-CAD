@@ -15,6 +15,10 @@
         return s;
     };
 
+    // a length (E.fmt is for angles and plain numbers) and an area, in the units chosen in Snap Settings
+    E.len = function (v, more) { return EdgeCAD.units.format(v, more); };
+    E.sq = function (v) { return EdgeCAD.units.formatArea(v); };
+
     // ---------- dimension geometry ----------
     E.dimGeom = function (e) {
         var h = e.h || 2.5, out = { segs: [], arrows: [], text: null };
@@ -30,7 +34,7 @@
                 out.segs.push([c, far]);
                 out.arrows.push({ p: onC, d: dir });
             }
-            var val = (e.kind === 'diameter' ? '\u2300' : 'R') + E.fmt(e.kind === 'diameter' ? 2 * r : r);
+            var val = (e.kind === 'diameter' ? '\u2300' : 'R') + E.len(e.kind === 'diameter' ? 2 * r : r);
             var tr = Math.atan2(dir.y, dir.x);
             if (tr > Math.PI / 2 || tr < -Math.PI / 2) tr += Math.PI;
             out.text = { p: G.add(far, G.mul(dir, h * 0.2 + E.textWidth(val, h) / 2 * (G.dist(c, e.o) > r ? 1 : -1))), rot: tr, str: val, h: h };
@@ -63,7 +67,7 @@
         var rot = Math.atan2(u.y, u.x);
         if (rot > Math.PI / 2 + 1e-6 || rot < -Math.PI / 2 + 1e-6) rot += Math.PI;
         var nrm = { x: -Math.sin(rot), y: Math.cos(rot) };
-        out.text = { p: G.add(G.mid(e1, e2), G.mul(nrm, h * 0.7)), rot: rot, str: e.textOverride || E.fmt(meas), h: h };
+        out.text = { p: G.add(G.mid(e1, e2), G.mul(nrm, h * 0.7)), rot: rot, str: e.textOverride || E.len(meas), h: h };
         return out;
     };
 

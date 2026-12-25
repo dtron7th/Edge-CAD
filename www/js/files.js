@@ -102,6 +102,7 @@
         var cur = A.doc;
         if (cur && !cur.ents.length && !cur.dirty && !cur.saved && A.docs.length === 1) A.docs.splice(A.docs.indexOf(cur), 1);
         var d = A.newDoc(name, data);
+        if (data.toMM && data.toMM !== 1) d.ents.forEach(function (e) { E.transform(e, G.mat.scale({ x: 0, y: 0 }, data.toMM)); });
         d.saved = /\.ecad$/i.test(name) && !data.imported; d.dirty = !!data.imported;
         A.setDoc(d);
         A.zoomExtents();
@@ -255,6 +256,8 @@
         var lines = text.split(/\r?\n/), pairs = [];
         for (var i = 0; i + 1 < lines.length; i += 2) pairs.push([parseInt(lines[i], 10), lines[i + 1].trim()]);
         var layers = {}, ents = [], section = null, k = 0;
+        // drawings are kept in millimetres. A file that does not name its unit is read in millimetres, or in inches while Imperial is on
+        var us = /\$INSUNITS\s+70\s+(\d+)/.exec(text), toMM = { 1: 25.4, 2: 304.8, 4: 1, 5: 10, 6: 1000, 10: 914.4 }[us ? us[1] : 0] || (A.units.imperial() ? 25.4 : 1);
         var take = function () {
             var obj = { type: pairs[k][1], codes: [] };
             k++;
@@ -332,6 +335,6 @@
         }
         var ll = Object.keys(layers).map(function (n) { return layers[n]; });
         if (!layers['0']) ll.unshift({ name: '0', color: '#ffffff', lw: 'default', lt: 'Continuous', on: true, locked: false });
-        return { entities: ents, layers: ll, imported: true };
+        return { entities: ents, layers: ll, imported: true, toMM: toMM };
     };
 })();

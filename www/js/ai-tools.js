@@ -39,6 +39,7 @@
     T.context = function () { // sent with each message
         var d = A.doc, ext = A.extents(), c = { drawing: d.name, objects: d.ents.length, extents: ext ? box(ext) : null, units_per_meter: A.physics.world().upm || 100,
             current_layer: d.cur.layer, selected_ids: d.sel.slice(0, 200), window: A.chem.isOpen() ? 'Chemistry (particle node graph)' : 'Drawing', view: null };
+        c.lengths = '1 drawing unit = 1 mm: give and read every tool length in mm (1 in = 25.4, 1 ft = 304.8). The person sees and types ' + (A.units.feet() ? 'feet and inches' : A.units.NAMES[A.units.unit()].toLowerCase()) + ' (' + A.settings.lenType + '), so answer in that. units_per_meter is only the scale of the physics.';
         if (A.cw) { var a = A.s2w(0, A.ch), b = A.s2w(A.cw, 0); c.view = [R(a.x), R(a.y), R(b.x), R(b.y)]; }
         if (A.physics.active) c.physics = A.physics.paused ? 'paused' : 'running';
         if (A.particleSim.active) c.particles = A.particleSim.paused ? 'paused' : 'running';

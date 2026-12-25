@@ -18,7 +18,8 @@
 
     // ---------- settings ----------
     App.defaults = {
-        grid: true, gridSpacing: 10, gridMajor: 5, snap: false, snapSpacing: 5, ortho: false, osnap: true,
+        grid: true, gridSpacing: 10, gridMajor: 5, gridUnit: 'mm', gridMinorOn: true, gridMajorOn: true, snap: false, snapSpacing: 5, snapY: 5, snapEqual: true, snapUnit: 'mm',
+        system: 'metric', lenType: 'decimal', lenUnit: 'mm', fracDen: 16, ortho: false, osnap: true,
         smoothView: false, osnapModes: { end: true, mid: true, cen: true, quad: true, int: true, node: true, nea: false },
         lwt: true, precision: 2, ltscale: 1, textH: 2.5, dimH: 2.5, hatchScale: 1, hatchPattern: 'ANSI31',
         polygonSides: 6, filletR: 0, chamferD1: 1, chamferD2: 1, offsetD: 10,
@@ -29,6 +30,7 @@
         var s = {};
         try { s = JSON.parse(localStorage.getItem('edgecad.settings') || '{}'); } catch (e) { s = {}; }
         App.settings = Object.assign({}, JSON.parse(JSON.stringify(App.defaults)), s);
+        if (s.snapSpacing && !s.snapY) App.settings.snapY = s.snapSpacing; // from before X and Y could differ
         App.settings.osnapModes = Object.assign({}, App.defaults.osnapModes, s.osnapModes || {});
     };
     App.saveSettings = function () {
@@ -517,11 +519,11 @@
         var s = App.settings, v = App.doc.view;
         var g = s.gridSpacing, major = Math.max(1, s.gridMajor | 0);
         var px = g * v.scale;
-        while (px < 7) { g *= major; px = g * v.scale; }
+        while (px < 7) { g *= Math.max(2, major); px = g * v.scale; }
         var tl = App.s2w(0, 0), br = App.s2w(App.cw, App.ch);
         var x0 = Math.floor(tl.x / g), x1 = Math.ceil(br.x / g), y0 = Math.floor(br.y / g), y1 = Math.ceil(tl.y / g);
         if ((x1 - x0) > 1200 || (y1 - y0) > 1200) return;
-        var lines = function (isMajor) {
+        var lines = function (isMajor, plain) { // plain: major lines drawn like the minor ones
             c.beginPath();
             for (var i = x0; i <= x1; i++) {
                 if (((i % major) === 0) !== isMajor) continue;
@@ -531,11 +533,12 @@
                 if (((j % major) === 0) !== isMajor) continue;
                 var sy = Math.round(App.w2s({ x: 0, y: j * g }).y) + 0.5; c.moveTo(0, sy); c.lineTo(App.cw, sy);
             }
-            c.strokeStyle = isMajor ? App.css['--grid-major'] : App.css['--grid-minor'];
+            c.strokeStyle = isMajor && !plain ? App.css['--grid-major'] : App.css['--grid-minor'];
             c.lineWidth = 1; c.stroke();
         };
         c.setLineDash([]);
-        lines(false); lines(true);
+        if (s.gridMinorOn) lines(false);
+        if (s.gridMajorOn) lines(true); else if (s.gridMinorOn && major > 1) lines(true, true);
         var o = App.w2s({ x: 0, y: 0 });
         c.globalAlpha = 0.55;
         c.beginPath(); c.moveTo(0, Math.round(o.y) + 0.5); c.lineTo(App.cw, Math.round(o.y) + 0.5); c.strokeStyle = App.css['--axis-x']; c.stroke();
@@ -700,8 +703,8 @@
                 var wpt = App.snapHit ? App.snapHit.p : App.mouse.w, lines = [];
                 if (r.opts.base) {
                     var dd = G.dist(r.opts.base, wpt), an = G.deg(G.normA(G.ang(r.opts.base, wpt)));
-                    lines.push((r.opts.angleMode ? 'Angle: ' + E.fmt(an) + '\u00b0' : 'Length: ' + E.fmt(dd) + '   ' + E.fmt(an) + '\u00b0'));
-                } else lines.push(E.fmt(wpt.x) + ', ' + E.fmt(wpt.y));
+                    lines.push((r.opts.angleMode ? 'Angle: ' + E.fmt(an) + '\u00b0' : 'Length: ' + E.len(dd) + '   ' + E.fmt(an) + '\u00b0'));
+                } else lines.push(E.len(wpt.x) + ', ' + E.len(wpt.y));
                 if (!App.snapHit || App.snapHit.k === 'grid') tooltip(c, x + 14, y + 14, lines);
             }
         }
@@ -752,10 +755,10 @@
             if (Math.abs(p.x - base.x) > Math.abs(p.y - base.y)) p.y = base.y; else p.x = base.x;
         }
         if (s.snap) {
-            var g = s.snapSpacing;
+            var g = s.snapSpacing, gy = s.snapEqual ? g : s.snapY;
             if (s.ortho && base) {
-                if (p.y === base.y) p.x = base.x + Math.round((p.x - base.x) / g) * g; else p.y = base.y + Math.round((p.y - base.y) / g) * g;
-            } else { p.x = Math.round(p.x / g) * g; p.y = Math.round(p.y / g) * g; }
+                if (p.y === base.y) p.x = base.x + Math.round((p.x - base.x) / g) * g; else p.y = base.y + Math.round((p.y - base.y) / gy) * gy;
+            } else { p.x = Math.round(p.x / g) * g; p.y = Math.round(p.y / gy) * gy; }
             return { p: p, k: 'grid' };
         }
         if (s.ortho && base) return { p: p, k: 'ortho' };
@@ -847,17 +850,17 @@
 
     // parse typed coordinates: "x,y", "@dx,dy", "@d<a", "d<a", or a single distance along the cursor direction
     App.parsePoint = function (t, base) {
-        t = t.replace(/\s+/g, '');
-        var rel = t[0] === '@', m;
+        t = t.replace(/(\d)\s+(?=\d+\/)/g, '$1-').replace(/\s+/g, ''); // 3 1/2 is 3-1/2
+        var rel = t[0] === '@', L = App.units.parse, m, x, y;
         if (rel) t = t.slice(1);
         var origin = rel ? (base || App.lastPoint || { x: 0, y: 0 }) : { x: 0, y: 0 };
-        if ((m = /^(-?[\d.]+(?:e-?\d+)?)<(-?[\d.]+)$/i.exec(t))) return G.polar(origin, G.rad(+m[2]), +m[1]);
-        if ((m = /^(-?[\d.]+(?:e-?\d+)?),(-?[\d.]+(?:e-?\d+)?)$/i.exec(t))) return { x: origin.x + +m[1], y: origin.y + +m[2] };
-        if (!rel && base && (m = /^(-?[\d.]+(?:e-?\d+)?)$/i.exec(t))) {
+        if ((m = /^([^<,]+)<(-?[\d.]+)$/.exec(t))) { x = L(m[1]); return isFinite(x) && isFinite(+m[2]) ? G.polar(origin, G.rad(+m[2]), x) : null; }
+        if ((m = /^([^<,]+),([^<,]+)$/.exec(t))) { x = L(m[1]); y = L(m[2]); return isFinite(x) && isFinite(y) ? { x: origin.x + x, y: origin.y + y } : null; }
+        if (!rel && base && isFinite(x = L(t))) {
             var dir = G.sub(App.cursorPoint(), base);
             if (G.len(dir) < 1e-12) dir = { x: 1, y: 0 };
             if (App.settings.ortho) dir = Math.abs(dir.x) >= Math.abs(dir.y) ? { x: Math.sign(dir.x) || 1, y: 0 } : { x: 0, y: Math.sign(dir.y) };
-            return G.add(base, G.mul(G.norm(dir), +m[1]));
+            return G.add(base, G.mul(G.norm(dir), x));
         }
         return null;
     };
@@ -892,9 +895,10 @@
                 return;
             case 'number':
                 if (!t) { App.finishReq(r.opts.def != null ? r.opts.def : null); return; }
-                var n = parseFloat(t);
-                if (isFinite(n) && /^-?[\d.]+(e-?\d+)?$/i.test(t)) App.finishReq(n);
-                else App.log('Enter a number', 'warn');
+                var plain = r.opts.plain || r.opts.angleMode; // a count, factor or angle; everything else is a length
+                var n = plain ? (/^-?[\d.]+(e-?\d+)?$/i.test(t) ? parseFloat(t) : NaN) : App.units.parse(t);
+                if (isFinite(n)) App.finishReq(n);
+                else App.log(plain ? 'Enter a number' : App.units.imperial() ? 'Enter a length like 6, 1/2, 3-1/2 or 2\'6' : 'Enter a length like 25, 2.5cm or 1m', 'warn');
                 return;
             case 'string': App.finishReq(t || (r.opts.def != null ? r.opts.def : '')); return;
             case 'keyword':

@@ -116,6 +116,10 @@
                 <button class="Icon_Button" id="fullProps" title="Properties window" aria-label="Properties window" aria-expanded="false" data-icon="props"></button>
                 <button class="Icon_Button" id="fullExit" title="Leave full screen (F11)" aria-label="Leave full screen" data-icon="fullexit"></button>
             </div>
+            <div class="Props_Window Snap_Window" id="snapWindow" role="dialog" aria-label="Snap settings" hidden>
+                <div class="Panel_Header" id="snapHandle"><span>SNAP SETTINGS</span><div class="Panel_Actions"><button class="Icon_Button Small" id="snapClose" title="Close" aria-label="Close" data-icon="close"></button></div></div>
+                <div class="Panel_Body" id="snapBody"></div>
+            </div>
             <div class="Props_Window" id="propsWindow" role="dialog" aria-label="Properties" hidden>
                 <div class="Panel_Header" id="propsHandle"><span>PROPERTIES</span><div class="Panel_Actions"><button class="Icon_Button Small" id="propsClose" title="Close" aria-label="Close" data-icon="close"></button></div></div>
             </div>
@@ -187,6 +191,7 @@
 <script src="js/modify.js"></script>
 <script src="js/icons.js"></script>
 <script src="js/core.js"></script>
+<script src="js/units.js"></script>
 <script src="js/commands.js"></script>
 <script src="js/files.js"></script>
 <script src="js/ui.js"></script>
