@@ -20,7 +20,8 @@
             case 'point': o.at = XY(e.p); if (e.particle) { var it = A.particleSim.item(e.particle.pid); o.type = 'particle_emitter'; o.system = it ? it.name : 'missing'; o.amount = e.particle.amount; o.unit = e.particle.unit; if (e.particle.area) o.fills_area = e.particle.area.length > 12 ? 'yes' : e.particle.area.map(XY); if (e.particle.temp != null) o.temp_c = R(e.particle.temp - 273.15); if (e.particle.loop) o.keep_emitting = true; } break;
             case 'text': o.at = XY(e.p); o.text = String(e.text).slice(0, 500); o.height = R(e.h); if (e.rot) o.rotation = R(G.deg(e.rot)); break;
             case 'dim': o.type = 'dimension'; o.kind = e.kind; o.p1 = XY(e.p1); o.p2 = XY(e.p2); o.at = XY(e.o); var g = E.dimGeom(e); o.shows = g.text ? g.text.str : ''; break;
-            case 'hatch': o.pattern = e.pattern; o.area = R(E.area(e).area); o.box = box(E.bbox(e)); break;
+            case 'hatch': if (e.human) { o.type = 'human_reference'; o.note = 'A person standing here to show scale. Not part of the design.'; o.height = R(A.human.height(e)); o.box = box(E.bbox(e)); break; }
+                o.pattern = e.pattern; o.area = R(E.area(e).area); o.box = box(E.bbox(e)); break;
             case 'joint': o.kind = e.kind; o.at = XY(e.p); if (e.p2) o.to = XY(e.p2); o.a = e.a; o.b = e.b == null ? 'background' : e.b; if (e.params && Object.keys(e.params).length) o.params = e.params; break;
         }
         if (o.points && o.points.length > 120) { o.point_count = o.points.length; o.points = o.points.slice(0, 120); o.box = box(E.bbox(e)); }
@@ -146,11 +147,11 @@
             polygon: function (o) { var c = P(o.center, 'center'), r = N(o.radius, 'radius', 0), n = N(o.sides, 'sides', 2), p = []; need(n <= 1024, 'sides must be 1024 or fewer'); for (var k = 0; k < n; k++) p.push(G.polar(c, G.rad(o.rotation || 0) + k * G.TAU / n, r)); return [push({ type: 'pline', closed: true, pts: p }, o)]; },
             point: function (o) { return [push({ type: 'point', p: P(o.at, 'at') }, o)]; },
             text: function (o) {
-                need(o.text, 'text is needed'); var a = P(o.at, 'at'), h = o.height ? N(o.height, 'height', 0) : A.settings.textH, rot = G.rad(o.rotation || 0);
+                need(o.text, 'text is needed'); var a = P(o.at, 'at'), h = o.height ? N(o.height, 'height', 0) : A.human.size('textH'), rot = G.rad(o.rotation || 0);
                 return String(o.text).slice(0, 4000).split('\n').map(function (t, k) { return push({ type: 'text', p: G.polar(a, rot - Math.PI / 2, k * h * 1.6), h: h, rot: rot, text: t || ' ' }, o); });
             },
             dimension: function (o) {
-                var h = o.height ? N(o.height, 'height', 0) : A.settings.dimH, k = o.kind || 'linear', e;
+                var h = o.height ? N(o.height, 'height', 0) : A.human.size('dimH'), k = o.kind || 'linear', e;
                 if (k === 'radius' || k === 'diameter') {
                     var s = many(o)[0]; need(s.type === 'circle' || s.type === 'arc', 'A ' + k + ' dimension needs a circle or an arc'); var at = P(o.at, 'at');
                     e = { type: 'dim', kind: k, p1: { x: s.c.x, y: s.c.y }, p2: G.polar(s.c, G.ang(s.c, at), s.r), r: s.r, o: at, h: h };
@@ -260,7 +261,7 @@
         if (!ids.length || !A.cw) return;
         var b = A.extents(ids.map(A.byId)); if (!b) return;
         var a = A.s2w(0, A.ch), c = A.s2w(A.cw, 0);
-        if (b.x1 < a.x || b.y1 < a.y || b.x2 > c.x || b.y2 > c.y || Math.max((b.x2 - b.x1) / (c.x - a.x), (b.y2 - b.y1) / (c.y - a.y)) < 0.05) A.zoomExtents();
+        if (b.x1 < a.x || b.y1 < a.y || b.x2 > c.x || b.y2 > c.y || Math.max((b.x2 - b.x1) / (c.x - a.x), (b.y2 - b.y1) / (c.y - a.y)) < 0.05) { if (A.doc.ents.some(function (e) { return e.human; })) A.zoomTo(A.extents(A.doc.ents.filter(function (e) { return !e.human; })) || b); else A.zoomExtents(); }
     }
 
     // ================= particles =================

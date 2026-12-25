@@ -809,7 +809,7 @@
         if (propFilter !== 'all' && !types[propFilter]) propFilter = 'all';
         var sel = propFilter === 'all' ? all : all.filter(function (e) { return e.type === propFilter; });
         var sg = all.length ? A.selectedGroup() : null;
-        var head = h('select', {}, [h('option', { value: 'all', text: sg ? 'Group: ' + sg.name + ' (' + all.length + ')' : all.length ? (all.length === 1 ? (all[0].particle ? 'Particle emitter' : E.typeName[all[0].type]) : 'All (' + all.length + ')') : 'No selection' })].concat(
+        var head = h('select', {}, [h('option', { value: 'all', text: sg ? 'Group: ' + sg.name + ' (' + all.length + ')' : all.length ? (all.length === 1 ? (all[0].particle ? 'Particle emitter' : all[0].human ? 'Human reference' : E.typeName[all[0].type]) : 'All (' + all.length + ')') : 'No selection' })].concat(
             Object.keys(types).length > 1 ? Object.keys(types).map(function (t) { return h('option', { value: t, text: E.typeName[t] + ' (' + types[t] + ')', selected: propFilter === t }); }) : []));
         head.addEventListener('change', function () { propFilter = head.value; renderProps(); });
         body.appendChild(h('div', { class: 'Prop_Head' }, [head]));
@@ -923,6 +923,13 @@
                 g.push(row('Text height', num(e, function () { return e.h; }, function (v) { if (v > 0) e.h = v; })));
                 break;
             case 'hatch':
+                if (e.human) { // resized from the feet, so the person stays on the ground
+                    g.push(row('Height', num(e, function () { return A.human.height(e); }, function (v) {
+                        var b = E.bbox(e), k = v / (b.y2 - b.y1); if (!(v > 0)) return;
+                        e.loops[0].forEach(function (p) { p.x = (b.x1 + b.x2) / 2 + (p.x - (b.x1 + b.x2) / 2) * k; p.y = b.y1 + (p.y - b.y1) * k; });
+                    })));
+                    break;
+                }
                 var ps = h('select', {}, ['ANSI31', 'SOLID', 'GRID', 'CROSS', 'DOTS', 'BRICK'].map(function (p) { return h('option', { value: p, text: p, selected: e.pattern === p }); }));
                 ps.addEventListener('change', function () { A.snapshot(); e.pattern = ps.value; A.changed(); });
                 g.push(row('Pattern', ps));
@@ -1051,6 +1058,7 @@
         inner.appendChild(h('p', { text: 'Drawing aids, styles and defaults for Xuan CAD. Changes save automatically on this tablet.' }));
 
         var aids = h('div', { class: 'Set_Card' }, [
+            setRow('Human reference', 'New drawings start with a person, 175 cm tall, to show the size of things. Off: they start empty and zoomed in for small parts.', sw('human')),
             setRow('Grid', 'Show the 2D grid in the drawing area (F7)', sw('grid')),
             setRow('Grid spacing', 'Distance between grid lines', numIn('gridSpacing', 0.0001)),
             setRow('Major line every', 'Draw a darker line every N grid lines', numIn('gridMajor', 1, 1)),

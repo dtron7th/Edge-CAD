@@ -231,12 +231,12 @@
         var cur = A.settings.hatchPattern === 'SOLID' ? 'Solid' : pats.filter(function (x) { return x.toUpperCase() === A.settings.hatchPattern; })[0] || 'ANSI31';
         var pat = await A.getKeyword('Hatch pattern', pats, cur);
         if (!pat) return;
-        var scale = A.settings.hatchScale;
+        var size = A.human.size('hatchScale'), scale = size;
         if (pat.kw !== 'Solid') {
-            scale = await A.getNumber('Pattern scale', { plain: true, def: A.settings.hatchScale });
+            scale = await A.getNumber('Pattern scale', { plain: true, def: size });
             if (!scale) return;
         }
-        A.settings.hatchPattern = pat.kw.toUpperCase(); A.settings.hatchScale = scale; A.saveSettings();
+        A.settings.hatchPattern = pat.kw.toUpperCase(); if (scale !== size) A.settings.hatchScale = scale; A.saveSettings();
         var loops = sel.map(E.loop).filter(Boolean).map(function (l) { return l.map(cp); });
         A.snapshot();
         A.add(mk({ type: 'hatch', loops: loops, pattern: A.settings.hatchPattern, scale: scale, angle: 0 }));
@@ -245,11 +245,11 @@
     def('TEXT', ['DT', 'DTEXT', 'T', 'MTEXT', 'MT'], async function () {
         var p = await A.getPoint('Specify start point of text');
         if (!p) return;
-        var h = await A.getNumber('Specify height', { def: A.settings.textH, base: p });
+        var size = A.human.size('textH'), h = await A.getNumber('Specify height', { def: size, base: p });
         if (!h) return;
         var rot = await A.getNumber('Specify rotation angle of text', { def: 0, base: p, angleMode: true });
         if (rot == null) return;
-        A.settings.textH = h; A.saveSettings();
+        if (h !== size) { A.settings.textH = h; A.saveSettings(); }
         var line = 0, started = false;
         for (;;) {
             var t = await A.getString('Enter text (Enter on an empty line to finish)', { keyboard: true });
@@ -266,7 +266,8 @@
         if (!p1) return;
         var p2 = await A.getPoint('Specify second extension line origin', { base: p1 });
         if (!p2) return;
-        var dim = function (o) { return mk({ type: 'dim', kind: kind, p1: cp(p1), p2: cp(p2), o: cp(o), h: A.settings.dimH }); };
+        var size = A.human.size('dimH');
+        var dim = function (o) { return mk({ type: 'dim', kind: kind, p1: cp(p1), p2: cp(p2), o: cp(o), h: size }); };
         var o = await A.getPoint('Specify dimension line location', { preview: function (q) { return [dim(q)]; }, osnap: false });
         if (!o) return;
         A.snapshot(); A.add(dim(o));
@@ -278,7 +279,8 @@
         var s = await A.getEntity('Select arc or circle', { filter: function (e) { return e.type === 'circle' || e.type === 'arc'; } });
         if (!s) return;
         var c = s.e.c, r = s.e.r;
-        var dim = function (o) { return mk({ type: 'dim', kind: kind, p1: cp(c), p2: G.polar(c, G.ang(c, o), r), r: r, o: cp(o), h: A.settings.dimH }); };
+        var size = A.human.size('dimH');
+        var dim = function (o) { return mk({ type: 'dim', kind: kind, p1: cp(c), p2: G.polar(c, G.ang(c, o), r), r: r, o: cp(o), h: size }); };
         var o = await A.getPoint('Specify dimension line location', { preview: function (q) { return [dim(q)]; }, osnap: false });
         if (!o) return;
         A.snapshot(); A.add(dim(o));

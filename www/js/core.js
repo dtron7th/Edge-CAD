@@ -18,7 +18,7 @@
 
     // ---------- settings ----------
     App.defaults = {
-        grid: true, gridSpacing: 10, gridMajor: 5, gridUnit: 'mm', gridMinorOn: true, gridMajorOn: true, snap: false, snapSpacing: 5, snapY: 5, snapEqual: true, snapUnit: 'mm', lenSnap: false, lenSnapStep: 1, lenPresets: [],
+        grid: true, gridSpacing: 10, gridMajor: 5, gridUnit: 'mm', gridMinorOn: true, gridMajorOn: true, snap: false, snapSpacing: 5, snapY: 5, snapEqual: true, snapUnit: 'mm', lenSnap: false, lenSnapStep: 1, lenPresets: [], human: true,
         system: 'metric', lenType: 'decimal', lenUnit: 'mm', fracDen: 16, ortho: false, osnap: true,
         smoothView: false, osnapModes: { end: true, mid: true, cen: true, quad: true, int: true, node: true, nea: false },
         lwt: true, precision: 2, ltscale: 1, textH: 2.5, dimH: 2.5, hatchScale: 1, hatchPattern: 'ANSI31',
@@ -54,10 +54,11 @@
             cur: { layer: '0', color: 'bylayer', lw: 'bylayer', lt: 'bylayer' },
             view: { cx: 0, cy: 0, scale: 4 }, groups: [], nextGroup: 1, nextId: 1, undo: [], redo: [], sel: [], dirty: false, saved: false
         };
-        if (data) App.loadInto(d, data);
+        var person = !data && App.settings.human;
+        if (data) App.loadInto(d, data); else if (person) App.human.addTo(d);
         App.docs.push(d);
         App.setDoc(d);
-        if (!data) App.zoomTo({ x1: -10, y1: -10, x2: 200, y2: 130 });
+        if (!data) App.zoomTo(person ? App.human.VIEW : { x1: -10, y1: -10, x2: 200, y2: 130 });
         return d;
     };
     App.loadInto = function (d, data) {

@@ -100,7 +100,7 @@
             try { data = JSON.parse(text); } catch (e) { A.toast('That file is not a Xuan CAD drawing or a DXF file', 'warn'); return; }
         }
         var cur = A.doc;
-        if (cur && !cur.ents.length && !cur.dirty && !cur.saved && A.docs.length === 1) A.docs.splice(A.docs.indexOf(cur), 1);
+        if (cur && A.human.blank(cur) && !cur.dirty && !cur.saved && A.docs.length === 1) A.docs.splice(A.docs.indexOf(cur), 1);
         var d = A.newDoc(name, data);
         if (data.toMM && data.toMM !== 1) d.ents.forEach(function (e) { E.transform(e, G.mat.scale({ x: 0, y: 0 }, data.toMM)); });
         d.saved = /\.ecad$/i.test(name) && !data.imported; d.dirty = !!data.imported;
