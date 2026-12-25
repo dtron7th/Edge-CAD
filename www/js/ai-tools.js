@@ -20,7 +20,7 @@
             case 'point': o.at = XY(e.p); if (e.particle) { var it = A.particleSim.item(e.particle.pid); o.type = 'particle_emitter'; o.system = it ? it.name : 'missing'; o.amount = e.particle.amount; o.unit = e.particle.unit; if (e.particle.area) o.fills_area = e.particle.area.length > 12 ? 'yes' : e.particle.area.map(XY); if (e.particle.temp != null) o.temp_c = R(e.particle.temp - 273.15); if (e.particle.loop) o.keep_emitting = true; } break;
             case 'text': o.at = XY(e.p); o.text = String(e.text).slice(0, 500); o.height = R(e.h); if (e.rot) o.rotation = R(G.deg(e.rot)); break;
             case 'dim': o.type = 'dimension'; o.kind = e.kind; o.p1 = XY(e.p1); o.p2 = XY(e.p2); o.at = XY(e.o); var g = E.dimGeom(e); o.shows = g.text ? g.text.str : ''; break;
-            case 'hatch': if (e.human) { o.type = 'human_reference'; o.note = 'A person standing here to show scale. Not part of the design.'; o.height = R(A.human.height(e)); o.box = box(E.bbox(e)); break; }
+            case 'hatch': if (e.human) { o.type = 'human_reference'; o.note = 'A person standing here to show scale. Not part of the design.'; o.figure = A.human.figure(e.figure).name; o.height = R(A.human.height(e)); o.box = box(E.bbox(e)); break; }
                 o.pattern = e.pattern; o.area = R(E.area(e).area); o.box = box(E.bbox(e)); break;
             case 'joint': o.kind = e.kind; o.at = XY(e.p); if (e.p2) o.to = XY(e.p2); o.a = e.a; o.b = e.b == null ? 'background' : e.b; if (e.params && Object.keys(e.params).length) o.params = e.params; break;
         }

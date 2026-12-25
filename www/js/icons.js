@@ -19,6 +19,7 @@ window.ICONS = (function () {
         point: s('<circle class="a" cx="12" cy="12" r="1.6"/><line x1="12" y1="5" x2="12" y2="9"/><line x1="12" y1="15" x2="12" y2="19"/><line x1="5" y1="12" x2="9" y2="12"/><line x1="15" y1="12" x2="19" y2="12"/>'),
         hatch: s('<rect x="4" y="4" width="16" height="16"/><line class="a" x1="4" y1="12" x2="12" y2="4"/><line class="a" x1="4" y1="20" x2="20" y2="4"/><line class="a" x1="12" y1="20" x2="20" y2="12"/>'),
         text: s('<path d="M5 6V4h14v2M12 4v16M9 20h6"/><path class="a" d="M18 14v6"/>'),
+        human: s('<circle class="f" cx="12" cy="4.6" r="2.6"/><path class="f" d="M8.4 8.6h7.2a1.6 1.6 0 0 1 1.6 1.6v5h-2v6.3h-2.6v-5h-1.2v5H8.8v-6.3h-2v-5a1.6 1.6 0 0 1 1.6-1.6z"/>'),
         dim: s('<line x1="4" y1="6" x2="4" y2="16"/><line x1="20" y1="6" x2="20" y2="16"/><line class="a" x1="4" y1="12" x2="20" y2="12"/><path class="f" d="M4 12l3-2v4zM20 12l-3-2v4z"/>'),
         dimaligned: s('<line x1="4" y1="14" x2="9" y2="19"/><line x1="15" y1="3" x2="20" y2="8"/><line class="a" x1="6" y1="12" x2="17" y2="4.8"/><path d="M4 21L19 9"/>'),
         dimradius: s('<circle cx="10" cy="14" r="7"/><line class="a" x1="10" y1="14" x2="21" y2="3"/><path class="f" d="M15 9l-.2 3.2 3-3z"/>'),

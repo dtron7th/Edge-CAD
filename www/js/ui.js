@@ -245,7 +245,8 @@
         Draw: [
             ['LINE', 'Line', 'line'], ['PLINE', 'Polyline', 'pline'], ['CIRCLE', 'Circle', 'circle'], ['ARC', 'Arc', 'arc'], ['RECTANG', 'Rectangle', 'rect'],
             ['POLYGON', 'Polygon', 'polygon'], ['ELLIPSE', 'Ellipse', 'ellipse'], ['SPLINE', 'Spline (curve)', 'spline'], ['POINT', 'Point', 'point'], '-',
-            ['HATCH', 'Hatch', 'hatch'], ['TEXT', 'Text', 'text'], ['DIMLINEAR', 'Linear dimension', 'dim'], ['DIMALIGNED', 'Aligned dimension', 'dimaligned'], ['DIMRADIUS', 'Radius dimension', 'dimradius']
+            ['HATCH', 'Hatch', 'hatch'], ['TEXT', 'Text', 'text'], ['DIMLINEAR', 'Linear dimension', 'dim'], ['DIMALIGNED', 'Aligned dimension', 'dimaligned'], ['DIMRADIUS', 'Radius dimension', 'dimradius'], '-',
+            ['HUMAN', 'Human reference…', 'human']
         ],
         Modify: [
             ['MOVE', 'Move', 'move'], ['COPY', 'Copy', 'copy'], ['ROTATE', 'Rotate', 'rotate'], ['MIRROR', 'Mirror', 'mirror'], ['SCALE', 'Scale', 'scale'], ['STRETCH', 'Stretch', 'stretch'], '-',
@@ -315,6 +316,9 @@
                 { col: [['ERASE', 'Erase', 'erase'], ['EXPLODE', 'Explode', 'explode'], ['OFFSET', 'Offset', 'offset']], iconOnly: true },
                 { col: [['EXTEND', 'Extend', 'extend'], ['CHAMFER', 'Chamfer', 'chamfer'], ['ARRAYPOLAR', 'Polar Array', 'arraypolar']], iconOnly: true },
                 { col: [['JOIN', 'Join', 'join'], ['BREAKATPOINT', 'Break at Point', 'break'], ['MATCHPROP', 'Match Properties', 'matchprop']], iconOnly: true }
+            ] },
+            { title: 'People', items: [
+                { custom: humanButton }
             ] },
             { title: 'Annotation', items: [
                 { large: 'TEXT', label: 'Text', icon: 'text' },
@@ -402,6 +406,25 @@
             ] }
         ] }
     ];
+    // ---------- human references: a button that opens the figures, all drawn at the same scale ----------
+    function humanButton() {
+        var b = h('button', { class: 'R_Large', 'data-menu': 'human', title: 'Human Reference  (HUMAN)' }, [icon('human'), h('span', { text: 'Human Reference' })]);
+        b.addEventListener('click', function () { if (b.classList.contains('Open')) UI.closePopups(); else A.run('HUMAN'); });
+        return b;
+    }
+    UI.humanPicker = function () {
+        var b = $('.R_Large[data-menu=human]'), seen = b && b.offsetParent, x = innerWidth / 2;
+        UI.closePopups();
+        if (seen) b.classList.add('Open');
+        place(h('div', { class: 'Menu Human_Menu' }, [h('h3', { text: 'Human reference' }), h('div', { class: 'Human_Grid' }, A.human.FIGURES.map(function (f) {
+            var xs = f.pts.filter(function (v, i) { return i % 2 === 0; }), x1 = Math.min.apply(null, xs), w = Math.max.apply(null, xs) - x1;
+            var pts = f.pts.map(function (v, i) { return i % 2 ? 1750 - v : v; }).join(' ');
+            var pic = h('span', { class: 'Human_Pic', html: '<svg viewBox="' + x1 + ' 0 ' + w + ' 1750" style="width:' + w * 96 / 1750 + 'px" aria-hidden="true"><polygon points="' + pts + '"/></svg>' });
+            return h('button', { class: 'Human_Card', onclick: function () { UI.closePopups(); A.run('HUMANPLACE', f.key); } }, [pic, h('span', { text: f.name })]);
+        })), h('p', { text: 'Pick a person, then tap where they stand.' })]), seen ? b : { left: x - 160, right: x + 160, top: 120, bottom: 120, getBoundingClientRect: null });
+    };
+    A.define('HUMAN', ['PERSON', 'PEOPLE'], function () { if (A.tab !== 'doc') { A.tab = 'doc'; A.emit('doc'); } UI.humanPicker(); }, { instant: true, label: 'Human Reference' });
+
     var ribbonTab = 'Home';
     UI.addRibbonTab = function (t) { RIBBON.push(t); };
     UI.ribbonTab = function () { return ribbonTab; };
@@ -924,6 +947,7 @@
                 break;
             case 'hatch':
                 if (e.human) { // resized from the feet, so the person stays on the ground
+                    g.push(row('Figure', ro(A.human.figure(e.figure).name)));
                     g.push(row('Height', num(e, function () { return A.human.height(e); }, function (v) {
                         var b = E.bbox(e), k = v / (b.y2 - b.y1); if (!(v > 0)) return;
                         e.loops[0].forEach(function (p) { p.x = (b.x1 + b.x2) / 2 + (p.x - (b.x1 + b.x2) / 2) * k; p.y = b.y1 + (p.y - b.y1) * k; });
