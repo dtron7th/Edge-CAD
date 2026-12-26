@@ -302,6 +302,10 @@ select { background: var(--panel); border: 1px solid var(--border); border-radiu
 .Elec_Menu .Human_Grid.Wide { grid-template-columns: repeat(2, 1fr); }
 .Elec_Menu .Human_Card { padding: 8px 4px 7px; justify-content: space-between; }
 .Elec_Menu .Human_Card small { font-size: 11px; color: var(--text-dim); }
+.Elec_Why { font-size: 12px; line-height: 1.45; padding: 6px 14px; color: #ff8f87; }
+.Elec_Slide { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.Elec_Slide input { flex: 1; min-width: 0; accent-color: var(--accent); height: 28px; }
+.Elec_Slide output { min-width: 36px; text-align: right; font-size: 12px; }
 .Elec_Pic { height: 48px; display: flex; align-items: center; justify-content: center; }
 .Elec_Pic svg { display: block; max-height: 48px; }
 

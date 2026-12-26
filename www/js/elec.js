@@ -14,7 +14,7 @@
     var mapper = function (e) { var c = Math.cos(e.rot || 0) * e.s, s = Math.sin(e.rot || 0) * e.s, f = e.flip ? -1 : 1; return function (x, y) { y *= f; return { x: e.p.x + x * c - y * s, y: e.p.y + x * s + y * c }; }; };
     L.terminals = function (e) {
         if (isWire(e)) return [e.pts[0], e.pts[e.pts.length - 1]];
-        var m = M[e.kind], w = mapper(e); if (!m.a) return []; return [w(m.a[0], m.a[1]), w(m.b[0], m.b[1])];
+        var m = M[e.kind], w = mapper(e); if (!m.a) return []; if (m.pins) return m.pins.map(function (q) { return w(q[0], q[1]); }); return [w(m.a[0], m.a[1]), w(m.b[0], m.b[1])];
     };
     L.corners = function (e) { var m = M[e.kind], w = mapper(e), x = m.w / 2, y = m.h / 2; return [w(-x, -y), w(x, -y), w(x, y), w(-x, y)]; };
     L.map = mapper;
@@ -60,6 +60,7 @@
             if (pts[i].e === pts[j].e && isPart(pts[i].e)) continue;
             if (G.dist(pts[i].p, pts[j].p) <= Math.max(pts[i].tol, pts[j].tol)) { up[find(i)] = find(j); if (pts[i].e !== pts[j].e) { pts[i].n++; pts[j].n++; } }
         }
+        var gnd = -1; pts.forEach(function (q, k) { if (q.e.kind === 'ground' && isPart(q.e)) { if (gnd < 0) gnd = k; else up[find(k)] = find(gnd); } }); // all ground marks are one node
         var pieces = [];
         wires.forEach(function (e) {
             var hits = [], at = 0, whole = G.polyLength(e.pts, false);
@@ -81,7 +82,7 @@
         });
         var ids = {}, count = 0, node = function (n) { var r = find(n); if (ids[r] == null) ids[r] = count++; return ids[r]; };
         var parts = [];
-        for (i = 0; i < pts.length; i++) if (isPart(pts[i].e) && pts[i].k === 0 && M[pts[i].e.kind].a) parts.push({ e: pts[i].e, a: node(i), b: node(i + 1) });
+        for (i = 0; i < pts.length; i++) if (isPart(pts[i].e) && pts[i].k === 0 && M[pts[i].e.kind].a) { var pl = M[pts[i].e.kind].pins, np = pl ? pl.length : 2, nn = []; for (j = 0; j < np; j++) nn.push(node(i + j)); parts.push({ e: pts[i].e, a: nn[0], b: nn[1] != null ? nn[1] : nn[0], n: nn }); }
         pieces.forEach(function (q) { q.a = node(q.a); q.b = node(q.b); });
         var bare = pts.filter(function (q) { return !q.n; }).map(function (q) { return { p: q.p, node: node(pts.indexOf(q)), e: q.e, k: q.k }; });
         return { parts: parts, pieces: pieces.filter(function (q) { return q.a !== q.b; }), nodes: count, bare: bare };
@@ -99,20 +100,20 @@
                 [0, w.pts.length - 1].forEach(function (i) { var m = moved.filter(function (x) { return G.dist(w.pts[i], x.from) <= x.tol; })[0]; if (m) w.pts[i] = { x: m.to.x, y: m.to.y }; });
             });
         }
-        before.set(d, where(d));
+        before.set(d, where(d)); if (P.active && sim) A.selected().forEach(function (e) { if (e.type === 'elec') live(e); });
         return changed.apply(this, arguments);
     };
-    A.on('doc', function () { net = null; if (A.doc) before.set(A.doc, where(A.doc)); });
+    A.on('doc', function () { net = null; A.hover = null; if (A.doc) before.set(A.doc, where(A.doc)); });
 
     // ---------- running ----------
     var sim = null, rt = {}, wireEnds = {}, biggest = 0, told = {}, nextTell = 0;
     L.start = function () {
         var d = A.doc, n = L.network(), W = P.world(d), upm = W.upm || 100, list = [];
-        sim = null; rt = {}; wireEnds = {}; biggest = 0; told = {}; nextTell = 0;
+        sim = null; rt = {}; wireEnds = {}; biggest = 0; told = {}; nextTell = 0; L.burned = {};
         if (!n.parts.length && !n.pieces.length) return;
         n.parts.forEach(function (q) {
-            var m = M[q.e.kind], o = { kind: q.e.kind, a: q.a, b: q.b, p: L.params(q.e), e: q.e };
-            if (o.kind === 'switch') o.closed = !!o.p.closed;
+            var m = M[q.e.kind], o = { kind: q.e.kind, a: q.a, b: q.b, n: q.n, p: L.params(q.e), e: q.e };
+            if (o.kind === 'switch') o.closed = !!o.p.closed; if (o.kind === 'breaker') o.closed = true;
             if (o.kind === 'solar') o.panel = L.panelArea(q.e);
             if (m.shaft) { var b = shaftBody(q.e); if (b) o.shaft = { body: b, w: b.getAngularVelocity(), J: Math.max(1e-6, b.getInertia()) }; }
             if (o.kind === 'generator' && o.shaft == null) o.own = true;
@@ -135,7 +136,8 @@
         });
         sim = S.create(list, n.nodes, gaps, { air: (W.air != null ? +W.air : 20) + 273.15, sun: W.sun != null ? +W.sun : 1000 });
     };
-    L.stop = function () { sim = null; rt = {}; };
+    L.stop = function () { sim = null; rt = {}; grab = null; hush(); };
+    L.burned = {}; var grab = null;
     function shaftBody(e) { // the turning object under the middle of a generator or motor
         var o = P.bodiesAt(e.p).filter(function (x) { return x !== e && !(x.group && x.group === e.group) && P.kind(x) === 'dynamic'; })[0], b = o && P.bodyOf(o);
         return b && b.isDynamic() ? b : null;
@@ -144,7 +146,7 @@
     P.beforeStep.push(function (h) {
         if (!sim) return;
         sim.parts.forEach(function (q) { if (q.shaft) q.shaft.w = q.shaft.body.getAngularVelocity(); });
-        sim.step(h);
+        touchHeat(h); sim.step(h); sounds();
         sim.parts.forEach(function (q) { if (q.shaft && q.shaft.torque) q.shaft.body.applyTorque(q.shaft.torque, true); if (q.kind === 'motor' || q.kind === 'generator') { var w = Math.max(-9, Math.min(9, q.s.w / (q.shaft ? q.p.gear : 1))); q.s.spin += w * h; } });
         var top = 0; sim.parts.forEach(function (q) { if (q.kind === 'wire') top = Math.max(top, Math.sqrt(q.s.ii)); });
         biggest = top;
@@ -153,7 +155,11 @@
             var r = Math.sqrt(q.s.ii), ac = sim.read(q).ac;
             q.flow = ac ? 5 * Math.sin(sim.time * TAU * 1.2) * (r / top) : (q.flow || 0) + 90 * h * q.s.ia / top; q.ac = ac;
         });
-        while (sim.events.length) { var ev = sim.events.shift(); if (!told[ev.part.e.id] && sim.time >= nextTell) { A.toast(L.name(ev.part.e) + ' ' + ev.why, 'warn'); nextTell = sim.time + 1; } told[ev.part.e.id] = 1; A.log(L.name(ev.part.e) + ' ' + ev.why, 'warn'); }
+        while (sim.events.length) {
+            var ev = sim.events.shift(), key = ev.part.e.id, text = L.name(ev.part.e) + ' ' + ev.why; if (!ev.soft) L.burned[key] = text;
+            if (!told[key] || ev.soft) { if (sim.time >= nextTell) { A.toast(text, 'warn'); nextTell = sim.time + 1.2; } A.log(text, 'warn'); } told[key] = 1;
+            if (A.doc.sel.indexOf(key) >= 0) setTimeout(function () { A.ui.renderProps(); }, 0);
+        }
     });
     // tap a switch while it runs; tap anything else electrical to keep its numbers on screen
     var down = P.pointerDown, pinned = {};
@@ -161,11 +167,52 @@
         if (P.active && sim) {
             var tol = (A.mouse.touch ? 14 : 6) / A.doc.view.scale, hit = null, bd = tol;
             A.doc.ents.forEach(function (e) { if (!rt[e.id]) return; var d = E.elecHit(P.shown(e), w); if (d < bd || (d === 0 && isPart(e))) { bd = d; hit = e; } });
-            if (hit && rt[hit.id][0].kind === 'switch') { var q = rt[hit.id][0]; q.closed = !q.closed; q.s.apart = 0; A.redraw(); return true; }
-            if (hit && !(rt[hit.id][0].shaft)) { pinned[hit.id] = !pinned[hit.id]; A.redraw(); return true; }
+            if (hit) {
+                var q = rt[hit.id][0]; if (q.shaft && down(w)) return true; // hold a turning machine
+                if (isPart(hit)) A.setSel([hit]); // its settings show in Properties
+                if (q.kind === 'switch') { q.closed = !q.closed; q.s.apart = 0; }
+                else if (q.kind === 'breaker') { q.closed = !q.closed; q.s.trip = 0; q.s.tripped = false; A.toast(q.closed ? 'Circuit breaker switched on' : 'Circuit breaker switched off'); }
+                else if (q.kind === 'pot') grab = { e: hit, x: w.x, y: w.y, from: L.params(hit).wiper };
+                else pinned[hit.id] = !pinned[hit.id];
+                A.redraw(); return true;
+            }
+            if (A.doc.sel.length) A.clearSel();
         }
         return down(w);
     };
+    var move = P.pointerMove, up2 = P.pointerUp; // turning the knob of a dimmer
+    P.pointerMove = function (w) {
+        if (!grab) return move(w); var e = grab.e, along = (w.x - grab.x) * Math.cos(e.rot || 0) + (w.y - grab.y) * Math.sin(e.rot || 0), v = Math.max(0, Math.min(100, Math.round(grab.from + along / (M.pot.w * e.s) * 100)));
+        e.params = Object.assign(L.params(e), { wiper: v }); live(e); A.doc.dirty = true; A.redraw();
+    };
+    P.pointerUp = function () { if (grab) { grab = null; A.ui.renderProps(); return; } up2(); };
+    // new settings reach the running part right away
+    function live(e) { if (sim && rt[e.id]) rt[e.id].forEach(function (q) { sim.retune(q, L.params(e)); if (q.kind === 'wire') q.area = q.p.area * 1e-6; if (q.kind === 'solar') q.panel = L.panelArea(e); }); }
+    L.repair = function (e) { delete L.burned[e.id]; delete told[e.id]; if (sim && rt[e.id]) rt[e.id].forEach(function (q) { if (q.s.failed || q.kind === 'breaker') sim.repair(q); }); A.redraw(); };
+    // heat goes over to parts that are touched
+    function touchHeat(h) {
+        var cold = sim.env.air; sim.parts.forEach(function (q) {
+            if (q.kind !== 'teg') return; var me = P.shown(q.e), t = q.p.hot + 273.15; if (Math.abs(q.p.hot - (cold - 273.15)) < 0.5) t = cold;
+            sim.parts.forEach(function (o) { if (o === q || o.kind === 'wire' || !o.s || o.s.T < cold + 3 || !M[o.kind]) return; if (E.crosses(P.shown(o.e), grow(E.bbox(me), 0.3))) t = Math.max(t, Math.min(o.s.T, 1300)); });
+            q.hot = (q.hot || cold) + (t - (q.hot || cold)) * (1 - Math.exp(-h / 2)); q.s.T = q.hot; q.s.max = Infinity;
+        });
+    }
+    function grow(b, k) { var x = (b.x2 - b.x1) * k, y = (b.y2 - b.y1) * k; return { x1: b.x1 - x, y1: b.y1 - y, x2: b.x2 + x, y2: b.y2 + y }; }
+    // speakers make a real tone
+    var audio = null, voices = {};
+    function hush() { Object.keys(voices).forEach(function (k) { try { voices[k].g.gain.setTargetAtTime(0, audio.currentTime, 0.02); voices[k].o.stop(audio.currentTime + 0.15); } catch (err) { /* already quiet */ } }); voices = {}; }
+    function sounds() {
+        sim.parts.forEach(function (q) {
+            if (q.kind !== 'speaker') return; var s = q.s, hz = s.hz, on = !s.failed && q.p.sound !== 'off' && hz > 19 && s.pp > 1e-4, v = voices[q.e.id]; q.loud = s.failed || hz < 1 ? 0 : Math.min(1, Math.sqrt(s.pp / q.p.watts));
+            if (!on && !v) return;
+            try {
+                if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume();
+                if (!v) { v = voices[q.e.id] = { o: audio.createOscillator(), g: audio.createGain() }; v.g.gain.value = 0; v.o.connect(v.g); v.g.connect(audio.destination); v.o.start(); }
+                if (hz > 19) v.o.frequency.setTargetAtTime(hz, audio.currentTime, 0.03); v.g.gain.setTargetAtTime(on ? 0.16 * q.loud : 0, audio.currentTime, 0.04);
+            } catch (err) { /* no sound on this device */ }
+        });
+    }
+    A.on('sim', function () { if (P.paused) hush(); });
     A.on('sim', function () { if (!P.active) { pinned = {}; } document.querySelectorAll('[data-cmd=ELECREAD]').forEach(function (b) { b.classList.toggle('On', !!A.settings.elecRead); }); document.querySelectorAll('[data-cmd=ELECHEAT]').forEach(function (b) { b.classList.toggle('On', !!A.settings.elecHeat); }); });
 
     // ---------- drawing ----------
@@ -199,6 +246,7 @@
             halo(c, g.x, g.y, Math.max(14, big * (0.6 + 0.9 * glow)), e.kind === 'led' ? rgbOf(q.p.color) : [255, 214, 120], Math.min(0.75, glow * 0.7));
         });
     };
+    function hotOf(s) { return s ? Math.max(0, Math.min(1, (s.T - 600) / 500)) : 0; }
     function outline(e) { var k = L.corners(e); return k.map(function (p, i) { return G.segPrim(p, k[(i + 1) % 4]); }); }
     function drawPart(c, e, q, heat, col, v) {
         var m = M[e.kind], w = mapper(e), px = e.s * v.scale, s = q && q.s, big = Math.max(m.w, m.h) * px;
@@ -211,14 +259,17 @@
             var at = function (x, y) {
                 if (spin) { var X = x * cs - y * sn; y = x * sn + y * cs; x = X; }
                 if (f === 'needle') { var na = (A.mag ? A.mag.needle(e) : 0) * (e.flip ? -1 : 1), nx = x * Math.cos(na) - y * Math.sin(na); y = x * Math.sin(na) + y * Math.cos(na); x = nx; }
+                if (f === 'knob') { var kn = (135 - 270 * L.params(e).wiper / 100) * Math.PI / 180, kx = x * Math.cos(kn) - (y - 8) * Math.sin(kn); y = 8 + x * Math.sin(kn) + (y - 8) * Math.cos(kn); x = kx; }
+                if (f === 'handle' && q && !q.closed) y -= 22;
+                if (f === 'contact' && !(q && q.closed)) { var cx = x - 34, cy = y - 26; x = 34 + cx * Math.cos(0.45) - cy * Math.sin(0.45); y = 26 + cx * Math.sin(0.45) + cy * Math.cos(0.45); }
                 if (f === 'lever' && open) { var dx = x + 29, dy = y; x = -29 + dx * Math.cos(-lever) - dy * Math.sin(-lever); y = dx * Math.sin(-lever) + dy * Math.cos(-lever); }
                 return sc(x, y);
             };
-            if (f === 'melt' && s && s.failed) return;
+            if ((f === 'melt' && s && s.failed) || f === 'digits') return; var hot = e.kind === 'heater' && s ? Math.max(0, Math.min(1, (s.T - 600) / 500)) : 0;
             c.strokeStyle = col; c.globalAlpha = 1; c.lineWidth = lw; c.beginPath();
             if (a[0] === 'l') {
                 for (var i = 0; i < a[1].length; i += 2) { var p = at(a[1][i], a[1][i + 1]); if (i) c.lineTo(p.x, p.y); else c.moveTo(p.x, p.y); }
-                c.strokeStyle = e.kind === 'bulb' && glow > 0.05 && a[1].length > 6 ? '#fffbe6' : a[2]; c.lineWidth = Math.max(1, Math.max(m.w, m.h) * 0.018 * px); c.stroke(); return;
+                c.strokeStyle = e.kind === 'bulb' && glow > 0.05 && a[1].length > 6 ? '#fffbe6' : a[2] === 'coil' ? (hot > 0 ? rgb(mix([143, 100, 90], hot > 0.6 ? [255, 190, 110] : [255, 90, 40], Math.min(1, hot * 1.4))) : '#8f98a6') : a[2]; c.lineWidth = Math.max(1, Math.max(m.w, m.h) * (a[2] === 'coil' ? 0.035 : 0.018) * px); c.stroke(); return;
             }
             var fill;
             if (a[0] === 'c') { var o = at(a[1], a[2]); c.arc(o.x, o.y, a[3] * px, 0, TAU); fill = a[4]; }
@@ -227,11 +278,19 @@
                 for (var j = 0; j < l.length; j += 2) { var z = at(l[j], l[j + 1]); if (j) c.lineTo(z.x, z.y); else c.moveTo(z.x, z.y); }
                 c.closePath(); fill = a[0] === 'p' ? a[2] : a[5];
             }
+            if (fill === 'breaker') fill = q && !q.closed ? '#ff453a' : '#34c759';
             if (fill === 'mat') fill = A.mag.color(e); else if ((fill === 'N' || fill === 'S') && A.mag) fill = A.mag.poleColor(e, fill);
             if (fill === 'led') { fill = L.params(e).color; c.globalAlpha = 0.55 + 0.45 * Math.min(1, glow); }
             if (e.kind === 'bulb' && a === m.art[0]) { fill = s && s.failed ? '#4a4640' : glow > 0.02 ? rgb(mix([242, 236, 214], [255, 244, 190], Math.min(1, glow))) : fill; c.globalAlpha = s && s.failed ? 0.8 : 0.35 + 0.6 * Math.min(1, glow); }
             c.fillStyle = fill; c.fill(); c.globalAlpha = 0.8; c.strokeStyle = '#0d1014'; c.stroke(); c.globalAlpha = 1;
         });
+        if (m.pins && m.pins.length > 1 && big > 62) { // names of the terminals
+            c.font = '600 ' + Math.max(9, Math.min(12, big / 14)) + 'px "Segoe UI", Roboto, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+            m.pins.forEach(function (n) { var t = sc(n[0], n[1]), o = sc(n[0] * (Math.abs(n[0]) >= m.w * 0.49 ? 0.9 : 1), n[1] * (Math.abs(n[1]) >= m.h * 0.49 && Math.abs(n[0]) < m.w * 0.49 ? 0.86 : 1)), ax = o.x - t.x, ay = o.y - t.y, d = Math.hypot(ax, ay) || 1, X = t.x + ax / d * 7 - ay / d * 9, Y = t.y + ay / d * 7 + ax / d * 9; c.lineWidth = 3; c.strokeStyle = 'rgba(16,19,24,0.85)'; c.strokeText(n[2], X, Y); c.fillStyle = '#dfe6ee'; c.fillText(n[2], X, Y); });
+        }
+        if (e.kind === 'bench' && big > 40) { var bp = L.params(e), bt = sc(-39, 40); c.save(); c.translate(bt.x, bt.y); c.rotate(-(e.rot || 0)); c.font = '600 ' + Math.round(34 * px) + 'px ui-monospace, Menlo, Consolas, monospace'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = q && q.limited > 0 ? '#ffb020' : '#5dff9b'; c.fillText(+(+bp.volts).toFixed(1) + (bp.mode === 'ac' ? '~' : 'V'), 0, 0); c.restore(); }
+        if (e.kind === 'speaker' && q && q.loud > 0.02) { var sp = sc(0, 7); c.lineWidth = 2; for (var wv = 0; wv < 3; wv++) { var ph = ((performance.now() / 700) + wv / 3) % 1; c.strokeStyle = 'rgba(120,190,255,' + (0.8 * (1 - ph) * Math.min(1, q.loud + 0.25)) + ')'; c.beginPath(); c.arc(sp.x, sp.y, big * (0.45 + ph * 0.6), 0, TAU); c.stroke(); } }
+        if (e.kind === 'heater' && hotOf(s) > 0) halo(c, A.w2s(e.p).x, A.w2s(e.p).y, big * 0.7, [255, 90, 40], 0.4 * hotOf(s));
         if (e.kind === 'battery' && s) { var b1 = sc(-122, -94), b2 = sc(-122 + 244 * s.soc, -94); c.strokeStyle = s.soc > 0.2 ? '#34c759' : '#ff453a'; c.lineWidth = Math.max(2, 7 * px); c.beginPath(); c.moveTo(b1.x, b1.y); c.lineTo(b2.x, b2.y); c.stroke(); }
         if (s && s.arc && (e.kind === 'spark' || e.kind === 'switch')) { var s1 = e.kind === 'spark' ? sc(-5, 10) : sc(24, 2), s2 = e.kind === 'spark' ? sc(5, 10) : sc(24, 26); bolt(c, s1, s2); }
         if (s && s.failed) { var mid = A.w2s(e.p), r = Math.max(7, Math.min(22, big * 0.16)), age = sim ? sim.time - s.failedAt : 9; c.strokeStyle = '#ff453a'; c.lineWidth = 3; c.beginPath(); c.moveTo(mid.x - r, mid.y - r); c.lineTo(mid.x + r, mid.y + r); c.moveTo(mid.x + r, mid.y - r); c.lineTo(mid.x - r, mid.y + r); c.stroke(); smoke(c, mid, age, big); }
@@ -293,11 +352,24 @@
         var q = rt[e.id], r, out; if (!q || !sim) return null;
         if (e.kind === 'wire') { q = q.slice().sort(function (a, b) { return b.s.ii - a.s.ii; })[0]; }
         else q = q[0];
-        r = sim.read(q); if (r.failed) return [L.name(e) + ': ' + (e.kind === 'fuse' ? 'blown' : e.kind === 'wire' ? 'melted' : 'burned out')];
+        r = sim.read(q); if (r.failed) return [L.name(e) + ': ' + (e.kind === 'fuse' ? 'blown' : e.kind === 'wire' ? 'melted' : 'burned out') ].concat(pinned[e.id] && q.s.why ? [q.s.why.replace(/^[^:]*: /, '')] : []);
         var idle = r.i < 1e-7;
         if (e.kind === 'switch') return [q.closed ? 'On' : 'Off', L.si(q.closed ? r.i : 0, 'A')];
         if (e.kind === 'wire') return [L.si(r.i, 'A') + (r.ac && !idle ? ' AC' : ''), Math.round(r.T - 273.15) + ' \u00b0C'];
-        out = [L.si(r.v, 'V') + (r.ac && r.v > 1e-3 ? ' AC' : ''), L.si(idle ? 0 : r.i, 'A'), L.si(idle ? 0 : r.p, 'W')];
+        var A_ = L.si(idle ? 0 : r.i, 'A'), V_ = L.si(r.v, 'V') + (r.vac && r.v > 1e-3 ? ' AC' : '');
+        if (e.kind === 'ground') return null;
+        if (e.kind === 'breaker') return [q.closed ? 'On' : q.s.tripped ? 'Tripped, tap to reset' : 'Off', A_];
+        if (e.kind === 'pot') return [q.p.wiper + '%', L.si(Math.sqrt(Math.max(0, r.i * r.i)), 'A'), L.si(q.watts || 0, 'W') + ' heat'];
+        if (e.kind === 'relay') return [q.closed ? 'Closed' : 'Open', 'coil ' + V_, A_];
+        if (e.kind === 'transistor') return ['gate ' + L.si(q.vg || 0, 'V'), A_, L.si(q.heat || 0, 'W') + ' heat'];
+        if (e.kind === 'transformer') return [L.si(q.vin || 0, 'V') + ' \u2192 ' + V_, A_, Math.round(r.T - 273.15) + ' \u00b0C'];
+        if (e.kind === 'regulator' && q.shut) return ['Too hot, shut off', Math.round(r.T - 273.15) + ' \u00b0C'];
+        if (e.kind === 'regulator' || e.kind === 'rectifier') return ['out ' + V_, A_, Math.round(r.T - 273.15) + ' \u00b0C'];
+        if (e.kind === 'converter' || e.kind === 'inverter') return q.off ? ['Off: ' + L.si(q.vin || 0, 'V') + ' coming in'] : ['out ' + V_, A_, L.si(r.p, 'W')].concat(q.limited ? ['at its limit'] : []);
+        if (e.kind === 'bench') return [V_, A_, L.si(idle ? 0 : r.p, 'W')].concat(q.limited > 0 ? ['current limit'] : []);
+        if (e.kind === 'teg' || e.kind === 'heater') return [V_, A_, L.si(idle ? 0 : r.p, 'W'), Math.round(r.T - 273.15) + ' \u00b0C'];
+        if (e.kind === 'speaker') return [V_, L.si(idle ? 0 : r.p, 'W'), q.s.hz > 1 ? Math.round(q.s.hz) + ' Hz' : 'no tone'];
+        out = [V_, L.si(idle ? 0 : r.i, 'A'), L.si(idle ? 0 : r.p, 'W')];
         if (e.kind === 'battery') out.push(+(q.s.soc * 100).toFixed(1) + '%' + (r.used > 0.01 ? ' charging' : ' charge'));
         if (e.kind === 'generator' || e.kind === 'motor') out.push(Math.round(Math.abs(q.s.w) * 60 / TAU) + ' rpm');
         return out;
@@ -318,7 +390,7 @@
             tags = [];
             sim.gaps.forEach(function (g) { if (g.on || (g.seen && sim.time - g.seen < 0.05)) bolt(c, A.w2s(g.p), A.w2s(g.q)); });
             A.doc.ents.forEach(function (e) {
-                if (!rt[e.id] || !(pinned[e.id] || (A.settings.elecRead && e.kind !== 'wire' && e.kind !== 'fuse' && e.kind !== 'switch'))) return;
+                if (!rt[e.id] || !(pinned[e.id] || (A.settings.elecRead && e.kind !== 'wire' && e.kind !== 'fuse' && e.kind !== 'switch' && !(e.kind === 'breaker' && rt[e.id][0].closed) && e.kind !== 'diode'))) return;
                 var t = L.reading(e), x = P.shown(e), p, k; if (!t) return;
                 if (isWire(e)) p = A.w2s(cut(x.pts, 0, G.polyLength(x.pts, false) / 2).pop());
                 else { k = L.corners(x).map(A.w2s); if (!pinned[e.id] && Math.max(M[e.kind].w, M[e.kind].h) * e.s * A.doc.view.scale < 26) return; p = { x: (k[0].x + k[2].x) / 2, y: Math.max(k[0].y, k[1].y, k[2].y, k[3].y) }; }
@@ -430,6 +502,23 @@
             s.wire([T(w, 0), [pm[0], plus], T(m, 0)], fat); s.wire([T(w, 1), [pb[0], plus], [pl[0], plus], [pg[0], plus], T(g, 0)], fat); s.wire([T(b, 0), [pb[0], plus]], fat); s.wire([T(l, 0), [pl[0], plus]], fat);
             s.wire([T(m, 1), [nm[0], minus], [nb[0], minus], [nl[0], minus], [ng[0], minus], T(g, 1)], fat); s.wire([T(b, 1), [nb[0], minus]], fat); s.wire([T(l, 1), [nl[0], minus]], fat);
         } },
+        adapter: { name: 'Power adapter', note: 'Wall AC to steady 12 V DC, step by step', w: 760, h: 300, icon: 'transformer', build: function (s) {
+            var x = function (e, k) { return s.rel(T(e, k)); }, bot = -110;
+            var p = s.part('bench', -310, 60, 110, { mode: 'ac', volts: 120, hz: 60, amps: 5 }), t = s.part('transformer', -150, 20, 110), r = s.part('rectifier', -20, 20, 80), c = s.part('capacitor', 70, -15, 36, { farads: 0.0047, vmax: 50 }), v = s.part('regulator', 170, 60, 60, { volts: 12, amps: 1.5, watts: 15 }), b = s.part('bulb', 310, 20, 56, { volts: 12, watts: 10 }), g = s.part('ground', 170, bot - 15, 30);
+            var a = x(p, 0), n = x(p, 1), t0 = x(t, 0), t1 = x(t, 1), t2 = x(t, 2), t3 = x(t, 3), r0 = x(r, 0), r1 = x(r, 1), r2 = x(r, 2), r3 = x(r, 3), c0 = x(c, 0), c1 = x(c, 1), v0 = x(v, 0), v1 = x(v, 1), v2 = x(v, 2), b0 = x(b, 0), b1 = x(b, 1);
+            s.wire([T(p, 0), [a[0], -50], [-230, -50], [-230, t0[1]], T(t, 0)]); s.wire([T(p, 1), [n[0], -30], [-215, -30], [-215, t1[1]], T(t, 1)]);
+            s.wire([T(t, 2), [-78, t2[1]], [-78, r0[1]], T(r, 0)]); s.wire([T(t, 3), [-78, t3[1]], [-78, r1[1]], T(r, 1)]);
+            s.wire([T(r, 2), [44, r2[1]], [44, -80], [c0[0], -80], T(c, 0)]); s.wire([[c0[0], -80], [v0[0], -80], T(v, 0)]);
+            s.wire([T(r, 3), [30, r3[1]], [30, bot], [c1[0], bot], [v1[0], bot], [b1[0], bot], T(b, 1)]); s.wire([T(c, 1), [c1[0], bot]]); s.wire([T(v, 1), [v1[0], bot]]); s.wire([T(v, 2), [v2[0], -70], [b0[0], -70], T(b, 0)]);
+        } },
+        cabin: { name: 'Off-grid cabin', note: 'Battery and inverter run a lamp and a dimmer', w: 640, h: 300, icon: 'inverter', build: function (s) {
+            var x = function (e, k) { return s.rel(T(e, k)); };
+            var b = s.part('battery', -250, -40, 110, { ah: 100 }), k = s.part('breaker', -200, 95, 46, { amps: 40 }, Math.PI / 2), i = s.part('inverter', -60, 30, 130), l = s.part('bulb', 120, 40, 56, { volts: 120, watts: 60 }), d = s.part('pot', 210, 70, 60, { ohms: 200, wiper: 50, watts: 100 }), l2 = s.part('bulb', 280, 20, 50, { volts: 120, watts: 40 });
+            var p = x(b, 0), n = x(b, 1), k0 = x(k, 0), k1 = x(k, 1), i0 = x(i, 0), i1 = x(i, 1), i2 = x(i, 2), i3 = x(i, 3), a = x(l, 0), z = x(l, 1), d0 = x(d, 2), dw = x(d, 1), a2 = x(l2, 0), z2 = x(l2, 1);
+            s.wire([T(b, 0), [p[0], 95], T(k, 0)], { area: 16 }); s.wire([T(k, 1), [-140, 95], [-140, i0[1]], T(i, 0)], { area: 16 }); s.wire([T(b, 1), [n[0], i1[1]], T(i, 1)], { area: 16 });
+            s.wire([T(i, 2), [40, i2[1]], [40, -60], [a[0], -60], T(l, 0)]); s.wire([[a[0], -60], [d0[0], -60], T(d, 2)]); s.wire([T(d, 1), [dw[0], -40], [a2[0], -40], T(l2, 0)]);
+            s.wire([T(i, 3), [25, i3[1]], [25, -90], [z[0], -90], [z2[0], -90], T(l2, 1)]); s.wire([T(l, 1), [z[0], -90]]);
+        } },
         solar: { name: 'Solar home', note: 'Panel, battery and two lights', w: 560, h: 330, icon: 'solar', build: function (s) {
             s.poly([[-60, -130], [250, -130], [250, 60], [95, 150], [-60, 60]], none);
             var p = s.part('solar', -180, 70, 170, { vmp: 15, area: 0.6 }), b = s.part('battery', -170, -85, 90, { volts: 12, ah: 100, soc: 40 }), w = s.part('switch', 10, 30, 80), l1 = s.part('bulb', 110, -20, 50), l2 = s.part('bulb', 200, -20, 50);
@@ -499,13 +588,25 @@
             var R = S.wireR(p.material, L.length(e), p.area * 1e-6); g.push(r.row('Length', r.ro(E.len(L.length(e) * 1000)))); info('Resistance', L.si(R, '\u03a9')); info('Melts at', Math.round(S.MATERIALS[p.material].melt - 273) + ' \u00b0C');
             r.group('Wire', g); return;
         }
-        var m = M[e.kind];
+        var m = M[e.kind], st = rt[e.id] && rt[e.id][0], broken = L.burned[e.id], tripped = st && st.kind === 'breaker' && !st.closed;
+        if (broken || tripped) { // why it broke, and a new one without wiring it again
+            var fix = h('button', { class: 'Button Primary', text: tripped ? 'Reset breaker' : 'Replace part' }); fix.addEventListener('click', function () { L.repair(e); A.toast(L.name(e) + (tripped ? ' reset' : ' replaced')); A.ui.renderProps(); });
+            r.group(tripped ? 'Off' : 'Broken', [h('div', { class: 'Elec_Why', text: broken || 'The breaker is open. Switch it back on when the current is lower.' }), h('div', { class: 'Joint_Apply' }, [fix])]);
+        }
         (m.fields || []).forEach(function (f) {
-            var ctl = f.opts ? r.sel(f.opts, f.bool ? (p[f.key] ? '1' : '0') : String(p[f.key]), function (v) { set(f.key, f.bool ? v === '1' : v); }) : val(function () { return p[f.key]; }, function (v) { set(f.key, v); }, f.min);
+            if (f.slider) {
+                var sl = h('input', { type: 'range', min: 0, max: f.max, step: 1, value: p[f.key] }), out = h('output', { text: p[f.key] + f.unit }), first = true;
+                sl.addEventListener('input', function () { if (first) { A.snapshot(); first = false; } e.params = L.params(e); e.params[f.key] = +sl.value; out.textContent = sl.value + f.unit; live(e); A.redraw(); }); sl.addEventListener('change', function () { A.changed(); });
+                g.push(r.row(f.label, h('div', { class: 'Elec_Slide' }, [sl, out]))); return;
+            }
+            var ctl = f.opts ? r.sel(f.opts, f.bool ? (p[f.key] ? '1' : '0') : String(p[f.key]), function (v) { set(f.key, f.bool ? v === '1' : f.num ? +v : v); }) : val(function () { return p[f.key]; }, function (v) { set(f.key, f.max != null ? Math.min(f.max, v) : v); }, f.min);
             var w = r.row(f.label + (f.unit ? ' (' + f.unit + ')' : ''), ctl); if (f.tip) w.title = f.tip; g.push(w);
         });
         if (e.kind === 'generator') { var on = L.shaftName(e); info('Turned by', on || 'its own engine'); var w = p.rpm * TAU / 60; if (!on) { info('Peak voltage', L.si(S.genK(p) * w, 'V')); if (p.output === 'ac') info('Frequency', L.si(p.rpm / 60, 'Hz')); } }
         if (m.mag && A.mag) A.mag.info(e, info, p);
+        if (e.kind === 'transformer') { info('Turns ratio', '1 : ' + +(p.ns / p.np).toPrecision(3)); info('120 V AC becomes', L.si(120 * p.ns / p.np, 'V')); }
+        if (e.kind === 'pot') info('Pin 1 to wiper', L.si(p.ohms * p.wiper / 100, '\u03a9'));
+        if (e.kind === 'heater') info('At 120 V', L.si(14400 / p.ohms, 'W'));
         if (e.kind === 'motor') info('Turns', L.shaftName(e) || 'freely');
         if (e.kind === 'solar') { info('Area used', +L.panelArea(e).toPrecision(3) + ' m\u00b2'); info('Current in full sun', L.si(S.solarI(p, L.panelArea(e), 1000), 'A')); }
         g.push(h('div', { class: 'Empty_Note', text: m.note })); r.group(m.name, g);

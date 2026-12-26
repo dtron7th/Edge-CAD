@@ -52,6 +52,7 @@ Test the server with `npm test` in `server/functions`.
 Built from the document "Electricity Physics Engine Specification". It runs with Play, together with the other physics.
 - `www/js/elec-solver.js` is the circuit solver (Modified Nodal Analysis, Backward Euler, SI units), with no drawing in it.
 - `www/js/elec-models.js` holds the parts: how each looks, its real size and its settings. A new part goes there and in the solver.
+- Parts with three or four terminals (transformer, regulator, relay...) list their `pins` in the model and are built from legs in `S.LEGS` in the solver.
 - `www/js/elec.js` is wires and connections, the link to turning objects, the readings and the ready-made models.
 
 ## Magnetism (Physics tab)
