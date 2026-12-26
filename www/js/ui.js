@@ -263,6 +263,7 @@
         Physics: [
             ['JOINTHINGE', 'Hinge', 'jhinge'], ['JOINTMOTOR', 'Motor', 'jmotor'], ['JOINTSPRING', 'Spring', 'jspring'], ['JOINTSLIDER', 'Slider', 'jslider'],
             ['JOINTROPE', 'Rope', 'jrope'], ['JOINTFIXATE', 'Fixate', 'jfixate'], ['JOINTGLUE', 'Glue', 'jglue'], '-',
+            ['ELECPARTS', 'Electrical parts\u2026', 'elparts'], ['ELECWIRE', 'Wire', 'elwire'], ['ELECSETS', 'Ready-made electrical models\u2026', 'elsets'], '-',
             ['PLAY', 'Play', 'play'], ['PAUSE', 'Pause', 'pause'], ['STOP', 'Stop', 'stop'], '-',
             ['PHYSDYNAMIC', 'Make Dynamic', 'pdynamic'], ['PHYSSTATIC', 'Make Static', 'pstatic'], ['PHYSNONE', 'No Physics', 'pnone'], '-',
             ['CHEMISTRY', 'Chemistry (Particles)…', 'chem'], ['PARTSIM', 'Start particle simulation', 'psim'], ['PARTSTOP', 'Stop particle simulation', 'stop']
@@ -382,6 +383,12 @@
                 { large: 'JOINTSPRING', label: 'Spring', icon: 'jspring' }, { large: 'JOINTSLIDER', label: 'Slider', icon: 'jslider' },
                 { large: 'JOINTROPE', label: 'Rope', icon: 'jrope' }, { large: 'JOINTFIXATE', label: 'Fixate', icon: 'jfixate' },
                 { large: 'JOINTGLUE', label: 'Glue', icon: 'jglue' }
+            ] },
+            { title: 'Electricity', items: [
+                { custom: function () { return A.elec.button('elecparts', 'Electrical parts', 'elparts', function () { A.run('ELECPARTS'); }); } },
+                { custom: function () { return A.elec.wireButton(); } },
+                { custom: function () { return A.elec.button('elecsets', 'Ready-made', 'elsets', function () { A.run('ELECSETS'); }); } },
+                { col: [['ELECREAD', 'Readings', 'elread'], ['ELECHEAT', 'Heat view', 'elheat']] }
             ] },
             { title: 'Simulation', items: [
                 { large: 'PLAY', label: 'Play', icon: 'play' }, { large: 'PAUSE', label: 'Pause', icon: 'pause' }, { large: 'STOP', label: 'Stop', icon: 'stop' }
@@ -832,7 +839,7 @@
         if (propFilter !== 'all' && !types[propFilter]) propFilter = 'all';
         var sel = propFilter === 'all' ? all : all.filter(function (e) { return e.type === propFilter; });
         var sg = all.length ? A.selectedGroup() : null;
-        var head = h('select', {}, [h('option', { value: 'all', text: sg ? 'Group: ' + sg.name + ' (' + all.length + ')' : all.length ? (all.length === 1 ? (all[0].particle ? 'Particle emitter' : all[0].human ? 'Human reference' : E.typeName[all[0].type]) : 'All (' + all.length + ')') : 'No selection' })].concat(
+        var head = h('select', {}, [h('option', { value: 'all', text: sg ? 'Group: ' + sg.name + ' (' + all.length + ')' : all.length ? (all.length === 1 ? (all[0].particle ? 'Particle emitter' : all[0].human ? 'Human reference' : all[0].type === 'elec' ? A.elec.name(all[0]) : E.typeName[all[0].type]) : 'All (' + all.length + ')') : 'No selection' })].concat(
             Object.keys(types).length > 1 ? Object.keys(types).map(function (t) { return h('option', { value: t, text: E.typeName[t] + ' (' + types[t] + ')', selected: propFilter === t }); }) : []));
         head.addEventListener('change', function () { propFilter = head.value; renderProps(); });
         body.appendChild(h('div', { class: 'Prop_Head' }, [head]));
@@ -864,10 +871,12 @@
         if (selGroup) { if (PH) PH.groupRows(selGroup, helpers); }
         else if (target && target.length === 1) {
             if (target[0].type === 'joint') { if (PH) PH.jointRows(target[0], helpers); }
+            else if (target[0].type === 'elec') A.elec.rows(target[0], helpers);
             else { geometryRows(target[0], group, row); if (A.particleSim && A.particleSim.isEmitter(target[0])) A.particleSim.emitterRows(target[0], helpers); if (PH) { PH.bodyRows(target[0], helpers); PH.jointList(PH.attachedJoints(target), helpers, target); } }
         }
         else if (target && PH) PH.multiRows(target, helpers);
         if (!target && PH) PH.worldRows(helpers);
+        if (!target && A.elec) A.elec.worldRows(helpers);
         if (!target && A.particleSim) A.particleSim.worldRows(helpers);
         if (!target) {
             var v = d.view;

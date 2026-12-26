@@ -444,6 +444,7 @@
         }
         c.setLineDash(o.dash || dash);
         if (e.type === 'joint') { if (App.physics) App.physics.drawJoint(c, e, o); return; }
+        if (e.type === 'elec') { if (App.elec) App.elec.draw(c, e, col, o); return; }
         if (e.type === 'point' && e.particle && App.particleSim) { App.particleSim.drawEmitter(c, e, col, o); return; }
         if (e.type === 'point') {
             var p = App.w2s(e.p);
@@ -857,13 +858,13 @@
             near.forEach(function (e) {
                 E.snaps(e).forEach(function (h) { offer(h.p, h.k); });
                 if (M.gcen && (e.type === 'pline' || e.type === 'spline') && e.closed) { var g = G.centroid(E.loop(e)); if (g) offer(g, 'gcen'); }
-                if (!from || !(M.per || M.tan) || e.type === 'text' || e.type === 'joint' || e.type === 'hatch') return;
+                if (!from || !(M.per || M.tan) || e.type === 'text' || e.type === 'joint' || e.type === 'hatch' || e.type === 'elec') return;
                 var pr = E.prims(e), away = function (q) { return G.dist(q, from) > 1e-6 * (1 + G.len(from)); }; // not the point it starts from
                 if (M.per) (e.type === 'ellipse' ? G.ellipsePerp(from, e) : e.type === 'spline' ? G.curvePerp(from, pr) : [].concat.apply([], pr.map(function (p) { return G.perpPoints(from, p); }))).filter(away).forEach(function (q) { offer(q, 'per'); });
                 if (M.tan) (e.type === 'ellipse' ? G.ellipseTan(from, e) : e.type === 'spline' ? G.curveTan(from, pr) : [].concat.apply([], pr.map(function (p) { return G.tanPoints(from, p); }))).filter(away).forEach(function (q) { offer(q, 'tan'); });
             });
             // only the pieces under the pointer can cross there
-            var under = near.map(function (e) { return E.prims(e).map(function (p, n) { return { p: p, n: n }; }).filter(function (x) { return G.distPrim(raw, x.p) < ap; }); });
+            var under = near.map(function (e) { return e.type === 'elec' && e.kind !== 'wire' ? [] : E.prims(e).map(function (p, n) { return { p: p, n: n }; }).filter(function (x) { return G.distPrim(raw, x.p) < ap; }); });
             if (M.int && near.length < 60) {
                 for (var i = 0; i < near.length; i++) for (var j = i; j < near.length; j++) {
                     under[i].forEach(function (x) { under[j].forEach(function (y) {

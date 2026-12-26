@@ -96,6 +96,7 @@
             case 'hatch':
                 e.loops.forEach(function (lp) { pushPoly(out, lp.concat([lp[0]])); });
                 break;
+            case 'elec': return E.elecPrims(e);
             case 'joint':
                 out.push(G.arcPrim(e.p.x, e.p.y, jointR(), 0, TAU, true));
                 if (e.p2) out.push(G.segPrim(e.p, e.p2));
@@ -163,6 +164,7 @@
             if (e.p2 && e.kind !== 'slider') jd = Math.min(jd, G.distSeg(q, e.p, e.p2), Math.max(0, G.dist(e.p2, q) - jointR()));
             return jd;
         }
+        if (e.type === 'elec') return E.elecHit(e, q);
         if (e.type === 'text') {
             var lp = E.prims(e).map(function (p) { return p.a; });
             if (G.pointInPoly(q, lp)) return 0;
@@ -196,6 +198,7 @@
     E.snaps = function (e) {
         var out = [], i;
         var add = function (p, k) { out.push({ p: p, k: k }); };
+        if (e.type === 'elec') return E.elecSnaps(e);
         switch (e.type) {
             case 'line': add(e.a, 'end'); add(e.b, 'end'); add(G.mid(e.a, e.b), 'mid'); break;
             case 'circle': add(e.c, 'cen'); for (i = 0; i < 4; i++) add(G.polar(e.c, i * Math.PI / 2, e.r), 'quad'); break;
@@ -252,6 +255,7 @@
             case 'point': add(e.p, 'move'); break;
             case 'text': add(e.p, 'move'); break;
             case 'dim': add(e.p1, 'p1'); add(e.p2, 'p2'); add(e.o, 'o'); break;
+            case 'elec': if (e.pts) e.pts.forEach(function (p, k) { add(p, 'v', k); }); else add(e.p, 'move'); break;
             case 'joint': add(e.p, 'jp'); if (e.p2) add(e.p2, 'jp2'); break;
         }
         return g;
@@ -319,6 +323,9 @@
                 break;
             case 'dim': A(e.p1); A(e.p2); A(e.o); e.h *= s; if (e.r) e.r *= s; break;
             case 'hatch': e.loops.forEach(function (lp) { lp.forEach(A); }); e.scale *= s; e.angle = G.deg(rotOf(G.rad(e.angle || 0))); break;
+            case 'elec':
+                if (e.pts) { e.pts.forEach(A); break; }
+                A(e.p); e.rot = rotOf(e.rot || 0); e.s *= s; if (flip) e.flip = !e.flip; break;
             case 'joint': A(e.p); if (e.p2) A(e.p2); if (e.params && e.params.length) e.params.length *= s; break;
         }
         return e;
@@ -381,6 +388,6 @@
 
     E.typeName = {
         line: 'Line', circle: 'Circle', arc: 'Arc', pline: 'Polyline', ellipse: 'Ellipse', spline: 'Spline',
-        point: 'Point', text: 'Text', dim: 'Dimension', hatch: 'Hatch', joint: 'Joint'
+        point: 'Point', text: 'Text', dim: 'Dimension', hatch: 'Hatch', joint: 'Joint', elec: 'Electrical part'
     };
 })(window.E = window.E || {});

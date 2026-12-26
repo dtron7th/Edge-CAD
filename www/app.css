@@ -296,6 +296,14 @@ select { background: var(--panel); border: 1px solid var(--border); border-radiu
 .Human_Card:hover, .Human_Card:focus-visible { background: var(--panel2); border-color: var(--accent); }
 .Human_Pic { height: 96px; display: flex; align-items: flex-end; }
 .Human_Pic svg { height: 96px; display: block; fill: var(--icon); }
+.Elec_Menu { width: 372px; }
+.Elec_Menu h4 { font-size: 11px; font-weight: 600; color: var(--text-dim); padding: 10px 2px 6px; }
+.Elec_Menu .Human_Grid { grid-template-columns: repeat(4, 1fr); }
+.Elec_Menu .Human_Grid.Wide { grid-template-columns: repeat(2, 1fr); }
+.Elec_Menu .Human_Card { padding: 8px 4px 7px; justify-content: space-between; }
+.Elec_Menu .Human_Card small { font-size: 11px; color: var(--text-dim); }
+.Elec_Pic { height: 48px; display: flex; align-items: center; justify-content: center; }
+.Elec_Pic svg { display: block; max-height: 48px; }
 
 .Modal_Back { position: fixed; inset: 0; background: #0008; display: flex; align-items: center; justify-content: center; animation: fade .2s; }
 @keyframes fade { from { opacity: 0; } }

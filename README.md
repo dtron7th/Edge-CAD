@@ -48,6 +48,12 @@ Set it up once, or again after changing anything in `server/`: double-click `Set
 Spending limits are in `server/functions/limits.js`. Set a monthly limit in the Claude Console too.
 Test the server with `npm test` in `server/functions`.
 
+## Electricity (Physics tab)
+Built from the document "Electricity Physics Engine Specification". It runs with Play, together with the other physics.
+- `www/js/elec-solver.js` is the circuit solver (Modified Nodal Analysis, Backward Euler, SI units), with no drawing in it.
+- `www/js/elec-models.js` holds the parts: how each looks, its real size and its settings. A new part goes there and in the solver.
+- `www/js/elec.js` is wires and connections, the link to turning objects, the readings and the ready-made models.
+
 ## Collaboration (several people in one drawing, chats, voice calls)
 The Collaboration tab uses the accounts of sozin-x.com and the same Neon database.
 - `www/js/collab.js` is the shared drawing, invites and the tab; `chat.js` is messages and voice calls; `account.js` is logging in.

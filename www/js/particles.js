@@ -459,7 +459,7 @@
         var d = A.doc, x1 = 1e18, y1 = 1e18, x2 = -1e18, y2 = -1e18;
         var add = function (p) { if (!isFinite(p.x) || !isFinite(p.y)) return; x1 = Math.min(x1, p.x); y1 = Math.min(y1, p.y); x2 = Math.max(x2, p.x); y2 = Math.max(y2, p.y); };
         d.ents.forEach(function (e) {
-            if (e.type === 'joint' || e.type === 'text' || e.type === 'dim') return;
+            if (e.type === 'joint' || e.type === 'text' || e.type === 'dim' || e.type === 'elec') return;
             if (PS.isEmitter(e)) { add(e.p); (e.particle.area || []).forEach(add); return; }
             var b = E.bbox(e); if (b) { add({ x: b.x1, y: b.y1 }); add({ x: b.x2, y: b.y2 }); }
         });
@@ -566,7 +566,7 @@
             }
         }
     }
-    var skipEnt = function (e) { return e.type === 'point' || e.type === 'joint' || e.type === 'text' || e.type === 'dim' || e.type === 'hatch'; };
+    var skipEnt = function (e) { return e.type === 'point' || e.type === 'joint' || e.type === 'text' || e.type === 'dim' || e.type === 'hatch' || e.type === 'elec'; };
     function rasterWalls() { // the drawing's shapes are walls; shapes on moving rigid bodies are re-drawn every step
         for (var i = 0; i < N; i++) if (ty[i] === 1) { ty[i] = 0; gm[i] = 1; wB[i] = 0; }
         bodiesL = [];
