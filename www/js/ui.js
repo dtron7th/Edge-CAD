@@ -379,6 +379,9 @@
             ] }
         ] },
         { tab: 'Physics', panels: [
+            { title: 'Transform', items: [
+                { large: 'MOVE', label: 'Transform', icon: 'move' }, { large: 'ROTATE', label: 'Rotate', icon: 'rotate' } // the same tools as Move and Rotate on the Home tab
+            ] },
             { title: 'Joints', items: [
                 { large: 'JOINTHINGE', label: 'Hinge', icon: 'jhinge' }, { large: 'JOINTMOTOR', label: 'Motor', icon: 'jmotor' },
                 { large: 'JOINTSPRING', label: 'Spring', icon: 'jspring' }, { large: 'JOINTSLIDER', label: 'Slider', icon: 'jslider' },
