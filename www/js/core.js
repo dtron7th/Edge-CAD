@@ -20,7 +20,7 @@
     App.defaults = {
         grid: true, gridSpacing: 10, gridMajor: 5, gridUnit: 'mm', gridMinorOn: true, gridMajorOn: true, snap: false, snapSpacing: 5, snapY: 5, snapEqual: true, snapUnit: 'mm', lenSnap: false, lenSnapStep: 1, lenPresets: [], human: true,
         system: 'metric', lenType: 'decimal', lenUnit: 'mm', fracDen: 16, ortho: false, axisNear: true, axisLines: false, osnap: true,
-        smoothView: false, osnapModes: { end: true, mid: true, cen: true, gcen: false, node: true, quad: true, int: true, ext: true, ins: true, per: false, tan: false, nea: false, app: false, par: false },
+        smoothView: false, osnapModes: { end: true, mid: true, cen: true, gcen: false, node: true, quad: true, int: true, ext: true, ins: true, per: false, tan: false, nea: false, app: false, par: false, eq: true },
         lwt: true, precision: 2, ltscale: 1, textH: 2.5, dimH: 2.5, hatchScale: 1, hatchPattern: 'ANSI31',
         polygonSides: 6, filletR: 0, chamferD1: 1, chamferD2: 1, offsetD: 10,
         style: 'devin-dark', customStyles: {}, ribbon: true, cmdline: true, side: 'explorer', right: true,
@@ -35,7 +35,8 @@
         ['gcen', 'Geometric Center', 'Middle of a closed polyline or spline'], ['node', 'Node', 'Points, dimension origins and spline points'], ['quad', 'Quadrant', 'Right, top, left and bottom of a circle'],
         ['int', 'Intersection', 'Where two objects cross'], ['ext', 'Extension', 'Hold on an end for a moment, then move along the extended line or arc'], ['ins', 'Insertion', 'Where a text starts'],
         ['per', 'Perpendicular', 'At a right angle to an object, from the last point'], ['tan', 'Tangent', 'Just touching a circle, arc or curve, from the last point'], ['nea', 'Nearest', 'The nearest spot on an object'],
-        ['app', 'Apparent Intersection', 'Where two objects would cross if they were longer'], ['par', 'Parallel', 'Hold on a line for a moment, then draw next to it']
+        ['app', 'Apparent Intersection', 'Where two objects would cross if they were longer'], ['par', 'Parallel', 'Hold on a line for a moment, then draw next to it'],
+        ['eq', 'Equal Length', 'A line stops at the same length as another line on the screen']
     ];
     App.loadSettings = function () {
         var s = {};
@@ -600,13 +601,29 @@
             case 'tan': c.arc(s.x, s.y + 1.5, r * 0.8, 0, TAU); c.moveTo(s.x - r, s.y - r * 0.8 + 1.5); c.lineTo(s.x + r, s.y - r * 0.8 + 1.5); break;
             case 'app': c.rect(s.x - r, s.y - r, 2 * r, 2 * r); c.moveTo(s.x - r, s.y - r); c.lineTo(s.x + r, s.y + r); c.moveTo(s.x + r, s.y - r); c.lineTo(s.x - r, s.y + r); break;
             case 'par': c.moveTo(s.x - r, s.y + r * 0.6); c.lineTo(s.x + r * 0.5, s.y - r); c.moveTo(s.x - r * 0.5, s.y + r); c.lineTo(s.x + r, s.y - r * 0.6); break;
+            case 'eq': c.moveTo(s.x - r, s.y - 3); c.lineTo(s.x + r, s.y - 3); c.moveTo(s.x - r, s.y + 3); c.lineTo(s.x + r, s.y + 3); break;
             case 'grid': case 'axis': c.arc(s.x, s.y, 3, 0, TAU); break;
             case 'onaxis': c.moveTo(s.x - r, s.y); c.lineTo(s.x + r, s.y); c.moveTo(s.x, s.y - r); c.lineTo(s.x, s.y + r); break;
         }
         c.stroke();
-        var mode = App.OSNAPS.filter(function (o) { return o[0] === hit.k; })[0], base = App.req && App.req.opts.base, from = hit.k === 'par' ? base : hit.k === 'ext' && hit.lines.length === 1 ? hit.lines[0].from : null;
+        var mode = App.OSNAPS.filter(function (o) { return o[0] === hit.k; })[0], base = App.req && App.req.opts.base, from = hit.k === 'par' || hit.k === 'eq' ? base : hit.k === 'ext' && hit.lines.length === 1 ? hit.lines[0].from : null;
         if (mode) tooltip(c, s.x + 12, s.y + 14, [mode[1] + (from ? ': ' + E.len(G.dist(from, hit.p)) : '')], '#2ee66b');
         else if (hit.k === 'onaxis') tooltip(c, s.x + 12, s.y + 14, [hit.p.x || hit.p.y ? 'On the ' + (hit.p.y ? 'Y' : 'X') + ' axis' : 'Origin'], '#2ee66b');
+        c.restore();
+    }
+    // Equal Length: the line it matches in green, the same tick on both, and a dashed line between their ends when they are level
+    function drawEqual(c) {
+        var h = App.snapHit, base = App.req && App.req.opts.base;
+        if (!h || h.k !== 'eq' || !base) return;
+        var o = h.of, near = 1e-6 * (1 + G.dist(o.a, o.b)), far = [o.a, o.b].filter(function (q) { return (Math.abs(q.x - h.p.x) < near) !== (Math.abs(q.y - h.p.y) < near); })[0];
+        c.save(); c.strokeStyle = '#2ee66b'; c.lineWidth = 2; c.setLineDash([]); c.beginPath();
+        var a = App.w2s(o.a), b = App.w2s(o.b); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y);
+        [[a, b], [App.w2s(base), App.w2s(h.p)]].forEach(function (l) {
+            var m = G.mid(l[0], l[1]), d = G.norm(G.sub(l[1], l[0]));
+            [-3, 3].forEach(function (k) { var x = m.x + d.x * k, y = m.y + d.y * k; c.moveTo(x - d.y * 7, y + d.x * 7); c.lineTo(x + d.y * 7, y - d.x * 7); });
+        });
+        c.stroke();
+        if (far) { var f = App.w2s(far), p = App.w2s(h.p); c.lineWidth = 1; c.setLineDash([3, 4]); c.beginPath(); c.moveTo(f.x, f.y); c.lineTo(p.x, p.y); c.stroke(); }
         c.restore();
     }
     // a dashed line across the screen, in the axis color, while a line is held along X or Y
@@ -745,7 +762,7 @@
             c.fillRect(Math.min(a.x, z.x), Math.min(a.y, z.y), Math.abs(z.x - a.x), Math.abs(z.y - a.y));
             c.strokeRect(Math.min(a.x, z.x) + 0.5, Math.min(a.y, z.y) + 0.5, Math.abs(z.x - a.x), Math.abs(z.y - a.y));
         }
-        if (App.mouse.inside) { drawAxisGuide(c); drawTracks(c); }
+        if (App.mouse.inside) { drawAxisGuide(c); drawTracks(c); drawEqual(c); }
         if (App.snapHit && App.mouse.inside) drawSnapMarker(c, App.snapHit);
         drawUcs(c);
         // crosshair
@@ -821,6 +838,28 @@
             ['ext', 'par'].forEach(function (k) { var l = tracks.filter(function (t) { return t.k === k; }); if (l.length > 3) tracks.splice(tracks.indexOf(l[0]), 1); });
             App.redraw();
         }, REST);
+    }
+    // Equal Length: the line from the last point through q, made as long as another line on the screen when it nearly is
+    function equalLength(q, r, axis) {
+        var base = r.opts.base, len = G.dist(base, q), view = App.doc.view.scale, pull = (App.mouse.touch ? 14 : 9) / view, best = null;
+        if (len < pull * 1.5) return null;
+        var c1 = App.s2w(0, App.ch), c2 = App.s2w(App.cw, 0), dir = G.mul(G.sub(q, base), 1 / len), segs = [];
+        App.doc.ents.forEach(function (e) {
+            if (e.human || (e.type !== 'line' && e.type !== 'pline') || !App.visible(e)) return;
+            var b = E.bbox(e);
+            if (b.x2 < c1.x || b.x1 > c2.x || b.y2 < c1.y || b.y1 > c2.y) return;
+            E.prims(e).forEach(function (p) { if (p.t === 'seg') segs.push(p); });
+        });
+        var own = r.opts.equal; // the pieces of the polyline being drawn
+        for (var i = 1; i < own.length; i++) segs.push(G.segPrim(own[i - 1], own[i]));
+        segs.forEach(function (p) {
+            if (Math.max(p.a.x, p.b.x) < c1.x || Math.min(p.a.x, p.b.x) > c2.x || Math.max(p.a.y, p.b.y) < c1.y || Math.min(p.a.y, p.b.y) > c2.y) return;
+            var L = G.dist(p.a, p.b), off = Math.abs(L - len);
+            if (off > pull || L * view < 4) return;
+            var side = Math.abs(G.cross(G.sub(p.b, p.a), dir)) > 1e-3 * L ? 1 : 0, d = G.distPrim(q, p); // of equal ones: a parallel one, then the nearest
+            if (!best || off < best.off - 1e-6 * L || (off < best.off + 1e-6 * L && (side < best.side || (side === best.side && d < best.d)))) best = { L: L, off: off, side: side, d: d, of: p };
+        });
+        return best && { p: { x: base.x + dir.x * best.L, y: base.y + dir.y * best.L }, k: 'eq', of: best.of, axis: axis };
     }
     // the lines and arcs to follow now, as far as the pointer: { from, prim, k }
     function trackLines(raw, ap, r) {
@@ -917,12 +956,19 @@
                 });
             }
         }
+        var equal = s.osnap && r.opts.osnap !== false && r.opts.equal && r.opts.base && s.osnapModes.eq;
+        if (best && best.k === 'par' && equal) { // along the parallel line, as long as the other one
+            var pq = equalLength(G.nearestOnPrim(raw, best.lines[0].prim), r, null);
+            if (pq) { pq.lines = best.lines; return pq; }
+        }
         if (best) return best;
         var p = { x: raw.x, y: raw.y }, base = r.opts.base;
         var axis = heldAxis(raw, r);
         if (axis === 'x') p.y = base.y; else if (axis === 'y') p.x = base.x;
         // a snap preset (length snapping) that is on is the grid that points land on, instead of the Snap spacing
         var preset = s.lenSnap && !r.opts.plain && !r.opts.angleMode, L = s.lenSnapStep;
+        // Equal Length along an axis. A slanted line keeps to the preset's grid when one is on
+        if (equal && (axis || !preset)) { var eq = equalLength(p, r, axis); if (eq) return eq; }
         var g = preset ? L : s.snapSpacing, gy = preset ? L : s.snapEqual ? g : s.snapY, onX = function () { return s.snap || preset ? Math.round(p.x / g) * g : p.x; }, onY = function () { return s.snap || preset ? Math.round(p.y / gy) * gy : p.y; };
         // the drawing's own X and Y axis (the red and green lines): a point close to one lands on it
         // (not while a preset sets the next point: its grid has the axes on it already)
@@ -940,6 +986,9 @@
                 var land = function (v, b) { var a = Math.round(v / L) * L, c = b + Math.round((v - b) / L) * L; return Math.abs(v - a) <= Math.abs(v - c) + 1e-9 ? a : c; };
                 if (axis !== 'y') p.x = land(p.x, base.x);
                 if (axis !== 'x') p.y = land(p.y, base.y);
+                if (equal && !axis && (p.x === base.x) !== (p.y === base.y)) { // straight because of the grid
+                    var es = equalLength(p.x === base.x ? { x: base.x, y: raw.y } : { x: raw.x, y: base.y }, r, null); if (es) return es;
+                }
             }
             return { p: p, k: axis ? 'axis' : 'grid', axis: axis };
         }

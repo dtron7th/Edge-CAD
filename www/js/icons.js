@@ -76,6 +76,7 @@ window.ICONS = (function () {
         ostan: s('<circle cx="12" cy="14" r="6.5"/><path class="a" d="M3 7.5h18"/>'),
         osnea: s('<path d="M3 21L21 3"/><path class="a" d="M8 7.5h8l-8 9h8z"/>'),
         osapp: s('<path d="M4 4l5 5M15 15l5 5M20 4l-5 5M9 15l-5 5"/><rect class="a" x="9" y="9" width="6" height="6"/>'),
+        oseq: s('<path d="M5 4v16M19 4v16"/><path class="a" d="M2.5 10.5h5M2.5 13.5h5M16.5 10.5h5M16.5 13.5h5"/>'),
         ospar: s('<path d="M4 17L15 4"/><path class="a" d="M9 20L20 7"/>'),
         lwt: s('<line x1="3" y1="6" x2="21" y2="6" stroke-width="1"/><line x1="3" y1="12" x2="21" y2="12" stroke-width="2.4"/><line x1="3" y1="18" x2="21" y2="18" stroke-width="4"/>'),
         zoomext: s('<path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5"/><rect class="a" x="8" y="8" width="8" height="8"/>'),

@@ -27,7 +27,7 @@
         var last = first, segs = [], started = false;
         for (;;) {
             var kws = segs.length >= 2 ? ['Close', 'Undo'] : (segs.length ? ['Undo'] : []);
-            var p = await A.getPoint('Specify next point', { base: last, keywords: kws, preview: function (c) { return [mk({ type: 'line', a: last, b: c })]; } });
+            var p = await A.getPoint('Specify next point', { base: last, keywords: kws, equal: [], preview: function (c) { return [mk({ type: 'line', a: last, b: c })]; } });
             if (!p) break;
             if (p.kw === 'Undo') { var u = segs.pop(); if (u) { A.remove(u); last = u.a; } else last = first; continue; }
             if (!started) { A.snapshot(); started = true; }
@@ -44,7 +44,7 @@
         for (;;) {
             var kws = pts.length >= 3 ? ['Close', 'Undo'] : (pts.length > 1 ? ['Undo'] : []);
             var p = await A.getPoint('Specify next point', {
-                base: pts[pts.length - 1], keywords: kws,
+                base: pts[pts.length - 1], keywords: kws, equal: pts,
                 preview: function (c) { return [mk({ type: 'pline', pts: pts.concat([cp(c)]), closed: false })]; }
             });
             if (!p) break;
