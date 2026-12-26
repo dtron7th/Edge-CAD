@@ -48,7 +48,7 @@
                 case 'resistor': rated(p.watts, 430, 2); break;
                 case 'led': rated(p.vf * p.amps * 1.5, 400, 0.5); break;
                 case 'motor': rated(p.watts, 450, 6); s.w = q.shaft ? q.shaft.w * p.gear : 0; break;
-                case 'inductor': rated(p.watts, 430, 4); break;
+                case 'inductor': case 'electromagnet': case 'pickup': rated(p.watts, 430, 4); break;
                 case 'fuse': rated(Math.pow(p.amps * 1.3, 2) * p.ohms, 700, 0.4); break;
                 case 'bulb': s.max = 3350; s.sig = p.watts / (Math.pow(HOT, 4) - Math.pow(S.T0, 4)); s.C = p.watts * 0.5 / (HOT - S.T0); break;
                 case 'battery': s.soc = Math.max(0, Math.min(1, p.soc / 100)); break;
@@ -76,6 +76,8 @@
                 case 'capacitor': cond(p.farads / dt, -p.farads / dt * s.v); break;
                 case 'piezo': cond(p.farads / dt + 1e-9, -p.farads / dt * s.v - (s.dq || 0) / dt); break;
                 case 'inductor': src(0, p.ohms, p.henrys); break;
+                case 'electromagnet': case 'pickup': src(q.emf || 0, p.ohms + (q.drag || 0), p.henrys); break; // emf: what moving magnets induce (Faraday)
+                case 'through': cond(1 / Math.max(1e-5, p.ohms)); break;
                 case 'battery':
                     var e = p.volts * (s.soc < 0.05 ? 0.7 + 6 * s.soc : 1), r = Math.max(1e-4, p.ohms);
                     if (s.soc <= 0 && s.v < e) r = 1e5; // empty. (A full one still holds its voltage, like one with a charge controller)
@@ -205,7 +207,7 @@
                 var heat = 0;
                 switch (q.kind) {
                     case 'wire': case 'resistor': case 'bulb': case 'fuse': case 'led': heat = v * i; break;
-                    case 'inductor': heat = i * i * p.ohms; break;
+                    case 'inductor': case 'electromagnet': case 'pickup': heat = i * i * p.ohms; break;
                     case 'capacitor': if (Math.abs(v) > p.vmax) fail(q, 'too many volts'); break;
                     case 'battery': s.soc = Math.max(0, Math.min(1, s.soc + i * dt / (p.ah * 3600))); break;
                     case 'motor': case 'generator':
@@ -223,7 +225,7 @@
             });
         }
         // the numbers to show: rms for alternating current
-        var swings = parts.some(function (q) { return q.kind === 'piezo' || (q.kind === 'generator' && q.p.output !== 'dc'); });
+        var swings = parts.some(function (q) { return q.kind === 'piezo' || q.kind === 'pickup' || (q.kind === 'generator' && q.p.output !== 'dc'); });
         sim.read = function (q) {
             var s = q.s, i = Math.sqrt(s.ii), v = Math.sqrt(s.vv), ac = !swings ? false : i > 1e-9 ? Math.abs(s.ia) < 0.6 * i : Math.abs(s.va) < 0.6 * v;
             return { v: v, i: i, p: Math.abs(s.pp), used: s.pp, ac: ac, dir: s.ia < 0 ? -1 : 1, T: s.T, failed: s.failed };

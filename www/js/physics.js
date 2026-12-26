@@ -169,11 +169,11 @@
         });
         units.forEach(function (u) {
             if (u.kind === 'none') return;
-            var pr = u.props, fix = { density: Math.max(0.001, +pr.density || 1), friction: +pr.friction, restitution: +pr.bounce };
+            var pr = u.props, fix = { density: Math.max(1e-9, +pr.density || 1), friction: +pr.friction, restitution: +pr.bounce };
             var circles = [], tris = [], chains = [], solid = u.ents.filter(function (e) { return A.visible(e) && P.canBeBody(e); });
             if (!solid.length) return;
             solid.forEach(function (e) {
-                var b = E.bbox(e); minY = Math.min(minY, b.y1);
+                var b = E.bbox(e); if (e.kind !== 'charge' || e.type !== 'elec') minY = Math.min(minY, b.y1); // a flying charge needs no floor
                 if (e.type === 'circle') { circles.push({ x: e.c.x / upm, y: e.c.y / upm, r: e.r / upm }); return; }
                 if (isClosed(e)) {
                     var lp = E.loop(e).map(function (p) { return { x: p.x / upm, y: p.y / upm }; });
@@ -306,8 +306,10 @@
         A.clearSel();
         var n = build();
         if (!n && !(A.elec && A.elec.any())) { A.toast('Draw some shapes first: closed shapes fall, lines are fixed ramps and walls', 'warn'); world = null; return; }
+        P.active = true; P.paused = false; P.time = 0; // first: electricity and magnetism ask for the running bodies
         if (A.elec) A.elec.start();
-        P.active = true; P.paused = false; P.time = 0; acc = 0; last = performance.now();
+        if (A.mag) A.mag.start();
+        acc = 0; last = performance.now();
         emit();
         raf = requestAnimationFrame(frame);
     };
@@ -318,6 +320,7 @@
         if (raf) cancelAnimationFrame(raf); raf = 0;
         world = null; bodies = {}; joints = {}; followers = {};
         if (A.elec) A.elec.stop();
+        if (A.mag) A.mag.stop();
         emit(); A.redraw();
     };
     function emit() { A.emit('sim'); A.redraw(); }
@@ -559,7 +562,7 @@
 
     // ---------- commands ----------
     // while the simulation runs, only these work (everything else waits for Stop)
-    var SIM_OK = { ELECREAD: 1, ELECHEAT: 1, PLAY: 1, PAUSE: 1, STOP: 1, ZOOMEXTENTS: 1, ZOOMIN: 1, ZOOMOUT: 1, ZOOMWINDOW: 1, ZOOM: 1, PAN: 1, GRID: 1, SNAP: 1, DSETTINGS: 1, UNITS: 1, ORTHO: 1, AXISNEAR: 1, AXISFREE: 1, OSNAP: 1, LWDISPLAY: 1, SETTINGS: 1, HELP: 1, USAGE: 1, LAYER: 1, UISCALEUP: 1, UISCALEDOWN: 1, UISCALERESET: 1, SAVE: 1, SAVEAS: 1, EXPORTPNG: 1, EXPORTDXF: 1, SHARE: 1, NEW: 0 };
+    var SIM_OK = { MAGLINES: 1, MAGMAP: 1, MAGFORCE: 1, ELECREAD: 1, ELECHEAT: 1, PLAY: 1, PAUSE: 1, STOP: 1, ZOOMEXTENTS: 1, ZOOMIN: 1, ZOOMOUT: 1, ZOOMWINDOW: 1, ZOOM: 1, PAN: 1, GRID: 1, SNAP: 1, DSETTINGS: 1, UNITS: 1, ORTHO: 1, AXISNEAR: 1, AXISFREE: 1, OSNAP: 1, LWDISPLAY: 1, SETTINGS: 1, HELP: 1, USAGE: 1, LAYER: 1, UISCALEUP: 1, UISCALEDOWN: 1, UISCALERESET: 1, SAVE: 1, SAVEAS: 1, EXPORTPNG: 1, EXPORTDXF: 1, SHARE: 1, NEW: 0 };
     var run = A.run;
     A.run = function (name, arg) {
         if (P.active && !SIM_OK[name]) { A.toast('Stop the simulation to edit the drawing', 'warn'); return; }

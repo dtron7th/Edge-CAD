@@ -128,6 +128,7 @@
     // closed outline as one ordered loop (used by hatch and area)
     E.loop = function (e) {
         var pts;
+        if (e.type === 'elec') return E.elecLoop(e);
         if (e.type === 'circle') { pts = []; G.samplePrim(G.arcPrim(e.c.x, e.c.y, e.r, 0, TAU, true), pts, 0.01); pts.pop(); return pts; }
         if (e.type === 'ellipse') { pts = G.ellipsePoints(e, 128); pts.pop(); return pts; }
         if (e.type === 'spline' && e.closed) { pts = G.splinePoints(e.pts, true, 16); pts.pop(); return pts; }

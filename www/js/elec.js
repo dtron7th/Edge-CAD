@@ -14,9 +14,17 @@
     var mapper = function (e) { var c = Math.cos(e.rot || 0) * e.s, s = Math.sin(e.rot || 0) * e.s, f = e.flip ? -1 : 1; return function (x, y) { y *= f; return { x: e.p.x + x * c - y * s, y: e.p.y + x * s + y * c }; }; };
     L.terminals = function (e) {
         if (isWire(e)) return [e.pts[0], e.pts[e.pts.length - 1]];
-        var m = M[e.kind], w = mapper(e); return [w(m.a[0], m.a[1]), w(m.b[0], m.b[1])];
+        var m = M[e.kind], w = mapper(e); if (!m.a) return []; return [w(m.a[0], m.a[1]), w(m.b[0], m.b[1])];
     };
     L.corners = function (e) { var m = M[e.kind], w = mapper(e), x = m.w / 2, y = m.h / 2; return [w(-x, -y), w(x, -y), w(x, y), w(-x, y)]; };
+    L.map = mapper;
+    // the solid outline of a part that takes part in the physics (magnets, metal, coils with a core)
+    E.elecLoop = function (e) {
+        var m = M[e.kind]; if (isWire(e) || !m || !m.solid) return null;
+        if (m.solid !== 'round') return L.corners(e);
+        var o = [], w = mapper(e); for (var i = 0; i < 28; i++) o.push(w(Math.cos(TAU * i / 28) * m.w / 2, Math.sin(TAU * i / 28) * m.w / 2));
+        return e.flip ? o.reverse() : o;
+    };
     var last = function (a) { return typeof a[a.length - 1] === 'string' ? a[a.length - 1] : ''; };
     E.elecPrims = function (e) {
         var out = [], poly = function (pts, closed) { for (var i = 1; i < pts.length; i++) out.push(G.segPrim(pts[i - 1], pts[i])); if (closed) out.push(G.segPrim(pts[pts.length - 1], pts[0])); };
@@ -73,7 +81,7 @@
         });
         var ids = {}, count = 0, node = function (n) { var r = find(n); if (ids[r] == null) ids[r] = count++; return ids[r]; };
         var parts = [];
-        for (i = 0; i < pts.length; i++) if (isPart(pts[i].e) && pts[i].k === 0) parts.push({ e: pts[i].e, a: node(i), b: node(i + 1) });
+        for (i = 0; i < pts.length; i++) if (isPart(pts[i].e) && pts[i].k === 0 && M[pts[i].e.kind].a) parts.push({ e: pts[i].e, a: node(i), b: node(i + 1) });
         pieces.forEach(function (q) { q.a = node(q.a); q.b = node(q.b); });
         var bare = pts.filter(function (q) { return !q.n; }).map(function (q) { return { p: q.p, node: node(pts.indexOf(q)), e: q.e, k: q.k }; });
         return { parts: parts, pieces: pieces.filter(function (q) { return q.a !== q.b; }), nodes: count, bare: bare };
@@ -123,7 +131,7 @@
         var ends = where(d);
         d.ents.forEach(function (w) {
             if (!isWire(w)) return;
-            wireEnds[w.id] = [0, w.pts.length - 1].map(function (i) { for (var id in ends) for (var k = 0; k < 2; k++) { var e = A.byId(+id); if (G.dist(ends[id][k], w.pts[i]) <= M[e.kind].w * e.s * 0.02) return { id: +id, k: k }; } return null; });
+            wireEnds[w.id] = [0, w.pts.length - 1].map(function (i) { for (var id in ends) for (var k = 0; k < ends[id].length; k++) { var e = A.byId(+id); if (G.dist(ends[id][k], w.pts[i]) <= M[e.kind].w * e.s * 0.02) return { id: +id, k: k }; } return null; });
         });
         sim = S.create(list, n.nodes, gaps, { air: (W.air != null ? +W.air : 20) + 273.15, sun: W.sun != null ? +W.sun : 1000 });
     };
@@ -202,6 +210,7 @@
             var f = last(a), spin = f === 'spin' && s ? s.spin : 0, cs = Math.cos(spin), sn = Math.sin(spin);
             var at = function (x, y) {
                 if (spin) { var X = x * cs - y * sn; y = x * sn + y * cs; x = X; }
+                if (f === 'needle') { var na = (A.mag ? A.mag.needle(e) : 0) * (e.flip ? -1 : 1), nx = x * Math.cos(na) - y * Math.sin(na); y = x * Math.sin(na) + y * Math.cos(na); x = nx; }
                 if (f === 'lever' && open) { var dx = x + 29, dy = y; x = -29 + dx * Math.cos(-lever) - dy * Math.sin(-lever); y = dx * Math.sin(-lever) + dy * Math.cos(-lever); }
                 return sc(x, y);
             };
@@ -218,6 +227,7 @@
                 for (var j = 0; j < l.length; j += 2) { var z = at(l[j], l[j + 1]); if (j) c.lineTo(z.x, z.y); else c.moveTo(z.x, z.y); }
                 c.closePath(); fill = a[0] === 'p' ? a[2] : a[5];
             }
+            if (fill === 'mat') fill = A.mag.color(e); else if ((fill === 'N' || fill === 'S') && A.mag) fill = A.mag.poleColor(e, fill);
             if (fill === 'led') { fill = L.params(e).color; c.globalAlpha = 0.55 + 0.45 * Math.min(1, glow); }
             if (e.kind === 'bulb' && a === m.art[0]) { fill = s && s.failed ? '#4a4640' : glow > 0.02 ? rgb(mix([242, 236, 214], [255, 244, 190], Math.min(1, glow))) : fill; c.globalAlpha = s && s.failed ? 0.8 : 0.35 + 0.6 * Math.min(1, glow); }
             c.fillStyle = fill; c.fill(); c.globalAlpha = 0.8; c.strokeStyle = '#0d1014'; c.stroke(); c.globalAlpha = 1;
@@ -333,9 +343,10 @@
     };
     A.define('ELECPLACE', [], async function (kind) {
         kind = L.lastKind = M[kind] ? kind : L.lastKind || 'battery';
-        var s = nice(fit(Math.max(M[kind].w, M[kind].h))), p = await A.getPoint('Specify where the ' + M[kind].name.toLowerCase() + ' goes', { preview: function (c) { return [L.make(kind, c.x, c.y, s)]; } });
+        var s = nice(fit(Math.max(M[kind].w, M[kind].h))); if (M[kind].mag) s = A.mag.sizeFor(M[kind], s);
+        var p = await A.getPoint('Specify where the ' + M[kind].name.toLowerCase() + ' goes', { preview: function (c) { return [L.make(kind, c.x, c.y, s)]; } });
         if (!p) return;
-        A.snapshot(); var e = A.add(L.make(kind, p.x, p.y, s)); setTimeout(function () { if (!A.cmd && A.byId(e.id)) A.setSel([e]); }, 0);
+        A.snapshot(); if (M[kind].mag) A.mag.firstScale(s); var e = A.add(L.make(kind, p.x, p.y, s)); setTimeout(function () { if (!A.cmd && A.byId(e.id)) A.setSel([e]); }, 0);
     }, { label: 'Place electrical part' });
 
     function catchEnd(p) { // a point close to a terminal or a wire goes exactly on it
@@ -379,7 +390,9 @@
             for (var i = 0; i < e.pts.length; i++) { var a = G.mul(G.sub(e.pts[i], c), 1 / upm), b = G.mul(G.sub(e.pts[(i + 1) % e.pts.length], c), 1 / upm); I += Math.abs(G.cross(a, b)) / 12 * (G.dot(a, a) + G.dot(a, b) + G.dot(b, b)); }
             e.phys = { body: 'dynamic', density: J / I, friction: 0.5, bounce: 0.2 }; return e;
         };
-        o.joint = function (kind, x, y, e, params) { out.push({ type: 'joint', kind: kind, p: X(x, y), a: e.id, b: null, params: Object.assign({}, P.defaults[kind], params || {}), layer: A.doc.cur.layer, color: 'bylayer', lw: 'bylayer', lt: 'bylayer' }); };
+        o.joint = function (kind, x, y, e, params) { var two = kind === 'spring' ? { p2: X(x, y) } : kind === 'slider' ? { p2: X(x, y + 40) } : {}; out.push(Object.assign(two, { type: 'joint', kind: kind, p: kind === 'spring' ? { x: e.p.x, y: e.p.y } : X(x, y), a: e.id, b: null, params: Object.assign({}, P.defaults[kind], params || {}), layer: A.doc.cur.layer, color: 'bylayer', lw: 'bylayer', lt: 'bylayer' })); };
+        // the last spring starts stretched: its rest length is a part of the distance it spans
+        o.pull = function (f) { out.forEach(function (j) { if (j.type === 'joint' && j.kind === 'spring') { var d = G.dist(j.p, j.p2); j.params.length = d * (2 - f); } }); };
         // two terminals joined by a wire that runs straight up or down to height y and across
         o.link = function (a, b, y, params) { var p = o.rel(a), q = o.rel(b); o.wire(y == null ? [a, b] : [a, [p[0], y], [q[0], y], b], params); };
         o.text = function (x, y, h, s) { out.push(A.make({ type: 'text', p: X(x, y), h: h * k, rot: 0, text: s })); };
@@ -428,12 +441,13 @@
         } }
     };
     A.define('ELECSET', [], async function (key) {
-        var set = L.SETS[key]; if (!set) return;
+        var set = L.SETS[key]; if (!set) return; L.setSize = 1;
         var k = nice(Math.min((A.cw || 800) * 0.6 / (set.w * A.doc.view.scale), (A.ch || 600) * 0.6 / (set.h * A.doc.view.scale)) * 1), build = function (c) { var s = sheet(c, k); set.build(s); return s.out; };
         while (set.w * k * A.doc.view.scale > (A.cw || 800) * 0.92 || set.h * k * A.doc.view.scale > (A.ch || 600) * 0.9) k *= 0.8;
+        L.setSize = k;
         var p = await A.getPoint('Specify where the ' + set.name.toLowerCase() + ' goes', { preview: function (c) { return build(c); } });
         if (!p) return;
-        A.snapshot(); var ids = {}, list = build(p);
+        A.snapshot(); if (set.mag) A.mag.setScale(k); var ids = {}, list = build(p);
         var made = list.map(function (e) { var was = e.id; delete e.id; if (e.type === 'joint' && ids[e.a]) e.a = ids[e.a]; var m = A.add(e); if (was) ids[was] = m.id; return m; });
         A.toast(set.name + ' added. Press Play to run it'); setTimeout(function () { if (!A.cmd) A.setSel(made); }, 0);
     }, { label: 'Place ready-made circuit' });
@@ -454,12 +468,13 @@
         m.appendChild(h('p', { text: note })); m.style.maxHeight = (innerHeight - (b ? b.getBoundingClientRect().bottom : 60) - 14) / (UI.zoom || 1) + 'px';
         UI.place(m, b || { left: innerWidth / 2 - 180, right: innerWidth / 2 + 180, top: 60, bottom: 60 });
     }
-    var shownButton = function (key) { var b = document.querySelector('.R_Large[data-menu=' + key + ']'); return b && b.offsetParent ? b : null; };
+    L.gallery = gallery; L.tag = tag; L.clearTags = function () { tags = []; };
+    var shownButton = L.shownButton = function (key) { var b = document.querySelector('.R_Large[data-menu=' + key + ']'); return b && b.offsetParent ? b : null; };
     A.define('ELECPARTS', ['ELECTRICITY'], function () {
         gallery(shownButton('elecparts'), 'elecparts', 'Electrical parts', 'Pick a part, then tap where it goes. Join parts with Wire.', A.ELEC_GROUPS.map(function (g) { return { name: g, items: Object.keys(M).filter(function (k) { return M[k].group === g; }).map(function (k) { return { cmd: 'ELECPLACE', arg: k, name: M[k].name, note: M[k].note, pic: A.elecSvg(k, 46) }; }) }; }));
     }, { instant: true, label: 'Electrical parts' });
     A.define('ELECSETS', [], function () {
-        gallery(shownButton('elecsets'), 'elecsets', 'Ready-made models', 'Tap one, tap where it goes, then press Play.', [{ wide: true, items: Object.keys(L.SETS).map(function (k) { var s = L.SETS[k]; return { cmd: 'ELECSET', arg: k, name: s.name, note: s.note, pic: A.elecSvg(s.icon, 46) }; }) }]);
+        gallery(shownButton('elecsets'), 'elecsets', 'Ready-made models', 'Tap one, tap where it goes, then press Play.', [{ wide: true, items: Object.keys(L.SETS).filter(function (k) { return !L.SETS[k].mag; }).map(function (k) { var s = L.SETS[k]; return { cmd: 'ELECSET', arg: k, name: s.name, note: s.note, pic: A.elecSvg(s.icon, 46) }; }) }]);
     }, { instant: true, label: 'Ready-made electrical models' });
     L.wireButton = function () {
         var h = A.ui.h, I = window.ICONS, main = h('button', { class: 'R_Large', 'data-cmd': 'ELECWIRE', title: 'Wire  (WIRE)', html: I.elwire + '<span>Wire</span>' }), arrow = h('button', { class: 'R_Split_Arrow', title: 'Wire material', html: I.chevdown });
@@ -485,11 +500,12 @@
             r.group('Wire', g); return;
         }
         var m = M[e.kind];
-        m.fields.forEach(function (f) {
+        (m.fields || []).forEach(function (f) {
             var ctl = f.opts ? r.sel(f.opts, f.bool ? (p[f.key] ? '1' : '0') : String(p[f.key]), function (v) { set(f.key, f.bool ? v === '1' : v); }) : val(function () { return p[f.key]; }, function (v) { set(f.key, v); }, f.min);
             var w = r.row(f.label + (f.unit ? ' (' + f.unit + ')' : ''), ctl); if (f.tip) w.title = f.tip; g.push(w);
         });
         if (e.kind === 'generator') { var on = L.shaftName(e); info('Turned by', on || 'its own engine'); var w = p.rpm * TAU / 60; if (!on) { info('Peak voltage', L.si(S.genK(p) * w, 'V')); if (p.output === 'ac') info('Frequency', L.si(p.rpm / 60, 'Hz')); } }
+        if (m.mag && A.mag) A.mag.info(e, info, p);
         if (e.kind === 'motor') info('Turns', L.shaftName(e) || 'freely');
         if (e.kind === 'solar') { info('Area used', +L.panelArea(e).toPrecision(3) + ' m\u00b2'); info('Current in full sun', L.si(S.solarI(p, L.panelArea(e), 1000), 'A')); }
         g.push(h('div', { class: 'Empty_Note', text: m.note })); r.group(m.name, g);

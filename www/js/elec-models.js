@@ -78,11 +78,11 @@
     // a small picture for the menus
     A.elecSvg = function (kind, px) {
         var m = M[kind], k = 1, w = m.w * 1.08, h = m.h * 1.08, y0 = (m.cy || 0), pts = function (l) { var o = []; for (var i = 0; i < l.length; i += 2) o.push(l[i] + ',' + -l[i + 1]); return o.join(' '); };
-        var fill = function (f) { return f === 'led' ? '#ff4d4d' : f; };
+        var fill = function (f) { return f === 'led' ? '#ff4d4d' : f === 'N' ? '#e5484d' : f === 'S' ? '#3b82f6' : f === 'mat' ? (m.mag === 'weak' ? '#d98a4b' : '#8b95a1') : f; };
         return '<svg viewBox="' + [-w / 2, -h / 2 - y0, w, h].join(' ') + '" style="max-width:100%;height:' + px + 'px" aria-hidden="true">' + m.art.map(function (a) {
             var st = ' stroke="#0d1014" stroke-width="' + Math.max(m.w, m.h) * 0.008 + '"', t = Math.max(m.w, m.h) * 0.02;
             if (a[0] === 'r') return '<rect x="' + a[1] + '" y="' + (-a[2] - a[4]) + '" width="' + a[3] + '" height="' + a[4] + '" fill="' + fill(a[5]) + '"' + st + '/>';
-            if (a[0] === 'c') return '<circle cx="' + a[1] + '" cy="' + -a[2] + '" r="' + a[3] + '" fill="' + a[4] + '"' + st + '/>';
+            if (a[0] === 'c') return '<circle cx="' + a[1] + '" cy="' + -a[2] + '" r="' + a[3] + '" fill="' + fill(a[4]) + '"' + st + '/>';
             if (a[0] === 'p') return '<polygon points="' + pts(a[1]) + '" fill="' + fill(a[2]) + '"' + st + '/>';
             return '<polyline points="' + pts(a[1]) + '" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="' + a[2] + '" stroke-width="' + t + '"/>';
         }).join('') + '</svg>';

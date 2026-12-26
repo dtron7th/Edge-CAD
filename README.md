@@ -54,6 +54,12 @@ Built from the document "Electricity Physics Engine Specification". It runs with
 - `www/js/elec-models.js` holds the parts: how each looks, its real size and its settings. A new part goes there and in the solver.
 - `www/js/elec.js` is wires and connections, the link to turning objects, the readings and the ready-made models.
 
+## Magnetism (Physics tab)
+Built from the document "Magnetism Physics Engine Specification". It runs with Play and works together with Electricity.
+- `www/js/mag-solver.js` is the physics (magnets, iron, coils, saturation), with no drawing in it.
+- `www/js/mag.js` holds the magnetic parts, the forces and induction each step, the field lines and map, and the ready-made models.
+- `magScale` in the physics world says how many times real size the magnets are drawn, so a big drawing still behaves like real magnets.
+
 ## Collaboration (several people in one drawing, chats, voice calls)
 The Collaboration tab uses the accounts of sozin-x.com and the same Neon database.
 - `www/js/collab.js` is the shared drawing, invites and the tab; `chat.js` is messages and voice calls; `account.js` is logging in.

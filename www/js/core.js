@@ -684,6 +684,7 @@
         if (App.req && App.req.kind === 'select') App.req.picked.forEach(function (e) { selIds[e.id] = true; });
         var PH = App.physics, sim = PH && PH.active;
         if (sim) PH.drawGround(c);
+        if (App.mag) App.mag.under(c); // field map and field lines
         d.ents.forEach(function (e) {
             var L = App.layer(e.layer);
             if (L.on === false) return;
