@@ -19,13 +19,16 @@
     // ---------- settings ----------
     App.defaults = {
         grid: true, gridSpacing: 10, gridMajor: 5, gridUnit: 'mm', gridMinorOn: true, gridMajorOn: true, snap: false, snapSpacing: 5, snapY: 5, snapEqual: true, snapUnit: 'mm', lenSnap: false, lenSnapStep: 1, lenPresets: [], human: true,
-        system: 'metric', lenType: 'decimal', lenUnit: 'mm', fracDen: 16, ortho: false, osnap: true,
+        system: 'metric', lenType: 'decimal', lenUnit: 'mm', fracDen: 16, ortho: false, axisNear: true, axisLines: false, osnap: true,
         smoothView: false, osnapModes: { end: true, mid: true, cen: true, gcen: false, node: true, quad: true, int: true, ext: true, ins: true, per: false, tan: false, nea: false, app: false, par: false },
         lwt: true, precision: 2, ltscale: 1, textH: 2.5, dimH: 2.5, hatchScale: 1, hatchPattern: 'ANSI31',
         polygonSides: 6, filletR: 0, chamferD1: 1, chamferD2: 1, offsetD: 10,
         style: 'devin-dark', customStyles: {}, ribbon: true, cmdline: true, side: 'explorer', right: true,
         crosshair: true, gripSize: 8, aperture: 12, fullBar: true, uiScale: 'auto', groupSel: true
     };
+    // which way lines go: free, near (straightened only when close to X or Y) or lock (always along X or Y, AutoCAD's Ortho)
+    App.axisMode = function () { return App.settings.ortho ? 'lock' : App.settings.axisNear ? 'near' : 'free'; };
+    App.setAxisMode = function (m) { App.settings.ortho = m === 'lock'; App.settings.axisNear = m === 'near'; App.saveSettings(); App.redraw(); };
     // object snap modes, in AutoCAD's order: key, name, what it does
     App.OSNAPS = [
         ['end', 'Endpoint', 'Ends of lines, arcs and polylines'], ['mid', 'Midpoint', 'Middle of a line or arc'], ['cen', 'Center', 'Center of a circle, arc or ellipse'],
@@ -590,12 +593,23 @@
             case 'tan': c.arc(s.x, s.y + 1.5, r * 0.8, 0, TAU); c.moveTo(s.x - r, s.y - r * 0.8 + 1.5); c.lineTo(s.x + r, s.y - r * 0.8 + 1.5); break;
             case 'app': c.rect(s.x - r, s.y - r, 2 * r, 2 * r); c.moveTo(s.x - r, s.y - r); c.lineTo(s.x + r, s.y + r); c.moveTo(s.x + r, s.y - r); c.lineTo(s.x - r, s.y + r); break;
             case 'par': c.moveTo(s.x - r, s.y + r * 0.6); c.lineTo(s.x + r * 0.5, s.y - r); c.moveTo(s.x - r * 0.5, s.y + r); c.lineTo(s.x + r, s.y - r * 0.6); break;
-            case 'grid': c.arc(s.x, s.y, 3, 0, TAU); break;
+            case 'grid': case 'axis': c.arc(s.x, s.y, 3, 0, TAU); break;
+            case 'onaxis': c.moveTo(s.x - r, s.y); c.lineTo(s.x + r, s.y); c.moveTo(s.x, s.y - r); c.lineTo(s.x, s.y + r); break;
         }
         c.stroke();
         var mode = App.OSNAPS.filter(function (o) { return o[0] === hit.k; })[0], base = App.req && App.req.opts.base, from = hit.k === 'par' ? base : hit.k === 'ext' && hit.lines.length === 1 ? hit.lines[0].from : null;
         if (mode) tooltip(c, s.x + 12, s.y + 14, [mode[1] + (from ? ': ' + E.len(G.dist(from, hit.p)) : '')], '#2ee66b');
+        else if (hit.k === 'onaxis') tooltip(c, s.x + 12, s.y + 14, [hit.p.x || hit.p.y ? 'On the ' + (hit.p.y ? 'Y' : 'X') + ' axis' : 'Origin'], '#2ee66b');
         c.restore();
+    }
+    // a dashed line across the screen, in the axis color, while a line is held along X or Y
+    function drawAxisGuide(c) {
+        var h = App.snapHit, base = App.req && App.req.opts.base;
+        if (!h || !h.axis || !base) return;
+        var s = App.w2s(base), x = Math.round(s.x) + 0.5, y = Math.round(s.y) + 0.5;
+        c.save(); c.lineWidth = 1; c.globalAlpha = 0.9; c.setLineDash([6, 5]); c.strokeStyle = App.css[h.axis === 'x' ? '--axis-x' : '--axis-y'];
+        c.beginPath(); if (h.axis === 'x') { c.moveTo(0, y); c.lineTo(App.cw, y); } else { c.moveTo(x, 0); c.lineTo(x, App.ch); }
+        c.stroke(); c.restore();
     }
     // what Extension and Parallel hold on to: a small cross on each end, a parallel sign on the line, and the dashed line being followed
     function drawTracks(c) {
@@ -724,7 +738,7 @@
             c.fillRect(Math.min(a.x, z.x), Math.min(a.y, z.y), Math.abs(z.x - a.x), Math.abs(z.y - a.y));
             c.strokeRect(Math.min(a.x, z.x) + 0.5, Math.min(a.y, z.y) + 0.5, Math.abs(z.x - a.x), Math.abs(z.y - a.y));
         }
-        if (App.mouse.inside) drawTracks(c);
+        if (App.mouse.inside) { drawAxisGuide(c); drawTracks(c); }
         if (App.snapHit && App.mouse.inside) drawSnapMarker(c, App.snapHit);
         drawUcs(c);
         // crosshair
@@ -745,7 +759,7 @@
                     var dd = G.dist(r.opts.base, wpt), an = G.deg(G.normA(G.ang(r.opts.base, wpt)));
                     lines.push((r.opts.angleMode ? 'Angle: ' + E.fmt(an) + '\u00b0' : 'Length: ' + E.len(dd) + '   ' + E.fmt(an) + '\u00b0'));
                 } else lines.push(E.len(wpt.x) + ', ' + E.len(wpt.y));
-                if (!App.snapHit || App.snapHit.k === 'grid') tooltip(c, x + 14, y + 14, lines);
+                if (!App.snapHit || App.snapHit.k === 'grid' || App.snapHit.k === 'axis') tooltip(c, x + 14, y + 14, lines);
             }
         }
     };
@@ -763,6 +777,15 @@
             var b = E.bbox(e);
             return raw.x >= b.x1 - ap && raw.x <= b.x2 + ap && raw.y >= b.y1 - ap && raw.y <= b.y2 + ap;
         });
+    }
+    // the axis the line being drawn is held along: 'x', 'y' or null
+    function heldAxis(raw, r) {
+        var base = r.opts.base, m = App.axisMode();
+        if (!base || m === 'free' || r.opts.ortho === false) return null;
+        var dx = Math.abs(raw.x - base.x), dy = Math.abs(raw.y - base.y), along = Math.max(dx, dy), off = Math.min(dx, dy), ax = dx > dy ? 'x' : 'y';
+        if (m === 'lock') return ax;
+        // near: a few pixels off the axis, and pointing along it (so short lines can still go any way)
+        return !r.opts.plain && off * App.doc.view.scale <= (App.mouse.touch ? 16 : 10) && off <= along * 0.2 && along > 0 ? ax : null;
     }
     function restOn(raw) { // called on every move: starts the wait on a new end or line
         var s = App.settings, M = s.osnapModes, r = App.req;
@@ -841,13 +864,20 @@
                     }); });
                 }
             }
-            if (!best && tracks.length) {
+            var held = App.axisMode() === 'near' ? heldAxis(raw, r) : null;
+            if (!best && (tracks.length || held)) {
                 var tl = trackLines(raw, ap, r), hit = function (p, k, lines, d) { if (d < bd) { bd = d; best = { p: p, k: k, lines: lines }; } };
+                if (held && M.int) { // the axis works like one of them, where it crosses something
+                    var al = r.opts.base, reach = G.dist(al, raw) + ap * 4, u1 = held === 'x' ? { x: reach, y: 0 } : { x: 0, y: reach };
+                    tl.push({ k: 'axis', from: al, prim: G.segPrim(G.sub(al, u1), G.add(al, u1)) });
+                }
                 tl.forEach(function (l, n) { // two of them crossing, or one crossing an object
                     tl.slice(n + 1).forEach(function (m) { G.intersect(l.prim, m.prim).forEach(function (p) { hit(p, 'int', [l, m], G.dist(raw, p)); }); });
                     under.forEach(function (u) { u.forEach(function (x) { G.intersect(l.prim, x.p).forEach(function (p) { if (G.dist(p, l.from) > ap / 10) hit(p, 'int', [l], G.dist(raw, p)); }); }); });
                 });
+                if (best && held && best.lines.some(function (l) { return l.k === 'axis'; })) { best.axis = held; best.lines = best.lines.filter(function (l) { return l.k !== 'axis'; }); }
                 if (!best) tl.forEach(function (l) {
+                    if (l.k === 'axis') return; // below, with length and grid snapping
                     var q = G.nearestOnPrim(raw, l.prim), d = G.dist(raw, q);
                     if (l.k === 'par' && s.lenSnap && !r.opts.plain) { // length snapping still picks the length
                         var len = G.dist(l.from, q), to = Math.round(len / s.lenSnapStep) * s.lenSnapStep;
@@ -880,24 +910,28 @@
         }
         if (best) return best;
         var p = { x: raw.x, y: raw.y }, base = r.opts.base;
-        if (s.ortho && base && r.opts.ortho !== false) {
-            if (Math.abs(p.x - base.x) > Math.abs(p.y - base.y)) p.y = base.y; else p.x = base.x;
+        var axis = heldAxis(raw, r);
+        if (axis === 'x') p.y = base.y; else if (axis === 'y') p.x = base.x;
+        var g = s.snapSpacing, gy = s.snapEqual ? g : s.snapY, onX = function () { return s.snap ? Math.round(p.x / g) * g : p.x; }, onY = function () { return s.snap ? Math.round(p.y / gy) * gy : p.y; };
+        // the drawing's own X and Y axis (the red and green lines): a point close to one lands on it
+        if (s.axisLines && r.opts.osnap !== false && !r.opts.plain && !r.opts.angleMode) {
+            var toX = axis !== 'x' && Math.abs(raw.y) < ap && !(base && base.y === 0 && !axis), toY = axis !== 'y' && Math.abs(raw.x) < ap && !(base && base.x === 0 && !axis);
+            if (toX || toY) return { p: { x: toY ? 0 : axis === 'y' ? p.x : onX(), y: toX ? 0 : axis === 'x' ? p.y : onY() }, k: 'onaxis', axis: axis };
         }
         // Snap Settings, length snapping: what is drawn from a first point gets a length that is a multiple of the chosen one. The direction stays
         if (s.lenSnap && base && !r.opts.plain && !r.opts.angleMode) {
             var L = s.lenSnapStep, near1 = function (v) { return Math.round(v / L) * L; }, dx = p.x - base.x, dy = p.y - base.y, far = Math.hypot(dx, dy);
             if (r.opts.sides) { p.x = base.x + near1(dx); p.y = base.y + near1(dy); } // a rectangle: width and height
             else { var k = far ? near1(far) / far : 0; p.x = base.x + dx * k; p.y = base.y + dy * k; }
-            return { p: p, k: 'grid' };
+            return { p: p, k: axis ? 'axis' : 'grid', axis: axis };
         }
         if (s.snap) {
-            var g = s.snapSpacing, gy = s.snapEqual ? g : s.snapY;
-            if (s.ortho && base) {
-                if (p.y === base.y) p.x = base.x + Math.round((p.x - base.x) / g) * g; else p.y = base.y + Math.round((p.y - base.y) / gy) * gy;
-            } else { p.x = Math.round(p.x / g) * g; p.y = Math.round(p.y / gy) * gy; }
-            return { p: p, k: 'grid' };
+            if (axis) {
+                if (axis === 'x') p.x = base.x + Math.round((p.x - base.x) / g) * g; else p.y = base.y + Math.round((p.y - base.y) / gy) * gy;
+            } else { p.x = onX(); p.y = onY(); }
+            return { p: p, k: axis ? 'axis' : 'grid', axis: axis };
         }
-        if (s.ortho && base) return { p: p, k: 'ortho' };
+        if (axis) return { p: p, k: 'axis', axis: axis };
         return null;
     };
     App.cursorPoint = function () { return App.snapHit ? { x: App.snapHit.p.x, y: App.snapHit.p.y } : { x: App.mouse.w.x, y: App.mouse.w.y }; };

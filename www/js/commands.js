@@ -758,6 +758,8 @@
     def('DSETTINGS', ['DS', 'SE'], function () { A.ui.snapSettings(true); }, { instant: true, label: 'Snap Settings' });
     def('UNITS', ['UN', 'DDUNITS'], function () { A.ui.drawingUnits(true); }, { instant: true, label: 'Drawing Units' });
     def('ORTHO', ['OR'], toggle('ortho', 'Ortho'), { instant: true });
+    def('AXISNEAR', ['POLAR'], function () { A.setAxisMode(A.axisMode() === 'near' ? 'free' : 'near'); A.log('Snap near X and Y ' + (A.axisMode() === 'near' ? 'on' : 'off')); }, { instant: true, label: 'Snap Near X and Y' });
+    def('AXISFREE', [], function () { A.setAxisMode('free'); A.log('Lines go any way'); }, { instant: true, label: 'Free Lines' });
     def('OSNAP', ['OS'], toggle('osnap', 'Object snap'), { instant: true });
     def('LWDISPLAY', ['LWT', 'LW'], toggle('lwt', 'Lineweight display'), { instant: true });
 

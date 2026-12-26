@@ -231,7 +231,7 @@
             { label: 'Zoom Extents', icon: 'zoomext', cmd: 'ZOOMEXTENTS' }, { label: 'Zoom Window', icon: 'zoomwin', cmd: 'ZOOMWINDOW' },
             { label: 'Zoom In', icon: 'zoomin', cmd: 'ZOOMIN' }, { label: 'Zoom Out', icon: 'zoomout', cmd: 'ZOOMOUT' }, { label: 'Pan', icon: 'pan', cmd: 'PAN' }, '-',
             { label: 'Grid', icon: 'grid', cmd: 'GRID', key: 'F7', check: 'grid' }, { label: 'Snap', icon: 'snap', cmd: 'SNAP', key: 'F9', check: 'snap' }, { label: 'Snap Settings\u2026', icon: 'magnet', cmd: 'DSETTINGS' }, { label: 'Drawing Units\u2026', icon: 'units', cmd: 'UNITS' },
-            { label: 'Ortho', icon: 'ortho', cmd: 'ORTHO', key: 'F8', check: 'ortho' }, { label: 'Object Snap', icon: 'osnap', cmd: 'OSNAP', key: 'F3', check: 'osnap' },
+            { label: 'Ortho', icon: 'ortho', cmd: 'ORTHO', key: 'F8', check: 'ortho' }, { label: 'Snap near X and Y', icon: 'axnear', cmd: 'AXISNEAR', key: 'F10', checkFn: function () { return A.axisMode() === 'near'; } }, { label: 'Object Snap', icon: 'osnap', cmd: 'OSNAP', key: 'F3', check: 'osnap' },
             { label: 'Lineweight display', icon: 'lwt', cmd: 'LWDISPLAY', check: 'lwt' },
             { label: 'Smooth zoom & pan', icon: 'pan', fn: function () { A.settings.smoothView = !A.settings.smoothView; A.saveSettings(); A.stopViewMotion(true); A.toast('Smooth zoom & pan ' + (A.settings.smoothView ? 'on' : 'off')); }, check: 'smoothView' }, '-',
             { label: 'Ribbon', icon: 'bottombar', fn: function () { UI.toggle('ribbon'); }, check: 'ribbon' },
@@ -1014,7 +1014,7 @@
             } else if (e.key === 'Escape') { inp.value = ''; A.cancel(); inp.blur(); }
             else if (e.key === 'ArrowUp') { if (hist.length) { hi = Math.max(0, hi - 1); inp.value = hist[hi]; e.preventDefault(); } }
             else if (e.key === 'ArrowDown') { if (hist.length) { hi = Math.min(hist.length, hi + 1); inp.value = hist[hi] || ''; e.preventDefault(); } }
-            else if (e.key === 'F7' || e.key === 'F8' || e.key === 'F9' || e.key === 'F3') { globalKeys(e); }
+            else if (e.key === 'F7' || e.key === 'F8' || e.key === 'F9' || e.key === 'F10' || e.key === 'F3') { globalKeys(e); }
         });
         $('#cmdPrompt').addEventListener('click', function () { inp.focus(); });
     }
@@ -1026,14 +1026,15 @@
         var ub = h('button', { class: 'Status_Toggle' + (unitsOpen ? ' Window_Open' : ''), id: 'unitsButton', title: 'Drawing units: imperial or metric, and how lengths are written', 'aria-haspopup': 'dialog' }, [icon('units'), h('span', { text: 'UNITS' })]);
         ub.addEventListener('click', function () { UI.drawingUnits(); });
         s.appendChild(ub);
-        [['grid', 'GRID', 'grid', 'F7'], ['snap', 'SNAP', 'snap', 'F9'], ['ortho', 'ORTHO', 'ortho', 'F8'], ['osnap', 'OSNAP', 'osnap', 'F3'], ['lwt', 'LWDISPLAY', 'lwt', '']].forEach(function (t) {
+        [['grid', 'GRID', 'grid', 'F7'], ['snap', 'SNAP', 'snap', 'F9'], ['axis'], ['osnap', 'OSNAP', 'osnap', 'F3'], ['lwt', 'LWDISPLAY', 'lwt', '']].forEach(function (t) {
+            if (t[0] === 'axis') { s.appendChild(axisButton()); return; }
             var b = h('button', { class: 'Status_Toggle' + (A.settings[t[0]] ? ' On' : ''), title: t[1] + (t[3] ? ' (' + t[3] + ')' : '') }, [icon(t[2]), h('span', { text: t[0] === 'lwt' ? 'LWT' : t[1] })]);
             if (t[0] === 'snap') { b.id = 'snapButton'; b.title = 'Snap settings (F9 turns snap on and off)'; b.setAttribute('aria-haspopup', 'dialog'); b.classList.toggle('Window_Open', snapOpen); b.classList.toggle('On', A.settings.snap || A.settings.lenSnap); b.addEventListener('click', function () { UI.snapSettings(); }); }
             else b.addEventListener('click', function () { A.run(t[1]); });
             s.appendChild(b);
             if (t[0] !== 'osnap') return;
             var om = h('button', { class: 'Status_Toggle Osnap_Arrow', 'data-menu': 'osnap', title: 'Object snap modes', 'aria-label': 'Object snap modes', 'aria-haspopup': 'menu' }, [icon('chevdown')]);
-            om.addEventListener('click', function () { if (om.classList.contains('Open')) UI.closePopups(); else osnapMenu(om); });
+            om.addEventListener('click', function () { if ($('.Osnap_Menu')) UI.closePopups(); else osnapMenu(om); });
             b.addEventListener('contextmenu', function (e) { e.preventDefault(); osnapMenu(om); });
             s.appendChild(om);
         });
@@ -1042,6 +1043,31 @@
         lay.addEventListener('click', function () { UI.layerMenu(lay); });
         s.appendChild(lay);
         s.appendChild(h('span', { class: 'Status_Item', text: 'Xuan CAD ' + A.version }));
+    }
+    // ---------- axis snapping: the button shows how lines are drawn now ----------
+    var AXIS = [
+        ['free', 'FREE', 'axfree', 'Free', 'Lines go any way you draw them'],
+        ['near', 'AXIS', 'axnear', 'Snap when near X or Y', 'Straightens a line that is close to the X or Y direction (F10)'],
+        ['lock', 'ORTHO', 'ortho', 'Always along X or Y', 'Every line goes straight along X or Y (Ortho, F8)']
+    ];
+    function axisButton() {
+        var m = A.axisMode(), a = AXIS.filter(function (x) { return x[0] === m; })[0];
+        var b = h('button', { class: 'Status_Toggle' + (m === 'free' && !A.settings.axisLines ? '' : ' On'), id: 'axisButton', 'data-menu': 'axis', title: 'Axis snapping: ' + a[3], 'aria-haspopup': 'menu' }, [icon(a[2]), h('span', { text: a[1] }), icon('chevdown')]);
+        b.addEventListener('click', function () { if ($('.Axis_Menu')) UI.closePopups(); else axisMenu(b); });
+        return b;
+    }
+    function axisMenu(anchor) {
+        UI.closePopups(); anchor.classList.add('Open');
+        var row = function (on, ic, name, note, role, fn) {
+            return h('button', { class: 'Menu_Row Axis_Row' + (on ? ' On' : ''), role: role, 'aria-checked': String(on), onclick: function () { UI.closePopups(); fn(); } }, [icon('check'), icon(ic), h('span', {}, [h('b', { text: name }), h('small', { text: note })])]);
+        };
+        var m = h('div', { class: 'Menu Osnap_Menu Axis_Menu', role: 'menu' }, AXIS.map(function (x) {
+            return row(A.axisMode() === x[0], x[2], x[3], x[4], 'menuitemradio', function () { A.setAxisMode(x[0]); });
+        }));
+        m.appendChild(h('div', { class: 'Menu_Sep' }));
+        m.appendChild(row(!!A.settings.axisLines, 'axlines', 'Stick to the axis lines', 'Points close to the red X or green Y line land on it', 'menuitemcheckbox', function () { A.settings.axisLines = !A.settings.axisLines; A.saveSettings(); A.redraw(); }));
+        m.style.maxHeight = (innerHeight - 50) / (UI.zoom || 1) + 'px';
+        place(m, anchor, { right: true });
     }
     function setOsnap(k, on) {
         A.settings.osnapModes[k] = on;
@@ -1103,7 +1129,9 @@
             setRow('Snap to grid', 'Cursor jumps to the snap spacing (F9)', sw('snap')),
             setRow('Snap spacing', '', numIn('snapSpacing', 0.0001)),
             setRow('Units', 'Metric or imperial, and how lengths are written', h('button', { class: 'Button', text: 'Drawing Units', onclick: function () { UI.drawingUnits(true); } })),
-            setRow('Ortho', 'Keep lines horizontal or vertical (F8)', sw('ortho')),
+            setRow('Snap when near X or Y', 'Straightens a line that is close to the X or Y direction. Ortho goes first when both are on (F10)', sw('axisNear')),
+            setRow('Ortho', 'Every line goes straight along X or Y (F8)', sw('ortho')),
+            setRow('Stick to the axis lines', 'Points close to the red X or green Y axis line land on it', sw('axisLines')),
             setRow('Object snap', 'Snap to endpoints, midpoints, centers... (F3)', sw('osnap')),
             setRow('Lineweight display', 'Show line widths on screen', sw('lwt')),
             setRow('Crosshair cursor', 'Show the AutoCAD style crosshair', sw('crosshair')),
@@ -1632,6 +1660,7 @@
         var k = e.key, ctrl = e.ctrlKey || e.metaKey;
         if (k === 'F7') { e.preventDefault(); A.run('GRID'); return true; }
         if (k === 'F8') { e.preventDefault(); A.run('ORTHO'); return true; }
+        if (k === 'F10') { e.preventDefault(); A.run('AXISNEAR'); return true; }
         if (k === 'F9') { e.preventDefault(); A.run('SNAP'); return true; }
         if (k === 'F3') { e.preventDefault(); A.run('OSNAP'); return true; }
         if (k === 'F11') { e.preventDefault(); UI.fullScreen(); return true; }
