@@ -755,7 +755,9 @@
             // dynamic input
             if (r && (r.kind === 'point' || r.kind === 'number' || r.kind === 'gripdest')) {
                 var wpt = App.snapHit ? App.snapHit.p : App.mouse.w, lines = [];
-                if (r.opts.base) {
+                if (r.opts.sides) { // a rectangle: its width and height, which are what length snapping rounds (not the diagonal)
+                    lines.push('Width: ' + E.len(Math.abs(wpt.x - r.opts.base.x)), 'Height: ' + E.len(Math.abs(wpt.y - r.opts.base.y)));
+                } else if (r.opts.base) {
                     var dd = G.dist(r.opts.base, wpt), an = G.deg(G.normA(G.ang(r.opts.base, wpt)));
                     lines.push((r.opts.angleMode ? 'Angle: ' + E.fmt(an) + '\u00b0' : 'Length: ' + E.len(dd) + '   ' + E.fmt(an) + '\u00b0'));
                 } else lines.push(E.len(wpt.x) + ', ' + E.len(wpt.y));
@@ -914,7 +916,8 @@
         if (axis === 'x') p.y = base.y; else if (axis === 'y') p.x = base.x;
         var g = s.snapSpacing, gy = s.snapEqual ? g : s.snapY, onX = function () { return s.snap ? Math.round(p.x / g) * g : p.x; }, onY = function () { return s.snap ? Math.round(p.y / gy) * gy : p.y; };
         // the drawing's own X and Y axis (the red and green lines): a point close to one lands on it
-        if (s.axisLines && r.opts.osnap !== false && !r.opts.plain && !r.opts.angleMode) {
+        // (not while length snapping sets the length: that would break it)
+        if (s.axisLines && !(s.lenSnap && base) && r.opts.osnap !== false && !r.opts.plain && !r.opts.angleMode) {
             var toX = axis !== 'x' && Math.abs(raw.y) < ap && !(base && base.y === 0 && !axis), toY = axis !== 'y' && Math.abs(raw.x) < ap && !(base && base.x === 0 && !axis);
             if (toX || toY) return { p: { x: toY ? 0 : axis === 'y' ? p.x : onX(), y: toX ? 0 : axis === 'x' ? p.y : onY() }, k: 'onaxis', axis: axis };
         }
