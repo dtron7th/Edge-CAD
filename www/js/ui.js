@@ -1435,7 +1435,7 @@
         if (on && other) unitsChanged(); else { A.saveSettings(); A.redraw(); }
     }
     function presetBox(x) {
-        var on = presetOn(x), b = h('button', { class: 'Snap_Preset' + (on ? ' On' : ''), text: x.tag, title: on ? 'Turn length snapping off' : 'Snap lengths to the nearest ' + x.tag, 'aria-pressed': String(on) });
+        var on = presetOn(x), b = h('button', { class: 'Snap_Preset' + (on ? ' On' : ''), text: x.tag, title: on ? 'Stop snapping to ' + x.tag : 'Snap to a grid of ' + x.tag, 'aria-pressed': String(on) });
         b.addEventListener('click', function () { usePreset(x); });
         return b;
     }
@@ -1482,7 +1482,7 @@
             i.value = un.short(L); i.inputMode = un.imperial() ? 'text' : 'decimal';
             note.classList.toggle('Bad', bad);
             note.textContent = bad ? 'That is not a length. Try ' + (un.feet() ? '1/2", 6" or 1\'' : un.imperial() ? '1/2, 0.25 or 1ft' : '5, 2.5 or 1cm') + '.'
-                : s.lenSnap ? 'What you draw is ' + [1, 2, 3].map(function (n) { return un.short(L * n); }).join(', ') + '\u2026' + u + ' long.' : 'Off: lengths are free. Type a value to turn it on.';
+                : s.lenSnap ? 'Points land on the grid at ' + [1, 2, 3].map(function (n) { return un.short(L * n); }).join(', ') + '\u2026' + u + ', shown as blue dots.' : 'Off: points are free. Type a value to turn it on.';
             bad = false;
             if (told) { note.textContent = told; told = ''; }
         });

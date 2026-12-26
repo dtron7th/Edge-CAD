@@ -552,6 +552,12 @@
         c.setLineDash([]);
         if (s.gridMinorOn) lines(false);
         if (s.gridMajorOn) lines(true); else if (s.gridMinorOn && major > 1) lines(true, true);
+        if (s.lenSnap && s.lenSnapStep * v.scale >= 14) { // where points land with the preset that is on
+            var L = s.lenSnapStep;
+            c.fillStyle = App.css['--accent']; c.globalAlpha = 0.8;
+            for (var a = Math.ceil(tl.x / L); a * L <= br.x; a++) for (var b = Math.ceil(br.y / L); b * L <= tl.y; b++) { var q = App.w2s({ x: a * L, y: b * L }); c.fillRect(q.x - 1.5, q.y - 1.5, 3, 3); }
+            c.globalAlpha = 1;
+        }
         var o = App.w2s({ x: 0, y: 0 });
         c.globalAlpha = 0.55;
         c.beginPath(); c.moveTo(0, Math.round(o.y) + 0.5); c.lineTo(App.cw, Math.round(o.y) + 0.5); c.strokeStyle = App.css['--axis-x']; c.stroke();
@@ -914,20 +920,29 @@
         var p = { x: raw.x, y: raw.y }, base = r.opts.base;
         var axis = heldAxis(raw, r);
         if (axis === 'x') p.y = base.y; else if (axis === 'y') p.x = base.x;
-        var g = s.snapSpacing, gy = s.snapEqual ? g : s.snapY, onX = function () { return s.snap ? Math.round(p.x / g) * g : p.x; }, onY = function () { return s.snap ? Math.round(p.y / gy) * gy : p.y; };
+        // a snap preset (length snapping) that is on is the grid that points land on, instead of the Snap spacing
+        var preset = s.lenSnap && !r.opts.plain && !r.opts.angleMode, L = s.lenSnapStep;
+        var g = preset ? L : s.snapSpacing, gy = preset ? L : s.snapEqual ? g : s.snapY, onX = function () { return s.snap || preset ? Math.round(p.x / g) * g : p.x; }, onY = function () { return s.snap || preset ? Math.round(p.y / gy) * gy : p.y; };
         // the drawing's own X and Y axis (the red and green lines): a point close to one lands on it
-        // (not while length snapping sets the length: that would break it)
-        if (s.axisLines && !(s.lenSnap && base) && r.opts.osnap !== false && !r.opts.plain && !r.opts.angleMode) {
+        // (not while a preset sets the next point: its grid has the axes on it already)
+        if (s.axisLines && !(preset && base) && r.opts.osnap !== false && !r.opts.plain && !r.opts.angleMode) {
             var toX = axis !== 'x' && Math.abs(raw.y) < ap && !(base && base.y === 0 && !axis), toY = axis !== 'y' && Math.abs(raw.x) < ap && !(base && base.x === 0 && !axis);
             if (toX || toY) return { p: { x: toY ? 0 : axis === 'y' ? p.x : onX(), y: toX ? 0 : axis === 'x' ? p.y : onY() }, k: 'onaxis', axis: axis };
         }
-        // Snap Settings, length snapping: what is drawn from a first point gets a length that is a multiple of the chosen one. The direction stays
-        if (s.lenSnap && base && !r.opts.plain && !r.opts.angleMode) {
-            var L = s.lenSnapStep, near1 = function (v) { return Math.round(v / L) * L; }, dx = p.x - base.x, dy = p.y - base.y, far = Math.hypot(dx, dy);
-            if (r.opts.sides) { p.x = base.x + near1(dx); p.y = base.y + near1(dy); } // a rectangle: width and height
-            else { var k = far ? near1(far) / far : 0; p.x = base.x + dx * k; p.y = base.y + dy * k; }
+        if (preset && base) {
+            if (r.kind === 'number') { // a radius or distance: the length itself is a multiple, in any direction
+                var dx = p.x - base.x, dy = p.y - base.y, far = Math.hypot(dx, dy), k = far ? Math.round(far / L) * L / far : 0;
+                p.x = base.x + dx * k; p.y = base.y + dy * k;
+            } else {
+                // the grid, or a multiple of the preset from the first point, whichever is closer. They are the same places when
+                // the first point is on the grid; from any other point (like the end of an old line) exact lengths stay possible
+                var land = function (v, b) { var a = Math.round(v / L) * L, c = b + Math.round((v - b) / L) * L; return Math.abs(v - a) <= Math.abs(v - c) + 1e-9 ? a : c; };
+                if (axis !== 'y') p.x = land(p.x, base.x);
+                if (axis !== 'x') p.y = land(p.y, base.y);
+            }
             return { p: p, k: axis ? 'axis' : 'grid', axis: axis };
         }
+        if (preset) { p.x = onX(); p.y = onY(); return { p: p, k: 'grid' }; }
         if (s.snap) {
             if (axis) {
                 if (axis === 'x') p.x = base.x + Math.round((p.x - base.x) / g) * g; else p.y = base.y + Math.round((p.y - base.y) / gy) * gy;
@@ -1031,7 +1046,7 @@
         if ((m = /^([^<,]+)<(-?[\d.]+)$/.exec(t))) { x = L(m[1]); return isFinite(x) && isFinite(+m[2]) ? G.polar(origin, G.rad(+m[2]), x) : null; }
         if ((m = /^([^<,]+),([^<,]+)$/.exec(t))) { x = L(m[1]); y = L(m[2]); return isFinite(x) && isFinite(y) ? { x: origin.x + x, y: origin.y + y } : null; }
         if (!rel && base && isFinite(x = L(t))) {
-            var dir = G.sub(App.cursorPoint(), base);
+            var dir = G.sub(App.settings.lenSnap && App.snapHit && App.snapHit.k === 'grid' ? App.mouse.w : App.cursorPoint(), base); // a typed length goes where the pointer is, not to the preset's nearest grid point
             if (G.len(dir) < 1e-12) dir = { x: 1, y: 0 };
             if (App.settings.ortho) dir = Math.abs(dir.x) >= Math.abs(dir.y) ? { x: Math.sign(dir.x) || 1, y: 0 } : { x: 0, y: Math.sign(dir.y) };
             return G.add(base, G.mul(G.norm(dir), x));
@@ -1110,6 +1125,11 @@
                 App.emit('sel'); App.redraw();
             } else App.clearSel();
             return;
+        }
+        // a preset can bring a tap back to the first point: that would draw something without a size
+        if (App.settings.lenSnap && App.snapHit && (App.snapHit.k === 'grid' || App.snapHit.k === 'axis') && r.opts.base && (r.kind === 'point' || r.kind === 'number') && !r.opts.plain && !r.opts.angleMode) {
+            var o = r.opts.base, near = App.snapHit.p, flatX = Math.abs(near.x - o.x) < 1e-9, flatY = Math.abs(near.y - o.y) < 1e-9;
+            if (r.opts.sides ? flatX || flatY : flatX && flatY) { App.toast('Too close for this snap preset. Tap farther away, or pick a smaller one', 'warn'); return; }
         }
         switch (r.kind) {
             case 'point':
