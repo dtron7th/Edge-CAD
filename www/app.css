@@ -1073,3 +1073,6 @@ button.People_Who:hover { background: var(--panel2); }
 .Units_Remove:hover { background: var(--panel2); }
 .Units_Remove .ic { width: 14px; height: 14px; }
 .Snap_View { width: 100%; height: 96px; border: 1px solid var(--border); border-radius: 6px; background: var(--canvas); }
+
+/* dragging a scroll area with the middle mouse button (midscroll.js) */
+.Mid_Scroll, .Mid_Scroll * { cursor: grabbing !important; }
