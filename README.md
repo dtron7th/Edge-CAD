@@ -61,6 +61,12 @@ Built from the document "Magnetism Physics Engine Specification". It runs with P
 - `www/js/mag.js` holds the magnetic parts, the forces and induction each step, the field lines and map, and the ready-made models.
 - `magScale` in the physics world says how many times real size the magnets are drawn, so a big drawing still behaves like real magnets.
 
+## Nuclear (Physics tab)
+Built from the document "Nuclear Physics Engine Specification". It runs with Play and feeds the electric circuits.
+- `www/js/nuc-solver.js` is the physics (decay, dose and shielding, reactor kinetics and heat, fusion), with no drawing in it.
+- `www/js/nuc.js` holds the parts, the radiation paths and map, the detectors and the ready-made models.
+- It is a teaching model, not a tool for designing real reactors or real shielding.
+
 ## Collaboration (several people in one drawing, chats, voice calls)
 The Collaboration tab uses the accounts of sozin-x.com and the same Neon database.
 - `www/js/collab.js` is the shared drawing, invites and the tab; `chat.js` is messages and voice calls; `account.js` is logging in.

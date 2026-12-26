@@ -260,6 +260,7 @@
                 if (spin) { var X = x * cs - y * sn; y = x * sn + y * cs; x = X; }
                 if (f === 'needle') { var na = (A.mag ? A.mag.needle(e) : 0) * (e.flip ? -1 : 1), nx = x * Math.cos(na) - y * Math.sin(na); y = x * Math.sin(na) + y * Math.cos(na); x = nx; }
                 if (f === 'knob') { var kn = (135 - 270 * L.params(e).wiper / 100) * Math.PI / 180, kx = x * Math.cos(kn) - (y - 8) * Math.sin(kn); y = 8 + x * Math.sin(kn) + (y - 8) * Math.cos(kn); x = kx; }
+                if (m.nuc) y = A.nuc.shift(e, a, f, y);
                 if (f === 'handle' && q && !q.closed) y -= 22;
                 if (f === 'contact' && !(q && q.closed)) { var cx = x - 34, cy = y - 26; x = 34 + cx * Math.cos(0.45) - cy * Math.sin(0.45); y = 26 + cx * Math.sin(0.45) + cy * Math.cos(0.45); }
                 if (f === 'lever' && open) { var dx = x + 29, dy = y; x = -29 + dx * Math.cos(-lever) - dy * Math.sin(-lever); y = dx * Math.sin(-lever) + dy * Math.cos(-lever); }
@@ -279,7 +280,7 @@
                 c.closePath(); fill = a[0] === 'p' ? a[2] : a[5];
             }
             if (fill === 'breaker') fill = q && !q.closed ? '#ff453a' : '#34c759';
-            if (fill === 'mat') fill = A.mag.color(e); else if ((fill === 'N' || fill === 'S') && A.mag) fill = A.mag.poleColor(e, fill);
+            if (m.nuc) fill = A.nuc.fill(e, fill); else if (fill === 'mat') fill = A.mag.color(e); else if ((fill === 'N' || fill === 'S') && A.mag) fill = A.mag.poleColor(e, fill);
             if (fill === 'led') { fill = L.params(e).color; c.globalAlpha = 0.55 + 0.45 * Math.min(1, glow); }
             if (e.kind === 'bulb' && a === m.art[0]) { fill = s && s.failed ? '#4a4640' : glow > 0.02 ? rgb(mix([242, 236, 214], [255, 244, 190], Math.min(1, glow))) : fill; c.globalAlpha = s && s.failed ? 0.8 : 0.35 + 0.6 * Math.min(1, glow); }
             c.fillStyle = fill; c.fill(); c.globalAlpha = 0.8; c.strokeStyle = '#0d1014'; c.stroke(); c.globalAlpha = 1;
@@ -415,10 +416,10 @@
     };
     A.define('ELECPLACE', [], async function (kind) {
         kind = L.lastKind = M[kind] ? kind : L.lastKind || 'battery';
-        var s = nice(fit(Math.max(M[kind].w, M[kind].h))); if (M[kind].mag) s = A.mag.sizeFor(M[kind], s);
+        var s = nice(fit(Math.max(M[kind].w, M[kind].h))); if (M[kind].mag) s = A.mag.sizeFor(M[kind], s); if (M[kind].nuc) s = A.nuc.sizeFor(M[kind], s);
         var p = await A.getPoint('Specify where the ' + M[kind].name.toLowerCase() + ' goes', { preview: function (c) { return [L.make(kind, c.x, c.y, s)]; } });
         if (!p) return;
-        A.snapshot(); if (M[kind].mag) A.mag.firstScale(s); var e = A.add(L.make(kind, p.x, p.y, s)); setTimeout(function () { if (!A.cmd && A.byId(e.id)) A.setSel([e]); }, 0);
+        A.snapshot(); if (M[kind].mag) A.mag.firstScale(s); if (M[kind].nuc) A.nuc.firstScale(s); var e = A.add(L.make(kind, p.x, p.y, s)); setTimeout(function () { if (!A.cmd && A.byId(e.id)) A.setSel([e]); }, 0);
     }, { label: 'Place electrical part' });
 
     function catchEnd(p) { // a point close to a terminal or a wire goes exactly on it
@@ -536,7 +537,7 @@
         L.setSize = k;
         var p = await A.getPoint('Specify where the ' + set.name.toLowerCase() + ' goes', { preview: function (c) { return build(c); } });
         if (!p) return;
-        A.snapshot(); if (set.mag) A.mag.setScale(k); var ids = {}, list = build(p);
+        A.snapshot(); if (set.mag) A.mag.setScale(k); if (set.nuc) A.nuc.setUp(set, k); var ids = {}, list = build(p);
         var made = list.map(function (e) { var was = e.id; delete e.id; if (e.type === 'joint' && ids[e.a]) e.a = ids[e.a]; var m = A.add(e); if (was) ids[was] = m.id; return m; });
         A.toast(set.name + ' added. Press Play to run it'); setTimeout(function () { if (!A.cmd) A.setSel(made); }, 0);
     }, { label: 'Place ready-made circuit' });
@@ -563,7 +564,7 @@
         gallery(shownButton('elecparts'), 'elecparts', 'Electrical parts', 'Pick a part, then tap where it goes. Join parts with Wire.', A.ELEC_GROUPS.map(function (g) { return { name: g, items: Object.keys(M).filter(function (k) { return M[k].group === g; }).map(function (k) { return { cmd: 'ELECPLACE', arg: k, name: M[k].name, note: M[k].note, pic: A.elecSvg(k, 46) }; }) }; }));
     }, { instant: true, label: 'Electrical parts' });
     A.define('ELECSETS', [], function () {
-        gallery(shownButton('elecsets'), 'elecsets', 'Ready-made models', 'Tap one, tap where it goes, then press Play.', [{ wide: true, items: Object.keys(L.SETS).filter(function (k) { return !L.SETS[k].mag; }).map(function (k) { var s = L.SETS[k]; return { cmd: 'ELECSET', arg: k, name: s.name, note: s.note, pic: A.elecSvg(s.icon, 46) }; }) }]);
+        gallery(shownButton('elecsets'), 'elecsets', 'Ready-made models', 'Tap one, tap where it goes, then press Play.', [{ wide: true, items: Object.keys(L.SETS).filter(function (k) { return !L.SETS[k].mag && !L.SETS[k].nuc; }).map(function (k) { var s = L.SETS[k]; return { cmd: 'ELECSET', arg: k, name: s.name, note: s.note, pic: A.elecSvg(s.icon, 46) }; }) }]);
     }, { instant: true, label: 'Ready-made electrical models' });
     L.wireButton = function () {
         var h = A.ui.h, I = window.ICONS, main = h('button', { class: 'R_Large', 'data-cmd': 'ELECWIRE', title: 'Wire  (WIRE)', html: I.elwire + '<span>Wire</span>' }), arrow = h('button', { class: 'R_Split_Arrow', title: 'Wire material', html: I.chevdown });
@@ -604,6 +605,7 @@
         });
         if (e.kind === 'generator') { var on = L.shaftName(e); info('Turned by', on || 'its own engine'); var w = p.rpm * TAU / 60; if (!on) { info('Peak voltage', L.si(S.genK(p) * w, 'V')); if (p.output === 'ac') info('Frequency', L.si(p.rpm / 60, 'Hz')); } }
         if (m.mag && A.mag) A.mag.info(e, info, p);
+        if (m.nuc) A.nuc.info(e, info, p, g, r);
         if (e.kind === 'transformer') { info('Turns ratio', '1 : ' + +(p.ns / p.np).toPrecision(3)); info('120 V AC becomes', L.si(120 * p.ns / p.np, 'V')); }
         if (e.kind === 'pot') info('Pin 1 to wiper', L.si(p.ohms * p.wiper / 100, '\u03a9'));
         if (e.kind === 'heater') info('At 120 V', L.si(14400 / p.ohms, 'W'));

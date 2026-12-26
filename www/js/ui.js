@@ -265,6 +265,7 @@
             ['JOINTROPE', 'Rope', 'jrope'], ['JOINTFIXATE', 'Fixate', 'jfixate'], ['JOINTGLUE', 'Glue', 'jglue'], '-',
             ['ELECPARTS', 'Electrical parts\u2026', 'elparts'], ['ELECWIRE', 'Wire', 'elwire'], ['ELECSETS', 'Ready-made electrical models\u2026', 'elsets'], '-',
             ['MAGPARTS', 'Magnetic parts\u2026', 'mgparts'], ['MAGSETS', 'Ready-made magnetic models\u2026', 'mgsets'], ['MAGLINES', 'Magnetic field lines', 'mglines'], '-',
+            ['NUCPARTS', 'Nuclear parts\u2026', 'ncparts'], ['NUCSETS', 'Ready-made nuclear models\u2026', 'ncsets'], ['NUCMAP', 'Radiation map', 'ncmap'], '-',
             ['PLAY', 'Play', 'play'], ['PAUSE', 'Pause', 'pause'], ['STOP', 'Stop', 'stop'], '-',
             ['PHYSDYNAMIC', 'Make Dynamic', 'pdynamic'], ['PHYSSTATIC', 'Make Static', 'pstatic'], ['PHYSNONE', 'No Physics', 'pnone'], '-',
             ['CHEMISTRY', 'Chemistry (Particles)…', 'chem'], ['PARTSIM', 'Start particle simulation', 'psim'], ['PARTSTOP', 'Stop particle simulation', 'stop']
@@ -398,6 +399,11 @@
                 { custom: function () { return A.elec.button('magparts', 'Magnetic parts', 'mgparts', function () { A.run('MAGPARTS'); }); } },
                 { custom: function () { return A.elec.button('magsets', 'Ready-made', 'mgsets', function () { A.run('MAGSETS'); }); } },
                 { col: [['MAGLINES', 'Field lines', 'mglines'], ['MAGMAP', 'Field map', 'mgmap'], ['MAGFORCE', 'Force arrows', 'mgforce']] }
+            ] },
+            { title: 'Nuclear', items: [
+                { custom: function () { return A.elec.button('nucparts', 'Nuclear parts', 'ncparts', function () { A.run('NUCPARTS'); }); } },
+                { custom: function () { return A.elec.button('nucsets', 'Ready-made', 'ncsets', function () { A.run('NUCSETS'); }); } },
+                { col: [['NUCRAYS', 'Radiation paths', 'ncrays'], ['NUCMAP', 'Radiation map', 'ncmap'], ['NUCCLOCK', 'Clock speed', 'ncclock']] }
             ] },
             { title: 'Simulation', items: [
                 { large: 'PLAY', label: 'Play', icon: 'play' }, { large: 'PAUSE', label: 'Pause', icon: 'pause' }, { large: 'STOP', label: 'Stop', icon: 'stop' }
@@ -881,12 +887,13 @@
         else if (target && target.length === 1) {
             if (target[0].type === 'joint') { if (PH) PH.jointRows(target[0], helpers); }
             else if (target[0].type === 'elec') { A.elec.rows(target[0], helpers); if (PH && PH.canBeBody(target[0])) PH.bodyRows(target[0], helpers); if (PH) PH.jointList(PH.attachedJoints(target), helpers, target); }
-            else { geometryRows(target[0], group, row); if (A.particleSim && A.particleSim.isEmitter(target[0])) A.particleSim.emitterRows(target[0], helpers); if (PH) { PH.bodyRows(target[0], helpers); if (A.mag) A.mag.shapeRows(target[0], helpers); PH.jointList(PH.attachedJoints(target), helpers, target); } }
+            else { geometryRows(target[0], group, row); if (A.particleSim && A.particleSim.isEmitter(target[0])) A.particleSim.emitterRows(target[0], helpers); if (PH) { PH.bodyRows(target[0], helpers); if (A.mag) A.mag.shapeRows(target[0], helpers); if (A.nuc) A.nuc.shapeRows(target[0], helpers); PH.jointList(PH.attachedJoints(target), helpers, target); } }
         }
         else if (target && PH) PH.multiRows(target, helpers);
         if (!target && PH) PH.worldRows(helpers);
         if (!target && A.elec) A.elec.worldRows(helpers);
         if (!target && A.mag) A.mag.worldRows(helpers);
+        if (!target && A.nuc) A.nuc.worldRows(helpers);
         if (!target && A.particleSim) A.particleSim.worldRows(helpers);
         if (!target) {
             var v = d.view;
