@@ -18,7 +18,7 @@
 
     // ---------- settings ----------
     App.defaults = {
-        grid: true, gridSpacing: 10, gridMajor: 5, gridUnit: 'mm', gridMinorOn: true, gridMajorOn: true, snap: false, snapSpacing: 5, snapY: 5, snapEqual: true, snapUnit: 'mm', lenSnap: false, lenSnapStep: 1, lenPresets: [], human: true,
+        grid: true, gridSpacing: 10, gridMajor: 5, gridUnit: 'mm', gridMinorOn: true, gridMajorOn: true, snap: false, snapSpacing: 5, snapY: 5, snapEqual: true, snapUnit: 'mm', lenSnap: false, lenSnapStep: 1, lenPresets: [], presetDots: true, human: true,
         system: 'metric', lenType: 'decimal', lenUnit: 'mm', fracDen: 16, ortho: false, axisNear: true, axisLines: false, osnap: true,
         smoothView: false, osnapModes: { end: true, mid: true, cen: true, gcen: false, node: true, quad: true, int: true, ext: true, ins: true, per: false, tan: false, nea: false, app: false, par: false, eq: true },
         lwt: true, precision: 2, ltscale: 1, textH: 2.5, dimH: 2.5, hatchScale: 1, hatchPattern: 'ANSI31',
@@ -554,7 +554,7 @@
         c.setLineDash([]);
         if (s.gridMinorOn) lines(false);
         if (s.gridMajorOn) lines(true); else if (s.gridMinorOn && major > 1) lines(true, true);
-        if (s.lenSnap && s.lenSnapStep * v.scale >= 14) { // where points land with the preset that is on
+        if (s.lenSnap && s.presetDots && s.lenSnapStep * v.scale >= 14) { // where points land with the preset that is on
             var L = s.lenSnapStep;
             c.fillStyle = App.css['--accent']; c.globalAlpha = 0.8;
             for (var a = Math.ceil(tl.x / L); a * L <= br.x; a++) for (var b = Math.ceil(br.y / L); b * L <= tl.y; b++) { var q = App.w2s({ x: a * L, y: b * L }); c.fillRect(q.x - 1.5, q.y - 1.5, 3, 3); }

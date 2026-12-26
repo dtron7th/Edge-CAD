@@ -1137,6 +1137,7 @@
             setRow('Major line every', 'Draw a darker line every N grid lines', numIn('gridMajor', 1, 1)),
             setRow('Snap to grid', 'Cursor jumps to the snap spacing (F9)', sw('snap')),
             setRow('Snap spacing', '', numIn('snapSpacing', 0.0001)),
+            setRow('Snap preset dots', 'Show blue dots where points land while a snap preset (like 1ft or 8ft) is on. Off: it still snaps, without the dots.', sw('presetDots')),
             setRow('Units', 'Metric or imperial, and how lengths are written', h('button', { class: 'Button', text: 'Drawing Units', onclick: function () { UI.drawingUnits(true); } })),
             setRow('Snap when near X or Y', 'Straightens a line that is close to the X or Y direction. Ortho goes first when both are on (F10)', sw('axisNear')),
             setRow('Ortho', 'Every line goes straight along X or Y (F8)', sw('ortho')),
@@ -1491,7 +1492,7 @@
             i.value = un.short(L); i.inputMode = un.imperial() ? 'text' : 'decimal';
             note.classList.toggle('Bad', bad);
             note.textContent = bad ? 'That is not a length. Try ' + (un.feet() ? '1/2", 6" or 1\'' : un.imperial() ? '1/2, 0.25 or 1ft' : '5, 2.5 or 1cm') + '.'
-                : s.lenSnap ? 'Points land on the grid at ' + [1, 2, 3].map(function (n) { return un.short(L * n); }).join(', ') + '\u2026' + u + ', shown as blue dots.' : 'Off: points are free. Type a value to turn it on.';
+                : s.lenSnap ? 'Points land on the grid at ' + [1, 2, 3].map(function (n) { return un.short(L * n); }).join(', ') + '\u2026' + u + (s.presetDots ? ', shown as blue dots.' : '.') : 'Off: points are free. Type a value to turn it on.';
             bad = false;
             if (told) { note.textContent = told; told = ''; }
         });
