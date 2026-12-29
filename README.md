@@ -74,6 +74,13 @@ Built from the document "Nuclear Physics Engine Specification". It runs with Pla
 - `www/js/nuc.js` holds the parts, the radiation paths and map, the detectors and the ready-made models.
 - It is a teaching model, not a tool for designing real reactors or real shielding.
 
+## Exotic, Hypermatter & Antimatter (Physics tab)
+Built from the document "Exotic, Hypermatter & Antimatter Physics Specification". It runs with Play and works together with Electricity, Magnetism and Nuclear.
+- `www/js/exo-solver.js` is the physics (annihilation, Penning traps and magnetic bottles, vacuum lifetime, hyperons and hypernuclei, quark-gluon plasma, star matter, synchrotron light, Casimir force, negative mass), with no drawing in it. The traps, the ring and the engine are legs in `S.LEGS` of the circuit solver.
+- `www/js/exo.js` holds the parts, how they run, the particle paths, the energy map and the ready-made models. `X.sources` hands what annihilates to the radiation paths, map and detectors in `nuc.js`.
+- `tier` in a model says whether it is real or theoretical, and shows as Status in Properties. Stable strange matter and negative mass are theory.
+- Hypermatter plays in slow motion (`exoTime` in the physics world: real seconds for each second of Play). Trap storage and fuel follow the nuclear clock.
+
 ## Collaboration (several people in one drawing, chats, voice calls)
 The Collaboration tab uses the accounts of sozin-x.com and the same Neon database.
 - `www/js/collab.js` is the shared drawing, invites and the tab; `chat.js` is messages and voice calls; `account.js` is logging in.

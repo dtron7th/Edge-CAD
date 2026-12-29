@@ -549,7 +549,7 @@
         showSize(b.x2 - b.x1, b.y2 - b.y1, 0.35, 0.55);
         var p = await A.getPoint('Specify where the ' + set.name.toLowerCase() + ' goes', { preview: function (c) { return build(c); } });
         if (!p) return;
-        A.snapshot(); if (set.mag) A.mag.setScale(1); if (set.nuc) A.nuc.setUp(set); if (set.comp) A.comp.setUp(set); var ids = {}, list = build(p);
+        A.snapshot(); if (set.mag) A.mag.setScale(1); if (set.nuc) A.nuc.setUp(set); if (set.comp) A.comp.setUp(set); if (set.exo) A.exo.setUp(set); var ids = {}, list = build(p);
         var made = list.map(function (e) { var was = e.id; delete e.id; if (e.type === 'joint' && ids[e.a]) e.a = ids[e.a]; var m = A.add(e); if (was) ids[was] = m.id; return m; });
         A.toast(set.name + ' added. Press Play to run it'); setTimeout(function () { if (!A.cmd) A.setSel(made); }, 0);
     }, { label: 'Place ready-made circuit' });
@@ -576,7 +576,7 @@
         gallery(shownButton('elecparts'), 'elecparts', 'Electrical parts', 'Pick a part, then tap where it goes. Join parts with Wire.', A.ELEC_GROUPS.map(function (g) { return { name: g, items: Object.keys(M).filter(function (k) { return M[k].group === g; }).map(function (k) { return { cmd: 'ELECPLACE', arg: k, name: M[k].name, note: M[k].note, pic: A.elecSvg(k, 46) }; }) }; }));
     }, { instant: true, label: 'Electrical parts' });
     A.define('ELECSETS', [], function () {
-        gallery(shownButton('elecsets'), 'elecsets', 'Ready-made models', 'Tap one, tap where it goes, then press Play.', [{ wide: true, items: Object.keys(L.SETS).filter(function (k) { return !L.SETS[k].mag && !L.SETS[k].nuc && !L.SETS[k].comp; }).map(function (k) { var s = L.SETS[k]; return { cmd: 'ELECSET', arg: k, name: s.name, note: s.note, pic: A.elecSvg(s.icon, 46) }; }) }]);
+        gallery(shownButton('elecsets'), 'elecsets', 'Ready-made models', 'Tap one, tap where it goes, then press Play.', [{ wide: true, items: Object.keys(L.SETS).filter(function (k) { return !L.SETS[k].mag && !L.SETS[k].nuc && !L.SETS[k].comp && !L.SETS[k].exo; }).map(function (k) { var s = L.SETS[k]; return { cmd: 'ELECSET', arg: k, name: s.name, note: s.note, pic: A.elecSvg(s.icon, 46) }; }) }]);
     }, { instant: true, label: 'Ready-made electrical models' });
     L.wireButton = function () {
         var h = A.ui.h, I = window.ICONS, main = h('button', { class: 'R_Large', 'data-cmd': 'ELECWIRE', title: 'Wire  (WIRE)', html: I.elwire + '<span>Wire</span>' }), arrow = h('button', { class: 'R_Split_Arrow', title: 'Wire material', html: I.chevdown });
@@ -589,7 +589,7 @@
     L.rows = function (e, r) {
         var h = A.ui.h, p = L.params(e), g = [], set = function (k, v) { A.snapshot(); e.params = L.params(e); e.params[k] = v; A.changed(); };
         var val = function (get, put, min) { // typed with or without a unit: 4700, 4.7k, 10u
-            var show = function () { return String(+(+get()).toPrecision(7)); }, i = h('input', { type: 'text', value: show(), autocapitalize: 'off', spellcheck: 'false' });
+            var show = function () { var v = +(+get()).toPrecision(7); return Math.abs(v) >= 1e9 ? v.toExponential().replace('+', '') : String(v); }, i = h('input', { type: 'text', value: show(), autocapitalize: 'off', spellcheck: 'false' });
             i.addEventListener('keydown', function (ev) { ev.stopPropagation(); if (ev.key === 'Enter') i.blur(); });
             i.addEventListener('change', function () { var v = L.parse(i.value); if (isFinite(v) && (min == null || v >= min)) put(v); else i.value = show(); });
             return i;
@@ -618,6 +618,7 @@
         if (e.kind === 'generator') { var on = L.shaftName(e); info('Turned by', on || 'its own engine'); var w = p.rpm * TAU / 60; if (!on) { info('Peak voltage', L.si(S.genK(p) * w, 'V')); if (p.output === 'ac') info('Frequency', L.si(p.rpm / 60, 'Hz')); } }
         if (m.mag && A.mag) A.mag.info(e, info, p);
         if (m.nuc) A.nuc.info(e, info, p, g, r);
+        if (m.exo) A.exo.info(e, info, p, g, r);
         if (m.comp) A.comp.info(e, info, p);
         if (e.kind === 'transformer') { info('Turns ratio', '1 : ' + +(p.ns / p.np).toPrecision(3)); info('120 V AC becomes', L.si(120 * p.ns / p.np, 'V')); }
         if (e.kind === 'pot') info('Pin 1 to wiper', L.si(p.ohms * p.wiper / 100, '\u03a9'));

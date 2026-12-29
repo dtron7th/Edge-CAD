@@ -267,6 +267,7 @@
             ['COMPPARTS', 'Computer parts\u2026', 'cpparts'], ['COMPSETS', 'Ready-made computers\u2026', 'cpsets'], '-',
             ['MAGPARTS', 'Magnetic parts\u2026', 'mgparts'], ['MAGSETS', 'Ready-made magnetic models\u2026', 'mgsets'], ['MAGLINES', 'Magnetic field lines', 'mglines'], '-',
             ['NUCPARTS', 'Nuclear parts\u2026', 'ncparts'], ['NUCSETS', 'Ready-made nuclear models\u2026', 'ncsets'], ['NUCMAP', 'Radiation map', 'ncmap'], '-',
+            ['EXOPARTS', 'Exotic matter\u2026', 'exparts'], ['EXOSETS', 'Ready-made exotic models\u2026', 'exsets'], ['EXOMAP', 'Energy map', 'exmap'], '-',
             ['PLAY', 'Play', 'play'], ['PAUSE', 'Pause', 'pause'], ['STOP', 'Stop', 'stop'], '-',
             ['PHYSDYNAMIC', 'Make Dynamic', 'pdynamic'], ['PHYSSTATIC', 'Make Static', 'pstatic'], ['PHYSNONE', 'No Physics', 'pnone'], '-',
             ['CHEMISTRY', 'Chemistry (Particles)…', 'chem'], ['PARTSIM', 'Start particle simulation', 'psim'], ['PARTSTOP', 'Stop particle simulation', 'stop']
@@ -410,6 +411,11 @@
                 { custom: function () { return A.elec.button('nucparts', 'Nuclear parts', 'ncparts', function () { A.run('NUCPARTS'); }); } },
                 { custom: function () { return A.elec.button('nucsets', 'Ready-made', 'ncsets', function () { A.run('NUCSETS'); }); } },
                 { col: [['NUCRAYS', 'Radiation paths', 'ncrays'], ['NUCMAP', 'Radiation map', 'ncmap'], ['NUCCLOCK', 'Clock speed', 'ncclock']] }
+            ] },
+            { title: 'Exotic, Hypermatter & Antimatter', items: [
+                { custom: function () { return A.elec.button('exoparts', 'Exotic matter', 'exparts', function () { A.run('EXOPARTS'); }); } },
+                { custom: function () { return A.elec.button('exosets', 'Ready-made', 'exsets', function () { A.run('EXOSETS'); }); } },
+                { col: [['EXOPATHS', 'Particle paths', 'expaths'], ['EXOMAP', 'Energy map', 'exmap'], ['EXOCLOCK', 'Slow motion', 'exclock']] }
             ] },
             { title: 'Simulation', items: [
                 { large: 'PLAY', label: 'Play', icon: 'play' }, { large: 'PAUSE', label: 'Pause', icon: 'pause' }, { large: 'STOP', label: 'Stop', icon: 'stop' }
@@ -901,6 +907,7 @@
         if (!target && A.comp) A.comp.worldRows(helpers);
         if (!target && A.mag) A.mag.worldRows(helpers);
         if (!target && A.nuc) A.nuc.worldRows(helpers);
+        if (!target && A.exo) A.exo.worldRows(helpers);
         if (!target && A.particleSim) A.particleSim.worldRows(helpers);
         if (!target) {
             var v = d.view;

@@ -45,7 +45,7 @@
     // ---------- scale and clock ----------
     var isNuc = function (e) { return e.type === 'elec' && M[e.kind] && !!M[e.kind].nuc; }, kindOf = function (e) { return isNuc(e) ? M[e.kind].nuc : null; };
     X.scale = function () { var z = +P.world().nucScale; return z > 0 ? z : 1; };
-    X.any = function () { return A.doc.ents.some(function (e) { return A.visible(e) && isNuc(e); }); };
+    X.any = function () { return A.doc.ents.some(function (e) { return A.visible(e) && isNuc(e); }) || !!(A.exo && A.exo.any()); }; // annihilation shines too (exo.js)
     X.drawnAt = function () { return A.doc.ents.some(isNuc) ? X.scale() : 1; }; // 1 is real size, as in mag.js
     X.firstScale = function (s) { if (!A.doc.ents.some(isNuc)) P.world().nucScale = s; };
     X.setUp = function (set) { var W = P.world(); W.nucScale = 1; W.nucTime = set.clock || 1; if (set.zone) A.mag.setScale(W.nucScale); A.emit('sim'); };
@@ -78,9 +78,9 @@
             else if (k === 'reactor' && st) { var r = st.r, out = r.melted ? 1e-2 : r.clad ? 1e-4 : 1e-10; o.push({ e: e, p: L.map(x)(0, -600), A: 1e11 * (r.heat + 0.01 * p.watts) * out, g: [1, 1], rays: out > 1e-6 }); }
             else if (k === 'fusion' && st) o.push({ e: e, p: x.p, A: 0, n: st.s.fusion / (17.6 * S.MEV) * 3e-13 });
             else if (k === 'rtg') o.push({ e: e, p: x.p, A: 0, n: p.grams * 2e3 });
-        }); return o;
+        }); return A.exo ? o.concat(A.exo.sources()) : o;
     }
-    function now() { var t = performance.now(); if (!scene || (run && t - sceneAt > 60)) { scene = { src: sources(), walls: shields() }; sceneAt = t; } return scene; }
+    function now() { var t = performance.now(); if (!scene || (P.active && t - sceneAt > 60)) { scene = { src: sources(), walls: shields() }; sceneAt = t; } return scene; }
     X.doseAt = function (p, skipBack) {
         var o = now(), z = m_(), out = { total: skipBack ? 0 : BACK, count: skipBack ? 0 : 0.4, g: 0, b: 0, n: 0 };
         o.src.forEach(function (s) {
@@ -210,7 +210,7 @@
         c.save(); c.setLineDash([]);
         if (A.settings.nucMap) {
             var v = A.doc.view, key = [v.cx, v.cy, v.scale, A.cw, A.ch].join();
-            if (!view.at || key !== view.key || (run && !P.paused && t - view.at > Math.max(120, view.cost * 6))) { view.map = drawMap(); view.key = key; view.at = performance.now(); view.cost = view.at - t; }
+            if (!view.at || key !== view.key || (P.active && !P.paused && t - view.at > Math.max(120, view.cost * 6))) { view.map = drawMap(); view.key = key; view.at = performance.now(); view.cost = view.at - t; }
             c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(view.map, 0, 0, A.cw, A.ch);
         }
         A.doc.ents.forEach(function (e) {
@@ -222,12 +222,12 @@
     };
     function glow(c, p, r, col, a) { var g = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, r); g.addColorStop(0, 'rgba(' + col + ',' + a + ')'); g.addColorStop(1, 'rgba(' + col + ',0)'); c.fillStyle = g; c.beginPath(); c.arc(p.x, p.y, r, 0, TAU); c.fill(); }
     function drawPaths(c) {
-        var t = performance.now(), v = A.doc.view, key = [v.cx, v.cy, v.scale, A.cw, A.ch].join(); if (!view.paths || !scene || view.pkey !== key || (run && t - view.pat > 250) || !run) { view.paths = paths(); view.pkey = key; view.pat = t; }
+        var t = performance.now(), v = A.doc.view, key = [v.cx, v.cy, v.scale, A.cw, A.ch].join(); if (!view.paths || !scene || view.pkey !== key || (P.active && t - view.pat > 250) || !P.active) { view.paths = paths(); view.pkey = key; view.pat = t; }
         view.paths.forEach(function (l) {
             var n = l.pts.length / 2, q = []; if (n < 2) return; for (var i = 0; i < n; i++) q.push(A.w2s({ x: l.pts[i * 2], y: l.pts[i * 2 + 1] }));
             c.lineWidth = 1.4; c.strokeStyle = 'rgba(' + COL[l.k] + (l.k === 'g' ? ',0.4)' : ',0.65)'); c.setLineDash(l.k === 'g' ? [5, 5] : []); c.beginPath(); q.forEach(function (p, i) { if (i) c.lineTo(p.x, p.y); else c.moveTo(p.x, p.y); }); c.stroke(); c.setLineDash([]);
             c.fillStyle = 'rgba(' + COL[l.k] + ',1)'; if (l.end) { c.beginPath(); c.arc(q[n - 1].x, q[n - 1].y, 2.4, 0, TAU); c.fill(); }
-            if (run) { var u = (run.time * (l.k === 'g' ? 26 : 16) / Math.max(20, n) + l.seed) % 1 * (n - 1), k = Math.floor(u), a = q[k], b = q[Math.min(n - 1, k + 1)]; c.beginPath(); c.arc(a.x + (b.x - a.x) * (u - k), a.y + (b.y - a.y) * (u - k), l.k === 'a' ? 3.6 : 2.6, 0, TAU); c.fill(); }
+            if (P.active) { var u = (P.time * (l.k === 'g' ? 26 : 16) / Math.max(20, n) + l.seed) % 1 * (n - 1), k = Math.floor(u), a = q[k], b = q[Math.min(n - 1, k + 1)]; c.beginPath(); c.arc(a.x + (b.x - a.x) * (u - k), a.y + (b.y - a.y) * (u - k), l.k === 'a' ? 3.6 : 2.6, 0, TAU); c.fill(); }
         });
     }
     var over = L.overlay;
@@ -295,6 +295,7 @@
         s.wire([T(last, 1), [at(last, 1), low - 100], [b[0], low - 100], T(t, 1)]);
         l.slice(0, -1).forEach(function (e) { s.wire([T(e, 0), [at(e, 0), low]]); s.wire([T(e, 1), [at(e, 1), low - 100]]); });
     }
+    X.lamps = lamps;
     Object.assign(L.SETS, {
         nucplant: { nuc: true, name: 'Nuclear power plant', note: 'Reactor, steam turbine and lamps', icon: 'reactor', build: function (s) {
             s.part('reactor', 0, 0, { rods: 80 }); lamps(s, s.part('turbine', 3900, -1150), 3, 120, 100); s.part('geiger', 2080, -500);
