@@ -55,6 +55,7 @@
         inductor: { usd: [6, 2, 15], spec: function (p) { return R(p.henrys * 1000) + ' mH power inductor'; } },
         spark: { usd: [8, 3, 25], spec: 'adjustable spark gap' },
         bench: { usd: [90, 50, 250], spec: 'adjustable bench power supply, 30 V 5 A' },
+        fuelgen: { usd: [700, 450, 1300], spec: function (p) { return R(p.most / 1000) + ' kW portable generator'; }, x: function (p) { return P(p.most / 5000, 0.8); } },
         teg: { usd: [9, 4, 25], spec: '40 mm thermoelectric generator module' },
         speaker: { usd: [14, 6, 35], spec: function (p) { return R(p.ohms) + ' ohm ' + R(p.watts) + ' W speaker driver'; } },
         heater: { usd: [25, 12, 60], spec: function (p) { return R(p.watts) + ' W heating element'; } },

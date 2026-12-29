@@ -283,6 +283,7 @@
             ['MAGPARTS', 'Magnetic parts\u2026', 'mgparts'], ['MAGSETS', 'Ready-made magnetic models\u2026', 'mgsets'], ['MAGLINES', 'Magnetic field lines', 'mglines'], '-',
             ['NUCPARTS', 'Nuclear parts\u2026', 'ncparts'], ['NUCSETS', 'Ready-made nuclear models\u2026', 'ncsets'], ['NUCMAP', 'Radiation map', 'ncmap'], '-',
             ['EXOPARTS', 'Exotic matter\u2026', 'exparts'], ['EXOSETS', 'Ready-made exotic models\u2026', 'exsets'], ['EXOMAP', 'Energy map', 'exmap'], '-',
+            ['FUELPARTS', 'Fuels\u2026', 'fuparts'], ['FUELVOLUME', 'Fuel volume\u2026', 'fuvol'], ['FUELMATCH', 'Match', 'fumatch'], ['FUELSETS', 'Ready-made fires\u2026', 'fusets'], '-',
             ['PLAY', 'Play', 'play'], ['PAUSE', 'Pause', 'pause'], ['STOP', 'Stop', 'stop'], '-',
             ['PHYSDYNAMIC', 'Make Dynamic', 'pdynamic'], ['PHYSSTATIC', 'Make Static', 'pstatic'], ['PHYSNONE', 'No Physics', 'pnone'], '-',
             ['CHEMISTRY', 'Chemistry (Particles)…', 'chem'], ['PARTSIM', 'Start particle simulation', 'psim'], ['PARTSTOP', 'Stop particle simulation', 'stop']
@@ -431,6 +432,13 @@
                 { custom: function () { return A.elec.button('exoparts', 'Exotic matter', 'exparts', function () { A.run('EXOPARTS'); }); } },
                 { custom: function () { return A.elec.button('exosets', 'Ready-made', 'exsets', function () { A.run('EXOSETS'); }); } },
                 { col: [['EXOPATHS', 'Particle paths', 'expaths'], ['EXOMAP', 'Energy map', 'exmap'], ['EXOCLOCK', 'Slow motion', 'exclock']] }
+            ] },
+            { title: 'Fuels', items: [
+                { custom: function () { return A.elec.button('fuelparts', 'Fuels', 'fuparts', function () { A.run('FUELPARTS'); }); } },
+                { custom: function () { return A.elec.button('fuelvol', 'Volume', 'fuvol', function () { A.run('FUELVOLUME'); }); } },
+                { large: 'FUELMATCH', label: 'Match', icon: 'fumatch' },
+                { custom: function () { return A.elec.button('fuelsets', 'Ready-made', 'fusets', function () { A.run('FUELSETS'); }); } },
+                { col: [['FUELHEAT', 'Heat map', 'fuheat'], ['FUELREAD', 'Fuel labels', 'elread'], ['FUELCLOCK', 'Burn speed', 'ncclock']] }
             ] },
             { title: 'Simulation', items: [
                 { large: 'PLAY', label: 'Play', icon: 'play' }, { large: 'PAUSE', label: 'Pause', icon: 'pause' }, { large: 'STOP', label: 'Stop', icon: 'stop' }
@@ -915,7 +923,7 @@
         else if (target && target.length === 1) {
             if (target[0].type === 'joint') { if (PH) PH.jointRows(target[0], helpers); }
             else if (target[0].type === 'elec') { A.elec.rows(target[0], helpers); if (PH && PH.canBeBody(target[0])) PH.bodyRows(target[0], helpers); if (PH) PH.jointList(PH.attachedJoints(target), helpers, target); }
-            else { geometryRows(target[0], group, row); if (A.particleSim && A.particleSim.isEmitter(target[0])) A.particleSim.emitterRows(target[0], helpers); if (PH) { PH.bodyRows(target[0], helpers); if (A.mag) A.mag.shapeRows(target[0], helpers); if (A.nuc) A.nuc.shapeRows(target[0], helpers); if (A.cost) A.cost.shapeRows(target, helpers); PH.jointList(PH.attachedJoints(target), helpers, target); } }
+            else { geometryRows(target[0], group, row); if (A.particleSim && A.particleSim.isEmitter(target[0])) A.particleSim.emitterRows(target[0], helpers); if (PH) { PH.bodyRows(target[0], helpers); if (A.mag) A.mag.shapeRows(target[0], helpers); if (A.nuc) A.nuc.shapeRows(target[0], helpers); if (A.fuel) A.fuel.shapeRows(target[0], helpers); if (A.cost) A.cost.shapeRows(target, helpers); PH.jointList(PH.attachedJoints(target), helpers, target); } }
         }
         else if (target && PH) { PH.multiRows(target, helpers); if (A.cost) A.cost.shapeRows(target, helpers); }
         if (!target && PH) PH.worldRows(helpers);
@@ -924,6 +932,7 @@
         if (!target && A.mag) A.mag.worldRows(helpers);
         if (!target && A.nuc) A.nuc.worldRows(helpers);
         if (!target && A.exo) A.exo.worldRows(helpers);
+        if (!target && A.fuel) A.fuel.worldRows(helpers);
         if (!target && A.particleSim) A.particleSim.worldRows(helpers);
         if (!target) {
             var v = d.view;

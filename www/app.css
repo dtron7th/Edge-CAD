@@ -306,6 +306,15 @@ select { background: var(--panel); border: 1px solid var(--border); border-radiu
 .Elec_Slide { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .Elec_Slide input { flex: 1; min-width: 0; accent-color: var(--accent); height: 28px; }
 .Elec_Slide output { min-width: 36px; text-align: right; font-size: 12px; }
+.Fuel_Menu .Prop_Row { padding: 3px 0; }
+.Fuel_Two { display: grid; grid-template-columns: 1fr 1.2fr; gap: 6px; min-width: 0; }
+.Fuel_Facts { margin: 8px 0; padding: 7px 10px; border: 1px solid var(--border); border-radius: 7px; font-size: 12px; line-height: 1.75; }
+.Fuel_Facts div { display: flex; justify-content: space-between; gap: 10px; }
+.Fuel_Facts span { color: var(--text-dim); }
+.Fuel_Facts b { font-weight: 600; }
+.Fuel_Acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.Fuel_Btn { flex: 1 1 auto; padding: 9px 10px; border: 1px solid var(--border); border-radius: 7px; font-size: 12px; background: var(--panel2); }
+.Fuel_Btn.Main { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
 .Elec_Pic { height: 48px; display: flex; align-items: center; justify-content: center; }
 .Elec_Pic svg { display: block; max-height: 48px; }
 

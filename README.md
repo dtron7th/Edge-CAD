@@ -86,6 +86,13 @@ Built from the document "Exotic, Hypermatter & Antimatter Physics Specification"
 - `tier` in a model says whether it is real or theoretical, and shows as Status in Properties. Stable strange matter and negative mass are theory.
 - Hypermatter plays in slow motion (`exoTime` in the physics world: real seconds for each second of Play). Trap storage and fuel follow the nuclear clock.
 
+## Fuels (Physics tab)
+The fuels come from the list "Fuel Database for CAD App". It runs with Play.
+- `www/js/fuel-solver.js` is the fuel list and the physics of fire (burn rate, flame height, heat, warming up), with no drawing in it. `est` marks numbers the list leaves out, which are typical values. Liquid propane, liquid butane and liquid hydrogen are separate entries.
+- `www/js/fuel.js` holds the Volume panel, the Match, the flames, the heat map, the fuel generator and the ready-made fires.
+- Any closed shape can hold fuel: `e.fuel = { kind, V (m3), depth (mm), lit }`. Burned fuel comes back when the simulation stops.
+- `fuelTime` in the physics world is how many seconds of burning go by in each second of Play.
+
 ## Collaboration (several people in one drawing, chats, voice calls)
 The Collaboration tab uses the accounts of sozin-x.com and the same Neon database.
 - `www/js/collab.js` is the shared drawing, invites and the tab; `chat.js` is messages and voice calls; `account.js` is logging in.
