@@ -38,6 +38,7 @@
         if (e.lw && e.lw !== 'bylayer') o.lineweight = e.lw;
         if (e.group) o.group = (A.group(e.group) || {}).name || e.group;
         if (e.phys) o.physics = e.phys;
+        if (e.mat) o.material = e.mat;
         return o;
     }
     function box(b) { return [R(b.x1), R(b.y1), R(b.x2), R(b.y2)]; }

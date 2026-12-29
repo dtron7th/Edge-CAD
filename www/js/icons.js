@@ -121,6 +121,8 @@ window.ICONS = (function () {
         elsets: s('<path d="M3 21h18M5 21V10l5 3.5V10l5 3.5V5h3l1 16"/><path class="y" d="M10.5 14.5L8 18h3l-1 3"/>'),
         elread: s('<path d="M4 16a8 8 0 0 1 16 0z"/><path class="a" d="M12 16l4-5"/><path d="M4 20h16"/>'),
         elheat: s('<path d="M10 13.5V5a2 2 0 0 1 4 0v8.5a4 4 0 1 1-4 0z"/><path class="r" d="M12 9v8"/><circle class="r" cx="12" cy="17" r="1.2"/>'),
+        cost: s('<circle cx="12" cy="12" r="9.500"/><path class="y" d="M15.500 8.600c-.7-1-2-1.500-3.500-1.500-2 0-3.500.9-3.500 2.400 0 3.300 7 1.700 7 5 0 1.500-1.500 2.400-3.500 2.400-1.600 0-2.900-.6-3.600-1.600M12 5v14"/>'),
+        market: s('<path d="M4 10v10h16V10"/><path class="a" d="M3 9l2-5h14l2 5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path class="y" d="M9.500 20v-5.500h5V20"/>'),
         cpparts: s('<rect x="6" y="6" width="12" height="12" rx="1.500"/><rect class="a" x="9.500" y="9.500" width="5" height="5"/><path d="M9 2.500V6M12 2.500V6M15 2.500V6M9 18v3.500M12 18v3.500M15 18v3.500M2.500 9H6M2.500 12H6M2.500 15H6M18 9h3.500M18 12h3.500M18 15h3.500"/>'),
         cpsets: s('<rect x="2.500" y="3" width="8" height="18" rx="1"/><path class="y" d="M5 7h3M5 10h3"/><circle class="a" cx="6.500" cy="16.500" r="1.500"/><rect class="a" x="13" y="6" width="9" height="8"/><path d="M17.500 14v4M15 18h5"/>'),
         cpjob: s('<path d="M3 20h18"/><path class="a" d="M6 20v-6"/><path class="y" d="M11 20V9"/><path class="r" d="M16 20V4"/>'),

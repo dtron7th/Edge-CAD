@@ -56,6 +56,11 @@ Built from the document "Electricity Physics Engine Specification". It runs with
 - Parts with three or four terminals (transformer, regulator, relay...) list their `pins` in the model and are built from legs in `S.LEGS` in the solver.
 - `www/js/elec.js` is wires and connections, the link to turning objects, the readings and the ready-made models.
 
+## Estimated cost and Market (left bar)
+- `www/js/cost-data.js` holds the starting prices (typical US retail, with the date) for materials, parts, wires and joints. Never add a part number there that was not checked.
+- `www/js/cost.js` counts the drawing, shows the Cost panel and the Market window, and searches online prices through Xuan AI (`A.ai.lookup`, Pro key). Only links and prices the search returned are kept, for two weeks, on the device.
+- A shape's material is `e.mat = { id, as: 'solid' | 'frame', t: depth, w: line width }`, set in Properties or in the Cost panel. Shapes without one are never in the total. A new physics part needs a line in `D.PARTS`.
+
 ## Computing (Physics tab)
 Computer parts at real size. It runs with Play and draws its power from the electric circuits.
 - `www/js/comp-solver.js` is the physics (chip power C·V²·f, heat, clocks, memory, storage, fans, power supply) and the workloads, with no drawing in it. The power supply and the 12 V loads are legs in `S.LEGS` of the circuit solver.

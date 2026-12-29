@@ -694,6 +694,7 @@
         body.innerHTML = ''; act.innerHTML = '';
         var actBtn = function (ic, title, fn) { var b = h('button', { class: 'Icon_Button Small', title: title }, [icon(ic)]); b.addEventListener('click', fn); act.appendChild(b); };
         if (name === 'particles') { $('#sideTitle').textContent = 'PARTICLES'; if (A.particleSim) A.particleSim.renderSide(body, actBtn); hydrateIcons(body); return; }
+        if (name === 'cost') { $('#sideTitle').textContent = 'ESTIMATED COST'; if (A.cost) A.cost.renderSide(body); return; }
         if (name === 'explorer') {
             $('#sideTitle').textContent = 'EXPLORER';
             actBtn('newfile', 'New drawing', function () { A.run('NEW'); });
@@ -914,9 +915,9 @@
         else if (target && target.length === 1) {
             if (target[0].type === 'joint') { if (PH) PH.jointRows(target[0], helpers); }
             else if (target[0].type === 'elec') { A.elec.rows(target[0], helpers); if (PH && PH.canBeBody(target[0])) PH.bodyRows(target[0], helpers); if (PH) PH.jointList(PH.attachedJoints(target), helpers, target); }
-            else { geometryRows(target[0], group, row); if (A.particleSim && A.particleSim.isEmitter(target[0])) A.particleSim.emitterRows(target[0], helpers); if (PH) { PH.bodyRows(target[0], helpers); if (A.mag) A.mag.shapeRows(target[0], helpers); if (A.nuc) A.nuc.shapeRows(target[0], helpers); PH.jointList(PH.attachedJoints(target), helpers, target); } }
+            else { geometryRows(target[0], group, row); if (A.particleSim && A.particleSim.isEmitter(target[0])) A.particleSim.emitterRows(target[0], helpers); if (PH) { PH.bodyRows(target[0], helpers); if (A.mag) A.mag.shapeRows(target[0], helpers); if (A.nuc) A.nuc.shapeRows(target[0], helpers); if (A.cost) A.cost.shapeRows(target, helpers); PH.jointList(PH.attachedJoints(target), helpers, target); } }
         }
-        else if (target && PH) PH.multiRows(target, helpers);
+        else if (target && PH) { PH.multiRows(target, helpers); if (A.cost) A.cost.shapeRows(target, helpers); }
         if (!target && PH) PH.worldRows(helpers);
         if (!target && A.elec) A.elec.worldRows(helpers);
         if (!target && A.comp) A.comp.worldRows(helpers);

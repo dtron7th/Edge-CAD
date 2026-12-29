@@ -1080,3 +1080,56 @@ button.People_Who:hover { background: var(--panel2); }
 
 /* dragging a scroll area with the middle mouse button (midscroll.js) */
 .Mid_Scroll, .Mid_Scroll * { cursor: grabbing !important; }
+
+/* ================= Cost panel and Market (js/cost.js) ================= */
+.Cost { padding: 4px 0 12px; }
+.Cost_Bar { display: flex; gap: 6px; padding: 6px 12px; }
+.Cost_Bar .Button { flex: 1; min-width: 0; height: 34px; }
+.Cost_Text { padding: 6px 14px; font-size: 12px; line-height: 1.5; color: var(--text-dim); }
+.Cost_Total { margin: 6px 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel2); display: flex; flex-direction: column; gap: 2px; }
+.Cost_Total small, .Cost_Total span { font-size: 12px; color: var(--text-dim); }
+.Cost_Total b { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.Cost_Note { margin: 6px 12px; font-size: 12px; line-height: 1.45; color: var(--text-dim); }
+.Cost_Note .AI_Link { margin-left: 6px; }
+.Cost_Note.Bad span, .Market_Say .Bad { color: #ff8f87; }
+.Cost_Bare { margin: 8px 12px; padding: 10px 0 4px; border: 1px solid var(--accent); border-radius: 8px; }
+.Cost_Bare > b, .Cost_Bare > small { display: block; padding: 0 12px; font-size: 12px; }
+.Cost_Bare > small { color: var(--text-dim); padding-bottom: 6px; line-height: 1.4; }
+.Cost_Group { display: flex; justify-content: space-between; padding: 12px 14px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-dim); }
+.Cost_Row { width: 100%; display: flex; gap: 10px; padding: 6px 14px; text-align: left; align-items: flex-start; }
+.Cost_Row:hover, .Cost_Row:focus-visible { background: var(--panel2); }
+.Cost_Name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.Cost_Name b, .Cost_Sum b { font-size: 13px; font-weight: 500; }
+.Cost_Name small, .Cost_Sum small { font-size: 11px; color: var(--text-dim); }
+.Cost_Sum { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.Cost small.Live, .Market small.Live { color: #34c759; }
+.Market { position: absolute; top: 0; right: 0; bottom: 0; left: 48px; z-index: 35; display: flex; flex-direction: column; background: var(--bg); border-left: 1px solid var(--border); animation: fade .15s; }
+.Market_Head { display: flex; align-items: center; gap: 10px; height: 48px; flex-shrink: 0; padding: 0 12px 0 16px; background: var(--panel); border-bottom: 1px solid var(--border); }
+.Market_Head h2 { font-size: 15px; font-weight: 600; }
+.Market_Head > .ic { width: 20px; height: 20px; }
+.Market_Find { flex: 1; max-width: 420px; margin: 0 auto; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); }
+.Market_Find:focus-within { border-color: var(--accent); }
+.Market_Find .ic { width: 15px; height: 15px; }
+.Market_Find input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--text); font-size: 13px; }
+.Market_Chips { display: flex; gap: 6px; padding: 10px 16px 4px; overflow-x: auto; flex-shrink: 0; }
+.Market_Chip { height: 30px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; white-space: nowrap; color: var(--text); }
+.Market_Chip:hover { background: var(--panel2); }
+.Market_Chip.On { background: var(--accent); border-color: transparent; color: var(--accent-text); font-weight: 600; }
+.Market_Say { padding: 6px 16px; font-size: 12px; line-height: 1.45; color: var(--text-dim); flex-shrink: 0; }
+.Market_Say .AI_Link { margin-left: 8px; }
+.Market_List { flex: 1; overflow: auto; min-height: 0; padding-bottom: 16px; }
+.Market_Row { display: grid; grid-template-columns: 52px minmax(140px, 2.2fr) minmax(110px, 1.2fr) minmax(110px, 1fr) minmax(90px, 1fr) 72px; gap: 12px; align-items: center; padding: 7px 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.Market_Row:not(.Market_Top):hover { background: var(--panel); }
+.Market_Top { padding-top: 6px; padding-bottom: 6px; font-size: 11px; font-weight: 600; color: var(--text-dim); flex-shrink: 0; }
+.Market_Row > span { min-width: 0; }
+.Market_Row b { display: block; font-weight: 500; overflow-wrap: anywhere; }
+.Market_Row small { display: block; font-size: 11px; line-height: 1.35; color: var(--text-dim); }
+.Market_Row a { color: var(--icon-accent); overflow-wrap: anywhere; }
+.Market_Pic { height: 40px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.Market_Pic svg { max-width: 52px; max-height: 40px; }
+.Market_Pic .ic { width: 24px; height: 24px; }
+.Market_Id b, .Market_Cost { font-variant-numeric: tabular-nums; }
+.Market_Acts { display: flex; justify-content: flex-end; gap: 2px; }
+.Market_Offer { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.Market_Web { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.Market button:disabled { opacity: 0.45; }

@@ -1,0 +1,264 @@
+/* Xuan CAD costs, part 2: what a drawing costs, the Cost panel, the online price search and the Market window.
+   Quantities come from the drawing: parts by count, wires by length, shapes by their material (e.mat = { id, as, t, w }).
+   Prices start from cost-data.js. The search goes through Xuan AI (Claude with web search), so it needs the Pro key; what it finds
+   is kept on this device for two weeks. */
+(function (A, E) {
+    'use strict';
+    var UI = A.ui, h = UI.h, D = A.costData, M = A.elecModels, L = A.elec, X = A.cost = {}, MAT = D.MATERIALS;
+    var KEEP = 14 * 864e5, STORE = 'xuancad.prices', icon = function (n) { var s = h('span', { html: window.ICONS[n] || '' }); return s.firstChild || s; };
+    var live = {}; try { live = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch (e) { live = {}; }
+    function keep() { try { localStorage.setItem(STORE, JSON.stringify(live)); } catch (e) { /* storage blocked: kept until the app closes */ } }
+    Object.keys(live).forEach(function (k) { if (!live[k] || !(Date.now() - live[k].at < KEEP)) delete live[k]; });
+
+    // ================= money and quantities =================
+    var money = X.money = function (v) {
+        if (v == null || !isFinite(v)) return '\u2014';
+        var big = [[1e15, ' quadrillion'], [1e12, ' trillion'], [1e9, ' billion'], [1e6, ' million']];
+        for (var i = 0; i < big.length; i++) if (v >= big[i][0]) return '$' + +(v / big[i][0]).toPrecision(3) + big[i][1];
+        return '$' + v.toLocaleString('en-US', { minimumFractionDigits: v < 1000 ? 2 : 0, maximumFractionDigits: v < 1000 ? 2 : 0 });
+    };
+    var imp = function () { return A.units.imperial(); }, n3 = function (v) { return v >= 1000 ? Math.round(v).toLocaleString('en-US') : String(+v.toPrecision(3)); };
+    var long = function (m) { return imp() ? n3(m * 3.28084) + ' ft' : n3(m) + ' m'; }, heavy = function (kg) { return imp() ? n3(kg * 2.20462) + ' lb' : n3(kg) + ' kg'; };
+    var bulk = function (m3) { return imp() ? (m3 >= 0.2 ? n3(m3 * 1.30795) + ' yd\u00b3' : n3(m3 * 35.3147) + ' ft\u00b3') : m3 >= 0.01 ? n3(m3) + ' m\u00b3' : n3(m3 * 1000) + ' L'; };
+    var unitPrice = function (m, v) { return m.per === 'kg' ? (imp() ? money(v / 2.20462) + ' / lb' : money(v) + ' / kg') : imp() ? money(v / 1.30795) + ' / yd\u00b3' : money(v) + ' / m\u00b3'; };
+
+    // ================= the price of one thing =================
+    var sectionOf = function (k) { var m = M[k]; return m.comp ? 'Computing' : m.mag ? 'Magnetism' : m.nuc ? 'Nuclear' : m.exo ? 'Exotic' : 'Electricity'; };
+    X.SECTIONS = ['Materials', 'Electricity', 'Computing', 'Magnetism', 'Nuclear', 'Exotic', 'Hardware'];
+    var id = function (t) { return 'XC-' + t.toUpperCase(); };
+    function fresh(key) { var v = live[key]; return v && Date.now() - v.at < KEEP ? v : null; }
+    function matItem(k) {
+        var m = MAT[k], key = 'mat:' + k, on = fresh(key);
+        return { key: key, id: id(k), name: m.name, section: 'Materials', mat: k, per: m.per, usd: on ? on.usd : m.usd, on: on, url: m.url, spec: (m.find.charAt(0).toUpperCase() + m.find.slice(1)).replace(/ \(use .*\)/, ''), ask: m.find + '. Give the price for one ' + (m.per === 'kg' ? 'kilogram' : 'cubic meter') };
+    }
+    function rawCost(k, m3) { var it = matItem(k), u = it.per === 'kg' ? m3 * MAT[k].kg3 : m3; return it.usd.map(function (v) { return v * u; }); }
+    function partItem(kind, params) {
+        var b = D.PARTS[kind] || {}, p = Object.assign({}, M[kind].params, params), spec = typeof b.spec === 'function' ? b.spec(p) : b.spec || M[kind].name, key = 'part:' + kind + ':' + spec, on = fresh(key), usd = null;
+        if (b.none) return { key: key, id: id(kind), name: M[kind].name, section: sectionOf(kind), kind: kind, usd: null, none: b.none, spec: b.none };
+        if (b.stock) { var c = b.stock(p, rawCost); usd = typeof c === 'number' ? [c, c * 0.5, c * 3] : c; if (p.material) { key += ':' + p.material; on = fresh(key); } }
+        else { var x = b.x ? b.x(p) : 1; if (!isFinite(x) || x <= 0) x = 1; usd = b.usd.map(function (v) { return v * x; }); }
+        var ok = !b.when || b.when(p);
+        return { key: key, id: id(kind), name: M[kind].name, section: sectionOf(kind), kind: kind, usd: on ? on.usd : usd, on: on, rough: b.rough && !on, spec: spec.charAt(0).toUpperCase() + spec.slice(1), maker: ok ? b.maker : null, pn: ok ? b.pn : null, seller: ok ? b.seller : null, url: ok ? b.url : null, ask: b.rough ? null : spec + (p.material ? ' made of ' + p.material : '') + '. Give the price for one' };
+    }
+    function jointItem(k) { var j = D.JOINTS[k], key = 'joint:' + k, on = fresh(key); return { key: key, id: id('J-' + k), name: j.name, section: 'Hardware', joint: k, usd: on ? on.usd : j.usd, on: on, spec: j.spec.charAt(0).toUpperCase() + j.spec.slice(1), ask: j.spec + '. Give the price for one' }; }
+    function wireItem(p) {
+        var a = +p.area || 2.5, al = /^alumin/.test(p.material), key = 'wire:' + (al ? 'al' : 'cu') + ':' + a, on = fresh(key), v = D.wire(p);
+        return { key: key, id: id('wire-' + (al ? 'al' : 'cu') + '-' + a), name: (al ? 'Aluminum' : 'Copper') + ' wire, ' + a + ' mm\u00b2', section: 'Electricity', wire: true, usd: on ? on.usd : [v, v * 0.6, v * 1.8], on: on, spec: 'Insulated ' + (al ? 'aluminum' : 'copper') + ' building wire, ' + a + ' mm\u00b2', ask: 'insulated ' + (al ? 'aluminum' : 'copper') + ' building wire with a ' + a + ' mm2 conductor (nearest AWG size). Give the price for one meter' };
+    }
+
+    // ================= the drawing =================
+    var SHAPES = { line: 1, pline: 1, circle: 1, arc: 1, ellipse: 1, spline: 1, hatch: 1 };
+    var isShape = X.isShape = function (e) { return !!SHAPES[e.type] && !e.human && !e.particle; };
+    var closed = function (e) { return e.type === 'circle' || e.type === 'hatch' || (e.type === 'ellipse' && E.area(e)) || ((e.type === 'pline' || e.type === 'spline') && e.closed); };
+    var matOf = function (e) { var m = e.mat; return m && MAT[m.id] ? { id: m.id, as: closed(e) && m.as !== 'frame' ? 'solid' : 'frame', t: +m.t > 0 ? +m.t : MAT[m.id].t, w: +m.w > 0 ? +m.w : MAT[m.id].w } : null; };
+    function volume(e, m) { // m3
+        if (m.as === 'solid') { var a = E.area(e); return a ? a.area * m.t * 1e-9 : 0; }
+        return (e.type === 'hatch' ? 0 : E.length(e)) * m.w * m.t * 1e-9;
+    }
+    X.estimate = function () {
+        var rows = {}, order = [], bare = [], skip = 0;
+        var add = function (it, qty, e, show) { var r = rows[it.key]; if (!r) { r = rows[it.key] = { item: it, qty: 0, ids: [], show: show }; order.push(r); } r.qty += qty; r.ids.push(e.id); };
+        A.doc.ents.forEach(function (e) {
+            if (!A.visible(e)) return;
+            if (e.type === 'elec') { if (e.kind === 'wire') add(wireItem(L.params(e)), L.length(e), e, long); else add(partItem(e.kind, L.params(e)), 1, e, String); }
+            else if (e.type === 'joint') { if (D.JOINTS[e.kind]) add(jointItem(e.kind), 1, e, String); }
+            else if (isShape(e)) { var m = matOf(e); if (!m) { bare.push(e); return; } var it = matItem(m.id), v = volume(e, m); add(it, it.per === 'kg' ? v * MAT[m.id].kg3 : v, e, it.per === 'kg' ? heavy : bulk); }
+            else if (e.particle) skip++;
+        });
+        var t = [0, 0, 0], none = [];
+        order.forEach(function (r) { if (!r.item.usd) { none.push(r); return; } r.usd = r.item.usd.map(function (v) { return v * r.qty; }); r.usd.forEach(function (v, i) { t[i] += v; }); });
+        order = order.filter(function (r) { return r.usd; }).sort(function (a, b) { return b.usd[0] - a.usd[0]; });
+        return { rows: order, none: none, bare: bare, particles: skip, total: t, live: order.filter(function (r) { return r.item.on; }).length };
+    };
+
+    // ================= the online search =================
+    var MAX = 5, busy = null; // things in one request: the server lets it search this many times
+    var host = function (u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
+    var txt = function (v, n) { return typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : ''; };
+    var num = function (v) { v = typeof v === 'string' ? parseFloat(v.replace(/[$,\s]/g, '')) : v; return typeof v === 'number' && isFinite(v) && v > 0 && v < 1e13 ? v : null; };
+    X.read = function (text, urls, keys) { // Claude's answer, checked: only real numbers, and only links that the search really returned
+        var a = text.indexOf('['), b = text.lastIndexOf(']'), list; if (a < 0 || b < a) throw new Error('The answer had no prices in it. Try again.');
+        try { list = JSON.parse(text.slice(a, b + 1)); } catch (e) { throw new Error('The prices could not be read. Try again.'); }
+        var seen = {}; urls.forEach(function (u) { seen[host(u)] = 1; }); var out = {};
+        (Array.isArray(list) ? list : []).forEach(function (r) {
+            var key = r && keys[r.n - 1]; if (!key) return;
+            var offers = (Array.isArray(r.offers) ? r.offers : []).map(function (o) { return { name: txt(o && o.name, 120), maker: txt(o && o.maker, 50), pn: txt(o && o.part_number, 50), usd: num(o && o.price), seller: txt(o && o.seller, 50), url: o && /^https?:\/\//.test(o.url || '') && seen[host(o.url)] ? String(o.url).slice(0, 500) : '' }; }).filter(function (o) { return o.name && o.usd && o.url; }).slice(0, 5);
+            var t = num(r.typical), lo = num(r.low), hi = num(r.high); if (!t || !offers.length) return;
+            lo = Math.min(lo || t, t); hi = Math.max(hi || t, t); out[key] = { at: Date.now(), usd: [t, lo, hi], offers: offers };
+        });
+        return out;
+    };
+    async function search(items, tell) { // items: [{ key, ask }]
+        if (busy) return { found: 0, error: 'A price search is already running.' };
+        var ai = A.ai; if (!ai || !ai.lookup || ai.state() !== 'pro') return { found: 0, need: true };
+        items = items.filter(function (i) { return i.ask; }); busy = new AbortController(); var ctl = busy, found = 0, error = null; paint();
+        for (var i = 0; i < items.length && !error; i += MAX) {
+            var part = items.slice(i, i + MAX); if (tell) tell(i, items.length);
+            try {
+                var r = await ai.lookup('This is an automatic price check from the Cost panel. Search the web for current US retail prices, in US dollars, of these things:\n' + part.map(function (x, k) { return (k + 1) + '. ' + x.ask + '.'; }).join('\n') +
+                    '\n\nUse at most one web_search for each. Do not open pages unless a price is missing. Do not change the drawing. Answer with only a JSON array and nothing else, one entry for each thing you found prices for:\n[{"n":1,"typical":12.5,"low":9,"high":20,"offers":[{"name":"exact product name","maker":"brand","part_number":"maker\'s part or model number, or empty","price":12.5,"seller":"shop","url":"page where you saw this price"}]}]\n"typical", "low" and "high" are for the unit asked for (convert if needed); "price" is what the shop asks for the product as sold. Give 2 to 4 offers. Copy names, part numbers, prices and links only from the search results. Leave a field empty, or leave the thing out, rather than guessing.', ctl.signal);
+                var got = X.read(r.text, r.urls, part.map(function (x) { return x.key; })); Object.keys(got).forEach(function (k) { live[k] = got[k]; found++; }); keep(); paint();
+            } catch (e) { error = ctl.signal.aborted ? 'Stopped.' : e.message; }
+        }
+        busy = null; paint(); return { found: found, of: items.length, error: error };
+    }
+    X.search = search; X.stop = function () { if (busy) busy.abort(); };
+    X.busy = function () { return !!busy; };
+
+    // ================= the Cost panel (left bar) =================
+    var est = null, note = '', bad = false, AUTO = 10, body = null, pick = { id: 'pine', as: 'solid' };
+    function status(t, b) { note = t; bad = !!b; paint(); }
+    async function online(items) {
+        var r = await search(items, function (i, n) { status('Searching online: ' + Math.min(i + 1, n) + (n > i + 1 ? ' to ' + Math.min(i + MAX, n) : '') + ' of ' + n + '\u2026'); });
+        if (r.need) status(''); else status(r.error ? r.error + (r.found ? ' ' + r.found + ' prices were updated.' : '') : r.found ? r.found + ' of ' + r.of + ' prices updated from the web.' : 'No online prices were found. The built-in prices are shown.', !!r.error);
+        return r;
+    }
+    var old = function (rows) { return rows.filter(function (r) { return !r.item.on && r.item.ask; }).map(function (r) { return r.item; }); };
+    X.run = function () { // the Estimate button: an answer at once, then online prices for what costs the most
+        if (!A.doc) return; est = X.estimate(); note = ''; bad = false; if (A.settings.side !== 'cost' || UI.full) UI.setSide('cost'); else paint();
+        if (A.ai && A.ai.state && A.ai.state() === 'pro' && !busy) { var o = old(est.rows); if (o.length) online(o.slice(0, AUTO)); }
+    };
+    function paint() { if (body && body.isConnected) panel(); if (win) table(); }
+    var btn = function (t, ic, fn, cls) { return h('button', { class: 'Button ' + (cls || ''), onclick: fn }, [ic ? icon(ic) : null, h('span', { text: t })]); };
+    X.renderSide = function (el) { body = h('div', { class: 'Cost' }); el.appendChild(body); panel(); };
+    function panel() {
+        var top = body.parentNode ? body.parentNode.scrollTop : 0; body.innerHTML = '';
+        body.appendChild(h('div', { class: 'Cost_Bar' }, [btn('Estimate cost', null, X.run, 'Primary'), btn('Market', 'market', function () { X.market(); })]));
+        if (!est) { body.appendChild(h('p', { class: 'Cost_Text', text: 'Adds up everything in this drawing: parts, wires, joints and shapes with a material. Market shows the price of every part and material.' })); return; }
+        est = X.estimate();
+        var pro = A.ai && A.ai.state && A.ai.state() === 'pro', o = old(est.rows);
+        body.appendChild(h('div', { class: 'Cost_Total' }, [h('small', { text: 'Estimated cost' }), h('b', { text: money(est.total[0]) }), h('span', { text: money(est.total[1]) + ' to ' + money(est.total[2]) })]));
+        if (note || busy) body.appendChild(h('div', { class: 'Cost_Note' + (bad ? ' Bad' : ''), role: 'status' }, [h('span', { text: note || 'Searching online\u2026' }), busy ? h('button', { class: 'AI_Link', text: 'Stop', onclick: X.stop }) : null]));
+        else if (!pro && o.length) body.appendChild(h('div', { class: 'Cost_Note' }, [h('span', { text: 'Built-in US prices from ' + D.date + '. Searching online for today\u2019s prices is part of Xuan AI and needs your Pro key.' }), h('button', { class: 'AI_Link', text: 'Enter Pro key', onclick: function () { UI.showAI(); } })]));
+        else if (pro && o.length) body.appendChild(h('div', { class: 'Cost_Note' }, [h('span', { text: o.length + (o.length > 1 ? ' prices are' : ' price is') + ' still built-in (' + D.date + ').' }), h('button', { class: 'AI_Link', text: 'Search online', onclick: function () { online(o.slice(0, AUTO)); } })]));
+        if (est.bare.length) bare();
+        X.SECTIONS.forEach(function (s) {
+            var rows = est.rows.filter(function (r) { return r.item.section === s; }); if (!rows.length) return;
+            var sum = rows.reduce(function (t, r) { return t + r.usd[0]; }, 0);
+            body.appendChild(h('div', { class: 'Cost_Group' }, [h('span', { text: s }), h('span', { text: money(sum) })]));
+            rows.forEach(function (r) {
+                var i = r.item;
+                body.appendChild(h('button', { class: 'Cost_Row', title: 'Select in the drawing', onclick: function () { A.setSel(r.ids.map(A.byId).filter(function (e) { return e && A.pickable(e); })); } }, [
+                    h('span', { class: 'Cost_Name' }, [h('b', { text: i.name }), h('small', { text: i.mat ? r.show(r.qty) + ' \u00d7 ' + unitPrice(MAT[i.mat], i.usd[0]) : i.wire ? r.show(r.qty) + ' \u00d7 ' + (imp() ? money(i.usd[0] / 3.28084) + ' / ft' : money(i.usd[0]) + ' / m') : r.qty + ' \u00d7 ' + money(i.usd[0]) })]),
+                    h('span', { class: 'Cost_Sum' }, [h('b', { text: money(r.usd[0]) }), h('small', { class: i.on ? 'Live' : '', text: i.on ? 'online' : i.rough ? 'rough guess' : 'built-in' })])]));
+            });
+        });
+        if (!est.rows.length && !est.bare.length) body.appendChild(h('p', { class: 'Cost_Text', text: 'Nothing to price yet. Draw something or place a part.' }));
+        if (est.none.length) { body.appendChild(h('div', { class: 'Cost_Group' }, [h('span', { text: 'Not for sale' })])); est.none.forEach(function (r) { body.appendChild(h('p', { class: 'Cost_Text', text: r.item.name + ': ' + r.item.none + '.' })); }); }
+        if (est.particles) body.appendChild(h('p', { class: 'Cost_Text', text: 'Particle emitters are not priced.' }));
+        body.appendChild(h('p', { class: 'Cost_Text', text: 'US dollars, before tax, delivery and labor. An estimate, not a quote: check prices before you buy.' }));
+        if (est.rows.length) body.appendChild(h('div', { class: 'Cost_Bar' }, [btn('Save report', 'export', X.report)]));
+        if (body.parentNode) body.parentNode.scrollTop = top;
+    }
+    function options() { return Object.keys(MAT).map(function (k) { return h('option', { value: k, text: MAT[k].name }); }); }
+    function bare() { // shapes that have no material yet
+        var n = est.bare.length, shut = est.bare.filter(closed).length, m = h('select', { 'aria-label': 'Material' }, options()), as = h('select', { 'aria-label': 'Solid or outline' }, [h('option', { value: 'solid', text: 'Solid' }), h('option', { value: 'frame', text: 'Outline only' })]), t = h('input', { type: 'text', 'aria-label': 'Depth' }), w = h('input', { type: 'text', 'aria-label': 'Wall or bar width' });
+        var defs = function () { t.value = E.len(MAT[m.value].t, 4); w.value = E.len(MAT[m.value].w, 4); }, wRow;
+        m.value = pick.id; as.value = pick.as; defs(); [t, w].forEach(function (i) { i.addEventListener('keydown', function (e) { e.stopPropagation(); }); });
+        var show = function () { wRow.hidden = shut === n && as.value === 'solid'; };
+        m.addEventListener('change', function () { pick.id = m.value; defs(); }); as.addEventListener('change', function () { pick.as = as.value; show(); });
+        var row = function (l, c) { return h('div', { class: 'Prop_Row' }, [h('label', { text: l }), c]); };
+        wRow = row('Line width', w); show();
+        body.appendChild(h('div', { class: 'Cost_Bare' }, [h('b', { text: n + (n > 1 ? ' shapes have' : ' shape has') + ' no material' }), h('small', { text: 'They are not in the total yet. Choose what they are made of.' }),
+            row('Material', m), shut ? row('Closed shapes', as) : null, row('Depth', t), wRow,
+            h('div', { class: 'Cost_Bar' }, [btn('Use for ' + (n > 1 ? 'all ' + n : 'it'), null, function () {
+                var T = A.units.parse(t.value), W = A.units.parse(w.value); if (!(T > 0) || !(W > 0)) { A.toast('Enter a depth and a width above 0', 'warn'); return; }
+                A.snapshot(); est.bare.forEach(function (e) { e.mat = { id: m.value, as: as.value, t: T, w: W }; }); A.changed();
+            }), btn('Show them', null, function () { A.setSel(est.bare.filter(A.pickable)); })])]));
+    }
+    X.report = function () {
+        var q = function (v) { v = String(v == null ? '' : v); if (/^[=+\-@]/.test(v)) v = '\u2019' + v; return '"' + v.replace(/"/g, '""') + '"'; }, e = X.estimate(), out = [['Section', 'Item', 'Description', 'Part number or ID', 'Quantity', 'Typical total (USD)', 'Low (USD)', 'High (USD)', 'Price from', 'Link']];
+        e.rows.forEach(function (r) { var i = r.item, o = i.on && i.on.offers[0]; out.push([i.section, i.name, i.spec, (o && o.pn) || i.pn || i.id, r.show(r.qty), r.usd[0].toFixed(2), r.usd[1].toFixed(2), r.usd[2].toFixed(2), i.on ? 'Online, ' + new Date(i.on.at).toLocaleDateString() : i.rough ? 'Rough guess' : 'Built-in, ' + D.date, (o && o.url) || i.url || '']); });
+        out.push(['', 'Total', '', '', '', e.total[0].toFixed(2), e.total[1].toFixed(2), e.total[2].toFixed(2), '', '']);
+        if (e.bare.length) out.push(['', e.bare.length + ' shapes without a material are not counted']); out.push(['', 'Before tax, delivery and labor. An estimate, not a quote.']);
+        A.files.exportFile(A.doc.name.replace(/\.\w+$/, '').replace(/[^\w -]+/g, '') + ' cost.csv', '\ufeff' + out.map(function (l) { return l.map(q).join(','); }).join('\r\n'), 'text/csv');
+    };
+
+    // ================= material of the selected shapes (Properties) =================
+    X.shapeRows = function (sel, r) {
+        var s = sel.filter(isShape); if (!s.length) return;
+        var a = s[0], id0 = a.mat && MAT[a.mat.id] ? a.mat.id : '', same = s.every(function (e) { return (e.mat && MAT[e.mat.id] ? e.mat.id : '') === id0; }), m = same ? matOf(a) : null;
+        var set = function (o) { s.forEach(function (e) { e.mat = Object.assign({}, matOf(e) || {}, o); }); };
+        var g = [r.row('Material', r.sel((same ? [] : [['?', '*varies*']]).concat([['', 'None']], Object.keys(MAT).map(function (k) { return [k, MAT[k].name]; })), same ? id0 : '?', function (v) {
+            if (v === '?') return; A.snapshot(); s.forEach(function (e) { if (v) e.mat = { id: v, as: e.mat && e.mat.as || 'solid', t: MAT[v].t, w: MAT[v].w }; else delete e.mat; }); A.changed();
+        }))];
+        if (m) {
+            if (s.some(closed)) g.push(r.row('Shape is', r.sel([['solid', 'Solid'], ['frame', 'Outline only']], a.mat.as === 'frame' ? 'frame' : 'solid', function (v) { A.snapshot(); set({ as: v }); A.changed(); })));
+            g.push(r.row('Depth', r.len(a, function () { return m.t; }, function (v) { if (v > 0) set({ t: v }); })));
+            if (s.some(function (e) { return matOf(e).as === 'frame'; })) g.push(r.row('Line width', r.len(a, function () { return m.w; }, function (v) { if (v > 0) set({ w: v }); })));
+            var v3 = s.reduce(function (t, e) { return t + volume(e, matOf(e)); }, 0); g.push(r.row('Weight', r.ro(heavy(v3 * MAT[m.id].kg3)))); g.push(r.row('Est. cost', r.ro(money(rawCost(m.id, v3)[0]))));
+        }
+        r.group('Material and cost', g);
+    };
+
+    // ================= the Market window =================
+    var win = null, view = { q: '', sec: 'All', open: {} }, tb = null, watch = null;
+    function catalog() {
+        var out = Object.keys(MAT).map(matItem); Object.keys(M).forEach(function (k) { if (k !== 'wire' && M[k].name && M[k].art) out.push(partItem(k)); });
+        [{ area: 2.5 }, { area: 6 }, { area: 16 }].forEach(function (p) { out.push(wireItem(p)); }); Object.keys(D.JOINTS).forEach(function (k) { out.push(jointItem(k)); }); return out;
+    }
+    function place() {
+        if (!win) return; var c = document.querySelector('.Center'), b = document.querySelector('.Body'), k = UI.zoom || 1;
+        win.style.left = (document.body.classList.contains('Narrow') ? c.offsetLeft : Math.max(0, (c.getBoundingClientRect().left - b.getBoundingClientRect().left) / k)) + 'px';
+    }
+    X.market = function (on) {
+        if (on === false || (on == null && win)) { if (win) { win.remove(); win = tb = null; if (watch) watch.disconnect(); watch = null; } return; }
+        if (win) return;
+        view.q = ''; view.sec = 'All'; say = '';
+        var q = h('input', { type: 'text', placeholder: 'Search parts and materials', 'aria-label': 'Search the market', autocomplete: 'off', spellcheck: 'false', value: view.q });
+        q.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Escape') { if (q.value) { q.value = view.q = ''; table(); } else X.market(false); } if (e.key === 'Enter') { var f = shown(); if (!f.length && view.q.trim()) find(); } });
+        q.addEventListener('input', function () { view.q = q.value; table(); });
+        var chips = h('div', { class: 'Market_Chips' }, ['All', 'In this drawing'].concat(X.SECTIONS).map(function (s) { return h('button', { class: 'Market_Chip' + (view.sec === s ? ' On' : ''), 'data-s': s, text: s, onclick: function () { view.sec = s; chips.querySelectorAll('button').forEach(function (b) { b.classList.toggle('On', b.dataset.s === s); }); win.querySelector('.Market_List').scrollTop = 0; table(); } }); }));
+        tb = h('div', { class: 'Market_List' });
+        win = h('section', { class: 'Market', role: 'dialog', 'aria-label': 'Market' }, [
+            h('div', { class: 'Market_Head' }, [icon('market'), h('h2', { text: 'Market' }), h('div', { class: 'Market_Find' }, [icon('search'), q]), h('button', { class: 'Icon_Button', title: 'Close', 'aria-label': 'Close', onclick: function () { X.market(false); } }, [icon('close')])]), chips,
+            h('div', { class: 'Market_Say', role: 'status' }), h('div', { class: 'Market_Row Market_Top' }, ['', 'Name', 'Part number or ID', 'Cost', 'From', ''].map(function (t) { return h('span', { text: t }); })), tb]);
+        document.querySelector('.Body').appendChild(win); if (document.body.classList.contains('Narrow')) { A.settings.side = null; UI.layout(); }
+        place(); if (window.ResizeObserver) { watch = new ResizeObserver(place); watch.observe(document.querySelector('.Center')); } table();
+    };
+    function shown() {
+        var q = view.q.trim().toLowerCase().split(/\s+/).filter(Boolean), here = view.sec === 'In this drawing' ? X.estimate() : null, list = here ? here.rows.concat(here.none).map(function (r) { return r.item; }) : catalog();
+        return list.filter(function (i) { if (!here && view.sec !== 'All' && i.section !== view.sec) return false; var t = [i.name, i.spec, i.id, i.pn, i.maker, i.section].concat(i.on ? i.on.offers.map(function (o) { return o.name + ' ' + o.pn; }) : []).join(' ').toLowerCase(); return q.every(function (w) { return t.indexOf(w) >= 0; }); });
+    }
+    var say = '', sayBad = false;
+    async function look(items) {
+        if (!A.ai || !A.ai.state || A.ai.state() !== 'pro') { say = 'key'; table(); return; }
+        say = 'Searching online\u2026'; sayBad = false; table(); var r = await search(items, function (i, n) { if (n > 1) { say = 'Searching online: ' + (i + 1) + ' of ' + n + '\u2026'; } });
+        say = r.error || (r.found ? '' : 'No online prices were found for that.'); sayBad = !!r.error; items.forEach(function (i) { if (fresh(i.key)) view.open[i.key] = true; }); table();
+    }
+    function find() { var t = view.q.trim().slice(0, 120), key = 'q:' + t.toLowerCase(); look([{ key: key, ask: t + '. Give the price for one' }]); }
+    var link = function (u, t) { return h('a', { href: u, target: '_blank', rel: 'noopener noreferrer', text: t || host(u) }); };
+    var priceOf = function (i, v) { return i.mat ? unitPrice(MAT[i.mat], v) : i.wire ? (imp() ? money(v / 3.28084) + ' / ft' : money(v) + ' / m') : money(v); };
+    function table() {
+        if (!win) return; var list = shown(), s = win.querySelector('.Market_Say'), top = tb.scrollTop, words = view.q.trim(), hit = words && fresh('q:' + words.toLowerCase()); s.innerHTML = ''; tb.innerHTML = '';
+        if (say === 'key') { s.appendChild(h('span', { text: 'Searching online is part of Xuan AI and needs your Pro key. The prices below are built-in.' })); s.appendChild(h('button', { class: 'AI_Link', text: 'Enter Pro key', onclick: function () { say = ''; X.market(false); UI.showAI(); } })); }
+        else if (say) { s.appendChild(h('span', { class: sayBad ? 'Bad' : '', text: say })); if (busy) s.appendChild(h('button', { class: 'AI_Link', text: 'Stop', onclick: X.stop })); }
+        else s.appendChild(h('span', { text: list.length + (list.length === 1 ? ' item' : ' items') + '. Built-in US prices are from ' + D.date + '; Search finds today\u2019s prices and real part numbers. XC numbers are Xuan CAD\u2019s own IDs.' }));
+        if (words) { tb.appendChild(h('div', { class: 'Market_Web' }, [h('span', { text: 'Search all shops for \u201c' + words + '\u201d' }), h('button', { class: 'Button', text: hit ? 'Search again' : 'Search online', disabled: busy ? true : null, onclick: find })])); if (hit) offers({ on: hit }); }
+        list.forEach(function (i) {
+            var pic = h('span', { class: 'Market_Pic', html: i.kind ? A.elecSvg(i.kind, 40) : window.ICONS[i.mat ? 'cube' : i.wire ? 'elwire' : { hinge: 'jhinge', motor: 'jmotor', spring: 'jspring', slider: 'jslider', rope: 'jrope', fixate: 'jfixate', glue: 'jglue' }[i.joint]] || '' });
+            var acts = [i.ask ? h('button', { class: 'Icon_Button Small', title: i.on ? 'Search online again' : 'Search online', 'aria-label': 'Search online for ' + i.name, disabled: busy ? true : null, onclick: function () { look([i]); } }, [icon('search')]) : null,
+                i.kind ? h('button', { class: 'Icon_Button Small', title: 'Place in the drawing', 'aria-label': 'Place ' + i.name, onclick: function () { X.market(false); A.run('ELECPLACE', i.kind); } }, [icon('plus')]) : null];
+            var o = i.on && i.on.offers[0], pn = (o && o.pn) || i.pn;
+            tb.appendChild(h('div', { class: 'Market_Row' }, [pic, h('span', { class: 'Market_Name' }, [h('b', { text: i.name }), h('small', { text: i.spec })]),
+                h('span', { class: 'Market_Id' }, [h('b', { text: pn || i.id }), h('small', { text: pn ? ((o && o.pn ? o.maker : i.maker) || '') + ' \u00b7 ' + i.id : 'Xuan CAD ID' })]),
+                h('span', { class: 'Market_Cost' }, i.usd ? [h('b', { text: priceOf(i, i.usd[0]) }), h('small', { text: priceOf(i, i.usd[1]).replace(/ \/ .*/, '') + ' to ' + priceOf(i, i.usd[2]).replace(/ \/ .*/, '') })] : [h('small', { text: 'Not for sale' })]),
+                h('span', { class: 'Market_From' }, i.on ? [h('button', { class: 'AI_Link', text: i.on.offers.length + (i.on.offers.length > 1 ? ' offers' : ' offer'), onclick: function () { view.open[i.key] = !view.open[i.key]; table(); } }), h('small', { class: 'Live', text: 'online, ' + new Date(i.on.at).toLocaleDateString() })] : i.none ? [] : i.url ? [link(i.url, i.seller), h('small', { text: 'checked ' + D.date })] : [h('small', { text: i.rough ? 'rough guess' : 'typical price' })]),
+                h('span', { class: 'Market_Acts' }, acts)]));
+            if (i.on && view.open[i.key]) offers(i);
+        });
+        if (!list.length && !hit) tb.appendChild(h('p', { class: 'Cost_Text', text: view.sec === 'In this drawing' && !words ? 'Nothing in this drawing has a price yet.' : 'Nothing here matches.' }));
+        tb.scrollTop = top;
+    }
+    function offers(i) {
+        i.on.offers.forEach(function (o) { tb.appendChild(h('div', { class: 'Market_Row Market_Offer' }, [h('span'), h('span', { class: 'Market_Name' }, [h('b', { text: o.name }), h('small', { text: o.maker })]), h('span', { class: 'Market_Id' }, [h('b', { text: o.pn || '\u2014' }), h('small', { text: o.pn ? 'Part number' : 'No part number listed' })]), h('span', { class: 'Market_Cost' }, [h('b', { text: money(o.usd) })]), h('span', { class: 'Market_From' }, [link(o.url, o.seller || null)]), h('span')])); });
+    }
+
+    // ================= commands and events =================
+    A.define('COST', ['ESTIMATE', 'BOM'], function () { X.run(); }, { instant: true, label: 'Estimate cost' });
+    A.define('MARKET', ['PRICES'], function () { X.market(true); }, { instant: true, label: 'Market' });
+    var timer = 0; A.on('change', function () { clearTimeout(timer); timer = setTimeout(function () { if (body && body.isConnected && est && !body.contains(document.activeElement)) panel(); if (win && view.sec === 'In this drawing') table(); }, 250); });
+    A.on('doc', function () { est = est && A.doc ? X.estimate() : null; note = ''; paint(); });
+    document.addEventListener('keydown', function (e) { if (win && e.key === 'Escape' && !(e.target.closest && e.target.closest('input, textarea, .Modal'))) { e.preventDefault(); e.stopPropagation(); X.market(false); } }, true);
+    var back = UI.closeWindow; UI.closeWindow = function () { if (win) { X.market(false); return true; } return back.apply(this, arguments); };
+})(window.EdgeCAD, window.E);

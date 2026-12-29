@@ -210,6 +210,20 @@
     }
     function stop() { if (busy) busy.abort(); }
     AI.ask = ask; AI.stop = stop; AI.newChat = newChat;
+    // one question outside the chat, for other parts of the app (cost.js): the words of the answer and every link its web search returned
+    AI.lookup = async function (text, signal) {
+        if (busy) throw new Error('Xuan AI is answering in the chat. Try again when it is done.');
+        if (U.blocked()) throw new Error('Your Xuan AI usage limit is reached. Try again later.');
+        var none = function () {}, ui = { start: none, text: none, cite: none, ready: none, model: none }, messages = [{ role: 'user', content: [{ type: 'text', text: text }] }], out, said = '', urls = [], box;
+        for (var i = 0; i < 6; i++) {
+            out = await listen(await api('POST', '/chat', { messages: messages, model: 'sonnet', caps: [], container: box }, signal), ui); if (container) box = undefined;
+            out.content.forEach(function (b) { if (b.type === 'text') { said += b.text; (b.citations || []).forEach(function (c) { if (c.url) urls.push(c.url); }); } else if (/_result$/.test(b.type)) urls = urls.concat(JSON.stringify(b).match(/https?:\/\/[^\s"'\\<>)]+/g) || []); });
+            if (out.stop === 'refusal') throw new Error('Xuan AI can\u2019t help with that one.');
+            if (out.stop !== 'pause_turn') break;
+            messages = messages.concat([{ role: 'assistant', content: out.content }]);
+        }
+        return { text: said, urls: urls };
+    };
 
     // ================= the panel =================
     var view = {}, root = h('div', { class: 'AI_Root' }), home = null;
