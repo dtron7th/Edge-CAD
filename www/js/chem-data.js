@@ -29,7 +29,7 @@ window.CHEMDATA = (function () {
         else {
             if (off < 2) grp = off + 1;
             else if (off <= 16) { grp = 3; row = per + 3; col = off + 1; } // f-block rows below the table
-            else grp = off - 14;
+            else grp = off - 13; // Hf and Rf are group 4
         }
         if (!col) col = grp;
         var block = row > 7 ? 'f' : (grp <= 2 || z === 2 ? 's' : grp >= 13 ? 'p' : 'd');

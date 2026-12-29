@@ -709,6 +709,41 @@
         return { count: made.length, notes: notes };
     }
 
+    // just the molecules that were typed, one node each: no emitters, no particle system
+    // "H2O", "H2O + CO2", "H2O, CO2" or a reaction all work; a molecule written twice is placed once, a single atom becomes an Element node
+    function placeMolecules(text) {
+        var list = [], seen = {};
+        String(text || '').split(/[,;\n]/).forEach(function (part, i, all) {
+            if (!part.trim() && all.length > 1) return;
+            var eq = parseChem(part);
+            eq.reactants.concat(eq.products).forEach(function (c) { if (!seen[c.pretty]) { seen[c.pretty] = 1; list.push(c); } });
+        });
+        if (!list.length) throw new Error('Write a formula first, e.g. H₂O or H₂O + CO₂');
+        push();
+        var g = graph(), v = el.querySelector('.Ch_View'), old = g.nodes.slice();
+        var made = list.map(function (c) {
+            return c.order.length === 1 && c.atoms[c.order[0]] === 1 ? addNode('element', 0, 0, { el: c.order[0] }) : addNode('molecule', 0, 0, { formula: c.pretty });
+        });
+        sel = {}; made.forEach(function (n) { sel[n.id] = 1; });
+        render(); // drawn once so the real sizes are known
+        var size = function (n) { var d = el.querySelector('.Ch_N[data-id="' + n.id + '"]'); return { w: d ? d.offsetWidth : 208, h: d ? d.offsetHeight : 280 }; };
+        var cw = 0, ch = 0, cols = Math.min(4, Math.ceil(Math.sqrt(made.length)));
+        made.forEach(function (n) { var z = size(n); cw = Math.max(cw, z.w); ch = Math.max(ch, z.h); });
+        var grid = function (q) { return Math.ceil(q / 16) * 16; }, sx = grid(cw + 32), sy = grid(ch + 32);
+        var W = cols * sx - 32, H = Math.ceil(made.length / cols) * sy - 32, mid = toWorld({ x: v.clientWidth / 2, y: v.clientHeight / 2 });
+        var x0 = grid(mid.x - W / 2), y0 = grid(mid.y - H / 2);
+        // the middle of the view, moved right past any node that is already there
+        for (var again = true; again;) {
+            again = false;
+            old.forEach(function (n) { var z = size(n); if (n.x < x0 + W + 16 && n.x + z.w + 16 > x0 && n.y < y0 + H + 16 && n.y + z.h + 16 > y0) { x0 = grid(n.x + z.w + 32); again = true; } });
+        }
+        made.forEach(function (n, i) { n.x = x0 + (i % cols) * sx; n.y = y0 + Math.floor(i / cols) * sy; });
+        render(); changed();
+        var a = toWorld({ x: 0, y: 0 }), b = toWorld({ x: v.clientWidth, y: v.clientHeight });
+        if (x0 < a.x || y0 < a.y || x0 + W > b.x || y0 + H > b.y) fit(); // never place them out of sight
+        return list.map(function (c) { return c.pretty; });
+    }
+
     // ---------- Math ----------
     var lastInput = null;
     function insertText(inp, t) {
@@ -724,6 +759,7 @@
         var target = lastInput, area = startArea != null ? startArea : mathArea, PT = D.MATH.length, body = h('div', { class: 'MT_Body' }), tabs = h('div', { class: 'MT_Tabs' }), grid = h('div', { class: 'MT_Grid' }), scroll = h('div', { class: 'MT_Scroll' }, [grid]), table = null;
         var pad = h('input', { type: 'text', class: 'MT_Pad', placeholder: 'Write an equation or a chemical formula, e.g. 2H₂ + O₂ → 2H₂O' });
         var gen = h('button', { class: 'Button MT_Gen', html: I.chem + '<span>Generate nodes</span>', title: 'Build the node set for the chemical formula or reaction in the box' });
+        var mol = h('button', { class: 'Button MT_Gen MT_Mol', html: I.molecule + '<span>Add molecule to graph</span>', title: 'Place the typed molecule in the graph, e.g. H₂O. For several, put + or a comma between them' });
         var copy = h('button', { class: 'Button', text: 'Copy' }), ins = h('button', { class: 'Button Primary', text: target ? 'Insert into field' : 'Send to chat' }), node = h('button', { class: 'Button', text: 'Add as Expression node' });
         var clear = h('button', { class: 'Button', text: 'Clear' });
         pad.addEventListener('keydown', function (ev) { ev.stopPropagation(); });
@@ -776,8 +812,15 @@
                 A.toast('Made ' + r.count + ' nodes from ' + pad.value.trim() + (r.notes.length ? ' · ' + r.notes.join(' · ') : ''), r.notes.some(function (n) { return /not balanced|isn’t in|wasn’t/.test(n); }) ? 'warn' : undefined);
             } catch (err) { A.toast(err.message || String(err), 'warn'); pad.focus(); }
         });
+        mol.addEventListener('click', function () {
+            try {
+                var names = placeMolecules(pad.value);
+                win.close();
+                A.toast('Added ' + names.join(', ') + ' to the graph');
+            } catch (err) { A.toast(err.message || String(err), 'warn'); pad.focus(); }
+        });
         pad.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) gen.click(); });
-        body.appendChild(h('div', { class: 'MT_Top' }, [pad, clear, copy, gen, node, ins]));
+        body.appendChild(h('div', { class: 'MT_Top' }, [pad, clear, copy, mol, gen, node, ins]));
         body.appendChild(h('div', { class: 'MT_Main' }, [tabs, scroll]));
         var win = overlay('MT_Win', (I.math || '') + '<span>Math, Formulas &amp; Periodic Table</span>', body);
         fill();
@@ -884,5 +927,5 @@
     }
 
     A.define('CHEMISTRY', ['CHEM', 'PARTICLES'], function () { open(); }, { instant: true, label: 'Chemistry window (particles)' });
-    A.chem = { open: open, close: close, openTable: openTable, openMath: openMath, send: send, build: build, generate: generate, parse: parseChem, enthalpy: enthalpy, newSheet: newSheet, setSheet: setSheet, DEF: DEF, applyGraph: applyGraph, isOpen: function () { return !!el; } };
+    A.chem = { open: open, close: close, openTable: openTable, openMath: openMath, send: send, build: build, generate: generate, placeMolecules: placeMolecules, parse: parseChem, enthalpy: enthalpy, newSheet: newSheet, setSheet: setSheet, DEF: DEF, applyGraph: applyGraph, isOpen: function () { return !!el; } };
 })();

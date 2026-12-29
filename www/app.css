@@ -617,28 +617,41 @@ body.Narrow .Bar_Title_Center { flex-basis: 220px; }
 .PT_Legend button { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: 999px; border: 1px solid transparent; font-size: 11.5px; color: var(--text-dim); }
 .PT_Legend button span { width: 9px; height: 9px; border-radius: 3px; }
 .PT_Legend button:hover, .PT_Legend button.On { border-color: var(--border); color: var(--text); background: var(--panel2); }
-.PT_Scroll { flex: 1; overflow: auto; padding: 10px 14px 16px; }
-.PT_Grid { position: relative; display: grid; grid-template-columns: repeat(18, minmax(50px, 1fr)); grid-template-rows: 18px repeat(7, auto) 12px repeat(2, auto); gap: 3px; min-width: 960px; }
+/* the table always fits its window, without a scroll bar: --r is the height of one row, and the text follows it */
+.PT_Scroll { flex: 1; min-height: 0; overflow: hidden; padding: 4px 14px 10px; container: ptable / size; }
+.PT_Grid { position: relative; display: grid; grid-template-columns: repeat(18, minmax(0, 1fr)); grid-template-rows: 14px repeat(7, minmax(0, 1fr)) 6px repeat(2, minmax(0, 1fr)); gap: 3px; height: 100%; --r: calc((100cqh - 50px) / 9); }
 .PT_GNum { text-align: center; font-size: 10px; color: var(--text-dim); align-self: end; }
-.PT_Cell { position: relative; aspect-ratio: 1 / 1.08; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 5px; padding: 2px;
+.PT_Cell { position: relative; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 5px; padding: 1px 2px;
     background: color-mix(in srgb, var(--ec) 20%, #1b1b1b); border: 1px solid color-mix(in srgb, var(--ec) 45%, transparent); color: #eee; transition: opacity .15s, transform .1s; }
-.PT_Cell i { position: absolute; left: 4px; top: 2px; font-style: normal; font-size: 9.5px; color: #cfcfcf; }
-.PT_Cell b { font-size: 17px; line-height: 1.1; margin-top: 4px; color: #fff; }
-.PT_Cell span { font-size: 8.5px; color: #cfcfcf; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.PT_Cell em { font-style: normal; font-size: 8.5px; color: #a9a9a9; }
+.PT_Cell i { position: absolute; left: 3px; top: 1px; font-style: normal; line-height: 1.2; font-size: clamp(6.5px, min(calc(var(--r) * .17), .7cqw), 9.5px); color: #cfcfcf; }
+.PT_Cell b { font-size: clamp(11px, min(calc(var(--r) * .32), 1.45cqw), 19px); line-height: 1.1; color: #fff; }
+.PT_Cell span { font-size: clamp(7px, min(calc(var(--r) * .16), .72cqw), 9.5px); line-height: 1.2; color: #cfcfcf; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.PT_Cell em { font-style: normal; line-height: 1.2; font-size: clamp(7.5px, calc(var(--r) * .15), 9px); color: #a9a9a9; }
 .PT_Cell:hover { transform: scale(1.06); z-index: 2; border-color: var(--ec); }
 .PT_Cell.Cur { box-shadow: 0 0 0 2px #fff, 0 0 16px var(--ec); z-index: 3; }
 .PT_Cell.Dim { opacity: .18; }
 .PT_Ref { display: flex; align-items: center; justify-content: center; font-size: 10px; color: var(--text-dim); border: 1px dashed #3a3a3a; border-radius: 5px; }
-.PT_Info { grid-column: 3 / 13; grid-row: 2 / 5; display: flex; gap: 16px; align-items: center; padding: 6px 10px; margin: 0 6px; }
-.PT_Big { position: relative; width: 112px; height: 112px; flex-shrink: 0; border-radius: 10px; background: color-mix(in srgb, var(--ec) 28%, #1b1b1b); border: 2px solid var(--ec); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.PT_Info { grid-column: 3 / 13; grid-row: 2 / 5; display: flex; gap: 16px; align-items: center; padding: 0 10px; margin: 0 6px; min-width: 0; min-height: 0; }
+.PT_Big { position: relative; width: min(112px, calc(var(--r) * 2.6)); height: min(112px, calc(var(--r) * 2.6)); flex-shrink: 0; border-radius: 10px; background: color-mix(in srgb, var(--ec) 28%, #1b1b1b); border: 2px solid var(--ec); display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .PT_Big i { position: absolute; left: 8px; top: 5px; font-style: normal; font-size: 13px; }
-.PT_Big b { font-size: 42px; line-height: 1; color: #fff; }
+.PT_Big b { font-size: min(42px, var(--r)); line-height: 1; color: #fff; }
 .PT_Big em { font-style: normal; font-size: 12px; color: #cfcfcf; margin-top: 4px; }
 .PT_Facts { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
 .PT_Facts h4 { font-size: 19px; font-weight: 600; margin-bottom: 3px; }
 .PT_Facts div span { display: inline-block; width: 112px; color: var(--text-dim); }
 .PT_Act { margin-top: 6px; }
+@container ptable (max-height: 480px) { /* shorter windows: the facts sit in two columns */
+    .PT_Facts { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 12px; font-size: 11px; align-items: center; }
+    .PT_Facts h4 { font-size: 15px; margin: 0; }
+    .PT_Facts h4, .PT_Act { grid-column: 1 / 3; }
+    .PT_Facts div { white-space: nowrap; }
+    .PT_Facts div span { width: 84px; }
+    .PT_Act { margin-top: 2px; }
+    .PT_Act .Button { height: 26px; }
+}
+@container ptable (max-height: 400px) { .PT_Cell em { display: none; } }
+@container ptable (max-height: 320px) { .PT_Cell span, .PT_Big em, .PT_Big i { display: none; } .PT_Facts div:not(.PT_Act) { display: none; } }
+@container ptable (max-width: 700px) { .PT_Cell span, .PT_Cell em { display: none; } .PT_Facts div:not(.PT_Act) { display: none; } }
 
 .MT_Body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .MT_Top { display: flex; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
