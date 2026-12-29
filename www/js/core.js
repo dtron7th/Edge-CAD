@@ -137,27 +137,27 @@
     // ---------- entity edits & undo ----------
     App.snapshot = function () {
         var d = App.doc;
-        d.undo.push(JSON.stringify({ ents: d.ents, layers: d.layers, cur: d.cur, nextId: d.nextId, groups: d.groups || [] }));
+        d.undo.push(JSON.stringify({ ents: d.ents, layers: d.layers, cur: d.cur, nextId: d.nextId, groups: d.groups || [], grains: d.grains || undefined }));
         if (d.undo.length > 150) d.undo.shift();
         d.redo = [];
     };
     function restore(s) {
         var d = App.doc, o = JSON.parse(s);
-        d.ents = o.ents; d.layers = o.layers; d.cur = o.cur; d.nextId = o.nextId; d.groups = o.groups || [];
+        d.ents = o.ents; d.layers = o.layers; d.cur = o.cur; d.nextId = o.nextId; d.groups = o.groups || []; d.grains = o.grains || null; App.emit('grains');
         d.sel = d.sel.filter(function (id) { return d.ents.some(function (e) { return e.id === id; }); });
     }
     App.undo = function () {
         var d = App.doc;
         if (App.req) App.cancel();
         if (!d.undo.length) { App.log('Nothing to undo'); return; }
-        d.redo.push(JSON.stringify({ ents: d.ents, layers: d.layers, cur: d.cur, nextId: d.nextId, groups: d.groups || [] }));
+        d.redo.push(JSON.stringify({ ents: d.ents, layers: d.layers, cur: d.cur, nextId: d.nextId, groups: d.groups || [], grains: d.grains || undefined }));
         restore(d.undo.pop());
         App.changed(); App.log('Undo');
     };
     App.redoCmd = function () {
         var d = App.doc;
         if (!d.redo.length) { App.log('Nothing to redo'); return; }
-        d.undo.push(JSON.stringify({ ents: d.ents, layers: d.layers, cur: d.cur, nextId: d.nextId, groups: d.groups || [] }));
+        d.undo.push(JSON.stringify({ ents: d.ents, layers: d.layers, cur: d.cur, nextId: d.nextId, groups: d.groups || [], grains: d.grains || undefined }));
         restore(d.redo.pop());
         App.changed(); App.log('Redo');
     };

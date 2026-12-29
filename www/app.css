@@ -306,6 +306,12 @@ select { background: var(--panel); border: 1px solid var(--border); border-radiu
 .Elec_Slide { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .Elec_Slide input { flex: 1; min-width: 0; accent-color: var(--accent); height: 28px; }
 .Elec_Slide output { min-width: 36px; text-align: right; font-size: 12px; }
+.Pour_Bar { padding-left: 6px; gap: 7px; max-width: calc(100% - 90px); flex-wrap: wrap; }
+.Pour_Bar select { height: 30px; max-width: 170px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 0 6px; font-size: 12px; }
+.Pour_Bar input[type=range] { width: 96px; accent-color: var(--accent); height: 28px; }
+.Pour_Dot { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--text-dim); }
+.Pour_Sum { font-size: 12px; padding: 0 4px; min-width: 132px; }
+.Pour_Done.P_Tog { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
 .Fuel_Menu .Prop_Row { padding: 3px 0; }
 .Fuel_Two { display: grid; grid-template-columns: 1fr 1.2fr; gap: 6px; min-width: 0; }
 .Fuel_Facts { margin: 8px 0; padding: 7px 10px; border: 1px solid var(--border); border-radius: 7px; font-size: 12px; line-height: 1.75; }

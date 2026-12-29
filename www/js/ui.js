@@ -283,7 +283,7 @@
             ['MAGPARTS', 'Magnetic parts\u2026', 'mgparts'], ['MAGSETS', 'Ready-made magnetic models\u2026', 'mgsets'], ['MAGLINES', 'Magnetic field lines', 'mglines'], '-',
             ['NUCPARTS', 'Nuclear parts\u2026', 'ncparts'], ['NUCSETS', 'Ready-made nuclear models\u2026', 'ncsets'], ['NUCMAP', 'Radiation map', 'ncmap'], '-',
             ['EXOPARTS', 'Exotic matter\u2026', 'exparts'], ['EXOSETS', 'Ready-made exotic models\u2026', 'exsets'], ['EXOMAP', 'Energy map', 'exmap'], '-',
-            ['FUELPARTS', 'Fuels\u2026', 'fuparts'], ['FUELVOLUME', 'Fuel volume\u2026', 'fuvol'], ['FUELMATCH', 'Match', 'fumatch'], ['FUELSETS', 'Ready-made fires\u2026', 'fusets'], '-',
+            ['FUELPARTS', 'Fuels\u2026', 'fuparts'], ['FUELVOLUME', 'Volume: pour fuel', 'fuvol'], ['FUELMATCH', 'Match', 'fumatch'], ['FUELSETS', 'Ready-made fires\u2026', 'fusets'], '-',
             ['PLAY', 'Play', 'play'], ['PAUSE', 'Pause', 'pause'], ['STOP', 'Stop', 'stop'], '-',
             ['PHYSDYNAMIC', 'Make Dynamic', 'pdynamic'], ['PHYSSTATIC', 'Make Static', 'pstatic'], ['PHYSNONE', 'No Physics', 'pnone'], '-',
             ['CHEMISTRY', 'Chemistry (Particles)…', 'chem'], ['PARTSIM', 'Start particle simulation', 'psim'], ['PARTSTOP', 'Stop particle simulation', 'stop']
@@ -435,7 +435,7 @@
             ] },
             { title: 'Fuels', items: [
                 { custom: function () { return A.elec.button('fuelparts', 'Fuels', 'fuparts', function () { A.run('FUELPARTS'); }); } },
-                { custom: function () { return A.elec.button('fuelvol', 'Volume', 'fuvol', function () { A.run('FUELVOLUME'); }); } },
+                { large: 'FUELVOLUME', label: 'Volume', icon: 'fuvol' },
                 { large: 'FUELMATCH', label: 'Match', icon: 'fumatch' },
                 { custom: function () { return A.elec.button('fuelsets', 'Ready-made', 'fusets', function () { A.run('FUELSETS'); }); } },
                 { col: [['FUELHEAT', 'Heat map', 'fuheat'], ['FUELREAD', 'Fuel labels', 'elread'], ['FUELCLOCK', 'Burn speed', 'ncclock']] }

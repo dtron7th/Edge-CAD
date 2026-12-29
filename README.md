@@ -92,6 +92,7 @@ Built from the document "Exotic, Hypermatter & Antimatter Physics Specification"
 The fuels come from the list "Fuel Database for CAD App". It runs with Play.
 - `www/js/fuel-solver.js` is the fuel list and the physics of fire (burn rate, flame height, heat, warming up), with no drawing in it. `est` marks numbers the list leaves out, which are typical values. Liquid propane, liquid butane and liquid hydrogen are separate entries.
 - `www/js/fuel.js` holds the Volume panel, the Match, the flames, the heat map, the fuel generator and the ready-made fires.
+- Volume pours like Powder Game: press and hold, and grains come out there, fall and fill what is drawn (open containers too). They move in the particle simulation (`particles.js`, species `fu_...`); what lies still is kept in `doc.grains`, so it is saved and undone with the drawing.
 - Any closed shape can hold fuel: `e.fuel = { kind, V (m3), depth (mm), lit }`. Burned fuel comes back when the simulation stops.
 - `fuelTime` in the physics world is how many seconds of burning go by in each second of Play.
 

@@ -299,7 +299,7 @@
     PS.typeName = function (e) { return PS.isEmitter(e) ? 'Particle emitter' : null; };
     // a closed shape with particles inside (a tank, a beaker) is a container: it stays put in the rigid-body sim
     PS.holdsParticles = function (e) {
-        var loop = E.loop(e); if (!loop || loop.length < 3) return false;
+        var loop = E.loop(e); if (!loop || loop.length < 3) return false; if (A.fuel && A.fuel.grainsIn(loop)) return true;
         return A.doc.ents.some(function (x) {
             if (!PS.isEmitter(x)) return false;
             var a = x.particle.area, c = a && a.length ? { x: a.reduce(function (s, p) { return s + p.x; }, 0) / a.length, y: a.reduce(function (s, p) { return s + p.y; }, 0) / a.length } : x.p;
@@ -451,7 +451,7 @@
     // gm = gas amount (1 = air at 1 atm, 20 °C), gv = water-vapour part of gm, PC = absolute pressure (atm), wB = which rigid body a wall cell belongs to
     var KT = new Float32Array(256), GF = new Uint8Array(256), PHA = new Uint8Array(256), CC = new Float64Array(256), CPN = new Float64Array(256);
     var qr; // latent heat already turned into released vapour (J)
-    var q, gm, gv, PC, reg, wB, VOL = 1e-6, NAIR = 4e-5, RG = 8.314, HW = 1, bodiesL = [], stack = null, rN = [], rI = [], rOpen = [], rGv = [], rGv2 = [];
+    var q, gm, gv, PC, reg, wB, VOL = 1e-6, NAIR = 4e-5, RG = 8.314, HW = 1, BW = 1 /* how fast fuel burns away; heat itself is sped up less, or it would run off and put the fire out */, bodiesL = [], stack = null, rN = [], rI = [], rOpen = [], rGv = [], rGv2 = [];
     var KEYS = [], IDX = {}, SPA = [], MODS = [], RX = null, srcs = [], img = null, off = null, offE = null, offP = null, raf = 0, last = 0, acc = 0, frameN = 0;
     var view = { emission: true, pressure: true, heat: false }, brush = null, brushMode = 'off', cursor = null;
     PS.active = false; PS.paused = false; PS.time = 0; PS.filled = {};
@@ -481,6 +481,8 @@
         return i;
     }
     function rule(a, b, fn) { var ia = spIndex(a), ib = spIndex(b); RX[ia * 256 + ib] = fn; RX[ib * 256 + ia] = function (i, j) { fn(j, i); }; }
+    PS.define = function (key, o) { return S[key] || sp(key, o); }; // fuels (fuel.js) are species too
+    sp('cleanfire', { name: 'Clean flame', c: '#5aa0ff', ph: 4, rho: 0.3, cp: 1100, k: 0.12, T: 1300, life: [0.2, 0.7], tint: 1 }); // alcohol, hydrogen: blue, no smoke
     function buildRules(userRules) {
         RX = new Array(65536);
         var set = function (i, key, temp) { if (key === 'air') { ty[i] = 0; gm[i] = Math.max(gm[i], 293.15 / Math.max(50, T[i])); } else change(i, key); own[i] = 0; if (temp != null) T[i] = temp; }; // change() keeps the moles right when a gas forms
@@ -503,6 +505,7 @@
         rule('acid', 'water', function (i, j) { if (Math.random() < 0.02) heat(i, j, 12); }); // dilution is exothermic
         rule('acid', 'lye', function (i, j) { if (Math.random() < 0.2) { set(i, 'water', T[i] + 30); set(j, 'water', T[j] + 30); } }); // neutralisation, ΔH −57 kJ/mol
         rule('acid', 'sodium', function (i, j) { if (Math.random() < 0.3) { set(j, 'hydrogen', T[j] + 500); set(i, 'salt', T[i] + 300); } });
+        rule('water', 'cleanfire', function (i, j) { if (Math.random() < 0.05) set(j, 'air'); });
         rule('co2', 'fire', function (i, j) { set(j, 'smoke', 500); }); // smothers fire
 
         rule('oxygen', 'fire', function (i, j) { set(i, 'fire', 1600); T[j] = Math.max(T[j], 1600); }); // fire burns hotter in oxygen
@@ -519,19 +522,17 @@
     }
     function inside(pt, poly) { var c = false; for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) { var a = poly[i], b = poly[j]; if ((a.y > pt.y) !== (b.y > pt.y) && pt.x < (b.x - a.x) * (pt.y - a.y) / (b.y - a.y) + a.x) c = !c; } return c; }
     var cellOf = function (p) { return { x: Math.floor((p.x - B.x1) / cs), y: Math.floor((B.y2 - p.y) / cs) }; };
+    function wallCell(x, y, id) {
+        if (x < 0 || y < 0 || x >= W || y >= H) return; var k = x + y * W; if (ty[k] === 1) return;
+        if (GF[ty[k]] && gm[k] > 0) giveGas(k); // the gas it covers moves next door (nothing is destroyed)
+        if (ty[k] > 1) shove(k); // a moving body pushes the particle out of its way
+        if (ty[k] === 0 || ty[k] === undefined || ty[k] < 2) { if (ty[k] === 0) { T[k] = id ? T[k] : (A.settings.pAmb || T0); } ty[k] = 1; wB[k] = id; gm[k] = 0; gv[k] = 0; q[k] = 0; }
+    }
     function wallLine(a, b, id) {
         var p = cellOf(a), qq = cellOf(b), dx = Math.abs(qq.x - p.x), dy = Math.abs(qq.y - p.y), sx = p.x < qq.x ? 1 : -1, sy = p.y < qq.y ? 1 : -1, err = dx - dy, x = p.x, y = p.y, guard = 0;
         while (guard++ < 100000) {
-            if (x >= 0 && y >= 0 && x < W && y < H) {
-                var k = x + y * W;
-                if (ty[k] !== 1) {
-                    if (GF[ty[k]] && gm[k] > 0) giveGas(k); // the gas it covers moves next door (nothing is destroyed)
-                    if (ty[k] > 1) shove(k); // a moving body pushes the particle out of its way
-                    if (ty[k] === 0 || ty[k] === undefined || ty[k] < 2) { if (ty[k] === 0) { T[k] = id ? T[k] : (A.settings.pAmb || T0); } ty[k] = 1; wB[k] = id; gm[k] = 0; gv[k] = 0; q[k] = 0; }
-                }
-            }
-            if (x === qq.x && y === qq.y) break;
-            var e2 = 2 * err; if (e2 > -dy) { err -= dy; x += sx; } if (e2 < dx) { err += dx; y += sy; }
+            wallCell(x, y, id); if (x === qq.x && y === qq.y) break;
+            var e2 = 2 * err, both = e2 > -dy && e2 < dx; if (e2 > -dy) { err -= dy; x += sx; } if (both) wallCell(x, y, id); /* a slanted wall has no gaps at its corners */ if (e2 < dx) { err += dx; y += sy; }
         }
     }
     function giveGas(k) {
@@ -626,21 +627,22 @@
         if (gm && (ty[i] === 0 || SPA[ty[i]].gas)) gm[i] += p * 2;
     }
     function build() {
-        B = simBounds();
+        var solo = !A.doc.ents.some(PS.isEmitter); B = solo && A.fuel ? A.fuel.bounds(RES[A.settings.pRes || 'med']) : simBounds();
         var res = RES[A.settings.pRes || 'med'], bw = B.x2 - B.x1, bh = B.y2 - B.y1;
-        cs = Math.max(bw, bh) / res; W = Math.max(8, Math.ceil(bw / cs)); H = Math.max(8, Math.ceil(bh / cs)); N = W * H;
+        cs = B.cs || Math.max(bw, bh) / res; W = Math.max(8, Math.ceil(bw / cs)); H = Math.max(8, Math.ceil(bh / cs)); N = W * H;
         mPer = cs / (A.physics ? A.physics.world().upm || 100 : 100);
         ty = new Uint8Array(N); own = new Uint8Array(N); T = new Float32Array(N); vx = new Float32Array(N); vy = new Float32Array(N); life = new Float32Array(N); sh = new Uint8Array(N); st = new Uint8Array(N);
         q = new Float32Array(N); qr = new Float32Array(N); gm = new Float32Array(N); gv = new Float32Array(N); PC = new Float32Array(N); reg = new Int32Array(N); wB = new Int16Array(N); stack = new Int32Array(N);
         T.fill(A.settings.pAmb || T0); gm.fill(293.15 / (A.settings.pAmb || T0)); PC.fill(1);
         VOL = mPer * mPer * mPer; NAIR = 101325 * VOL / (RG * 293.15); // one cell is a cube of mPer metres
         Aw = Math.ceil(W / AF); Ah = Math.ceil(H / AF); AP = new Float32Array(Aw * Ah); AU = new Float32Array(Aw * Ah); AV = new Float32Array(Aw * Ah); AWall = new Uint8Array(Aw * Ah);
-        KEYS = []; IDX = {}; SPA = []; MODS = [];
+        KEYS = []; IDX = {}; SPA = []; MODS = []; flameMods = {}; // the colors of flames are numbered anew each time
         spIndex('air'); spIndex('wall'); // 0 = air, 1 = drawing walls
         img = new ImageData(W, H); off = document.createElement('canvas'); off.width = W; off.height = H;
         offE = document.createElement('canvas'); offE.width = W; offE.height = H;
         offP = document.createElement('canvas'); offP.width = Aw; offP.height = Ah;
         rasterWalls();
+        placeGrains();
         // emitters
         srcs = []; PS.filled = {}; var userRules = [];
         A.doc.ents.forEach(function (e) {
@@ -675,6 +677,33 @@
             src.left = 0; PS.filled[src.e.id] = true;
         });
     }
+    // ---------- poured fuel and other grains that belong to the drawing (doc.grains, see fuel.js) ----------
+    // { cs: cell size (mm), x, y: top left corner, w, h, d: depth (mm), k: species, r: runs of [count, species + 1 or 0] in base 36 }
+    PS.decode = function (g) { var o = new Uint8Array(g.w * g.h), i = 0; g.r.split(' ').forEach(function (t) { var q = t.split('.'), n = parseInt(q[0], 36), v = q[1] ? parseInt(q[1], 36) : 0; if (v) o.fill(v, i, i + n); i += n; }); return o; };
+    function placeGrains() {
+        var g = A.doc.grains; if (!g) return; PS.lib().forEach(ensureDefs); var c = PS.decode(g), k = g.k.map(function (s) { return S[s] ? spIndex(s) : 0; });
+        for (var y = g.h - 1; y >= 0; y--) for (var x = 0; x < g.w; x++) { var v = c[x + y * g.w]; if (!v || !k[v - 1]) continue; var p = cellOf({ x: g.x + (x + 0.5) * g.cs, y: g.y - (y + 0.5) * g.cs }); if (p.x < 0 || p.y < 0 || p.x >= W || p.y >= H) continue; var i = p.x + p.y * W; if (ty[i] === 0) spawn(i, k[v - 1], null, 0); }
+    }
+    PS.reloadGrains = function () { if (!ty) return; for (var i = 0; i < N; i++) if (ty[i] > 1 && !own[i]) { ty[i] = 0; gm[i] = 1; gv[i] = 0; T[i] = A.settings.pAmb || T0; } placeGrains(); wake(); };
+    var keepIt = function (i) { var P = SPA[ty[i]]; return ty[i] > 1 && !own[i] && P.ph < 4 && !P.s.life; };
+    PS.encode = function (depth) { // only the box that has grains in it
+        if (!ty) return null; var x1 = W, y1 = H, x2 = -1, y2 = -1, i, x, y; for (y = 0; y < H; y++) for (x = 0; x < W; x++) if (keepIt(x + y * W)) { if (x < x1) x1 = x; if (x > x2) x2 = x; if (y < y1) y1 = y; if (y > y2) y2 = y; }
+        if (x2 < 0) return null; var keys = [], at = {}, out = [], n = 0, was = -1; for (y = y1; y <= y2; y++) for (x = x1; x <= x2; x++) { i = x + y * W; var v = 0; if (keepIt(i)) { v = at[ty[i]]; if (!v) { keys.push(KEYS[ty[i]]); v = at[ty[i]] = keys.length; } } if (v === was) n++; else { if (n) out.push(n.toString(36) + (was ? '.' + was.toString(36) : '')); was = v; n = 1; } }
+        out.push(n.toString(36) + (was ? '.' + was.toString(36) : '')); return { cs: cs, x: B.x1 + x1 * cs, y: B.y2 - y1 * cs, w: x2 - x1 + 1, h: y2 - y1 + 1, d: depth, k: keys, r: out.join(' ') };
+    };
+    PS.solo = function () { return PS.active && !srcs.length; };
+    PS.covers = function (p) { return !!B && p.x > B.x1 && p.x < B.x2 && p.y > B.y1 && p.y < B.y2; };
+    PS.rebuild = function () { if (PS.active) { build(); wake(); } };
+    PS.flames = function () { var n = 0; if (ty) for (var i = 0; i < N; i++) if (ty[i] > 1 && (SPA[ty[i]].ph === 4 || (SPA[ty[i]].s.fu && SPA[ty[i]].s.ign && !SPA[ty[i]].gas && T[i] >= SPA[ty[i]].s.ign))) n++; return n; };
+    PS.wet = function (p, r) { // what can be lit near a point: 'yes', 'no' (something else is there) or null
+        if (!ty) return null; var c = cellOf(p), hit = null; for (var y = c.y - r; y <= c.y + r; y++) for (var x = c.x - r; x <= c.x + r; x++) { if (x < 0 || y < 0 || x >= W || y >= H) continue; var P = SPA[ty[x + y * W]]; if (ty[x + y * W] > 1 && P.ph < 4) { if (P.s.fu && P.s.ign) return { yes: true, key: P.s.key, x: B.x1 + (x + 0.5) * cs, y: B.y2 - (y + 0.5) * cs }; if (P.s.fu) hit = { key: P.s.key }; } } return hit;
+    };
+    PS.fireAt = function (x1, x2, y, put) { // flames along a line: put some there, or look for some
+        if (!ty) return false; var a = cellOf({ x: x1, y: y }), b = cellOf({ x: x2, y: y }); for (var yy = a.y - 3; yy <= a.y + 1; yy++) for (var x = Math.max(0, a.x - 2); x <= Math.min(W - 1, b.x + 2); x++) { if (yy < 0 || yy >= H) continue; var i = x + yy * W; if (put) { if (ty[i] === 0 && Math.random() < 0.1) spawn(i, spIndex('fire'), 1300, 0); } else if (SPA[ty[i]].ph === 4) return true; } if (put) wake(); return false;
+    };
+    // when nothing moves or burns any more the simulation rests, so an idle drawing costs nothing
+    var still = 0, lastSum = 0; function wake() { still = 0; } PS.wake = wake; PS.resting = function () { return still > 90; };
+    function rest() { if (srcs.length || brush || PS.match || (A.physics && A.physics.active)) { still = 0; return; } if (frameN % 15) return; var s = 0, n = 0, hotN = 0; for (var i = 0; i < N; i++) { var t = ty[i]; if (t < 2) continue; if (SPA[t].gas) { hotN += SPA[t].ph === 4 || SPA[t].s.life ? 1 : 0; if (SPA[t].s.fu) hotN += 0; n++; } else { s += (i / W) | 0; n++; if (T[i] > 420) hotN++; } } still = hotN || Math.abs(s - lastSum) > Math.max(1, n * 0.0015) ? 0 : still + 15; lastSum = s; }
     function emit(dt) {
         srcs.forEach(function (src) {
             if (src.left <= 0) return;
@@ -866,7 +895,8 @@
                 if (t === IDX.steam && gv[i2] < gm[i2] * 0.25) { ty[i2] = 0; continue; } // vapour thinned out: it's air again
                 if (t === 0 && gv[i2] > gm[i2] * 0.4) ty[i2] = spIndex('steam');
                 if (s.cond && t !== IDX.steam && Ti <= s.cond && Math.random() < 0.03 * HW) { change(i2, s.condTo); T[i2] = s.cond - 1; continue; }
-                if (s.ign && Ti >= s.ign) burn(i2, s);
+                if (s.fu) { if (s.ign && (Ti >= s.ign || nearFire(i2))) burnFuel(i2, s, dt0 * BW); }
+                else if (s.ign && Ti >= s.ign) burn(i2, s);
             } else {
                 // phase changes with real latent heat: the extra heat goes into q until the whole cell has melted / boiled
                 var C2 = P.C, pr = PC[i2] || 1, Tb = tBoil(P, pr);
@@ -887,7 +917,8 @@
                 else if (q[i2] < 0 && s.freeze && Ti > s.freeze) { var e2 = Math.min(-q[i2], (Ti - s.freeze) * C2); q[i2] += e2; T[i2] -= e2 / C2; }
                 if (s.decomp && Ti >= s.decomp && Math.random() < 0.05) { change(i2, Math.random() < 0.5 ? 'water' : 'oxygen'); T[i2] += 100; addP(i2, 0.3); continue; }
                 if (s.det && (Ti >= s.det || (s.detP && pressureAt(i2) + PC[i2] - 1 > s.detP) || touches(i2, 4))) { explode(i2, s.power); continue; }
-                if (s.ign && Ti >= s.ign) burn(i2, s);
+                if (s.fu) { if (s.ign && (Ti >= s.ign || (Ti >= s.flash && nearFire(i2)))) burnFuel(i2, s, dt0 * BW); }
+                else if (s.ign && Ti >= s.ign) burn(i2, s);
             }
             // neighbour reaction
             var x0 = i2 % W, y0 = (i2 / W) | 0, rnd = (Math.random() * 4) | 0, j3 = rnd === 0 ? (x0 + 1 < W ? i2 + 1 : -1) : rnd === 1 ? (x0 > 0 ? i2 - 1 : -1) : rnd === 2 ? (y0 + 1 < H ? i2 + W : -1) : (y0 > 0 ? i2 - W : -1);
@@ -983,6 +1014,16 @@
     }
     function touches(i, ph) { var x = i % W, y = (i / W) | 0; var nb = [x + 1 < W ? i + 1 : -1, x > 0 ? i - 1 : -1, y + 1 < H ? i + W : -1, y > 0 ? i - W : -1]; for (var k = 0; k < 4; k++) if (nb[k] >= 0 && SPA[ty[nb[k]]].ph === ph) return true; return false; }
     function pressureAt(i) { var x = i % W, y = (i / W) | 0; return AP[((x / AF) | 0) + ((y / AF) | 0) * Aw]; }
+    function nearFire(i) { var x = i % W; return (x > 0 && PHA[ty[i - 1]] === 4) || (x + 1 < W && PHA[ty[i + 1]] === 4) || (i >= W && PHA[ty[i - W]] === 4) || (i + W < N && PHA[ty[i + W]] === 4); }
+    function burnFuel(i, s, dt) { // dt: seconds of burning in this step. It needs air beside it, and goes at the real rate of that fuel
+        var x = i % W, r = (Math.random() * 4) | 0, j = -1, k, near = false; for (k = 0; k < 4; k++) { var d = (r + k) & 3, q2 = d === 0 ? (i >= W ? i - W : -1) : d === 1 ? (x > 0 ? i - 1 : -1) : d === 2 ? (x + 1 < W ? i + 1 : -1) : (i + W < N ? i + W : -1); if (q2 < 0) continue; if (ty[q2] === 0 || KEYS[ty[q2]] === 'oxygen') { j = q2; break; } if (PHA[ty[q2]] === 4) near = true; }
+        if (j < 0 && !near) return; if (T[i] < s.ign + 15) T[i] = s.ign + 15;
+        if (j >= 0 && Math.random() < s.tongue) { spawn(j, spIndex(s.fire), s.flame); if (s.flameC) own[j] = flameOwn(s.flameC); }
+        var gone = SPA[ty[i]].gas ? 0.3 : Math.min(0.12, dt * s.rate / (s.rho * cs / 1000)); // the chance that this grain is used up now
+        var nx = x + ((Math.random() * 3) | 0) - 1, ny = ((i / W) | 0) + ((Math.random() * 3) | 0) - 1; // fire crosses from grain to grain at that fuel's own speed
+        if (nx >= 0 && ny >= 0 && nx < W && ny < H) { var nb = nx + ny * W, ns = SPA[ty[nb]].s; if (nb !== i && ns.fu && ns.ign && T[nb] < ns.ign && Math.random() < Math.max(8 * gone, dt * ns.run / (cs / 1000))) T[nb] = ns.ign + 15; }
+        if (Math.random() < gone) { ty[i] = 0; own[i] = 0; gm[i] = 293.15 / Math.max(300, T[i]); gv[i] = 0; q[i] = 0; T[i] = Math.min(T[i], 900); }
+    }
     function burn(i, s) { // needs oxygen: air or O₂ next to the fuel
         var x = i % W, y = (i / W) | 0, cands = [];
         [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) { var xx = x + d[0], yy = y + d[1]; if (xx >= 0 && yy >= 0 && xx < W && yy < H) { var j = xx + yy * W; if (ty[j] === 0 || KEYS[ty[j]] === 'oxygen') cands.push(j); } });
@@ -1034,7 +1075,15 @@
 
     // ---------- brushes while the sim runs (pour / heat / cool / erase) ----------
     function applyBrush(dt) {
+        if (PS.match) { // a match held to the fuel until it catches: how long that takes depends on the fuel
+            var mp = PS.match, mc = cellOf(mp); mp.t += dt; for (var my = -2; my <= 2; my++) for (var mx = -2; mx <= 2; mx++) { var qx = mc.x + mx, qy = mc.y + my; if (qx < 0 || qy < 0 || qx >= W || qy >= H) continue; var mi = qx + qy * W, ms = SPA[ty[mi]].s; if (ty[mi] === 0) { if (my < 1 && Math.random() < 0.12) spawn(mi, spIndex('fire'), 1300, 0); } else if (ms.fu && ms.ign) T[mi] = Math.max(T[mi], Math.min(ms.ign + 20, 293 + (ms.ign - 273) * mp.t / Math.max(0.2, ms.light))); }
+            if (mp.t > mp.need + 0.4) PS.match = null;
+        }
         if (!brush || brushMode === 'off') return;
+        if (brushMode === 'fuel' || brushMode === 'unfuel') { // Volume: comes out of the spot under the pointer, all along the way it moved
+            var to = cellOf(brush), from = lastB || to, R = Math.max(1, Math.round(PS.pourSize || 5)), pk = brushMode === 'fuel' ? spIndex(PS.pourKey) : 0, n0 = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / R)); lastB = to;
+            for (var s2 = 1; s2 <= n0; s2++) { var ccx = Math.round(from.x + (to.x - from.x) * s2 / n0), ccy = Math.round(from.y + (to.y - from.y) * s2 / n0); for (var by = -R; by <= R; by++) for (var bx = -R; bx <= R; bx++) { if (bx * bx + by * by > R * R) continue; var px = ccx + bx, py = ccy + by; if (px < 0 || py < 0 || px >= W || py >= H) continue; var pi = px + py * W; if (ty[pi] === 1) continue; if (pk) { if (ty[pi] === 0 && Math.random() < 0.3 && clearWay(ccx, ccy, px, py)) spawn(pi, pk, null, 0); } else if (ty[pi] > 1) { ty[pi] = 0; own[pi] = 0; gm[pi] = 1; gv[pi] = 0; T[pi] = A.settings.pAmb || T0; } } } return;
+        }
         var c = cellOf(brush), r = 4;
         var it = PS.item(PS.selected) || PS.lib()[0], si = it ? spIndex(it.emitters[0].sp) : 0;
         if (it) ensureDefs(it);
@@ -1049,13 +1098,16 @@
         }
     }
 
+    var lastB = null;
+    function clearWay(x0, y0, x1, y1) { var n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)); for (var i = 1; i < n; i++) if (ty[Math.round(x0 + (x1 - x0) * i / n) + Math.round(y0 + (y1 - y0) * i / n) * W] === 1) return false; return true; } // a big brush never pours through a wall
+
     // ---------- drawing ----------
     function bb(Tk) { // incandescence colour (black body, approximate)
         var t = clamp((Tk - 700) / 2300, 0, 1.4);
         return [255 * clamp(t * 2.4, 0, 1), 255 * clamp((t - 0.2) * 1.5, 0, 1), 255 * clamp((t - 0.55) * 1.6, 0, 1)];
     }
     PS.draw = function (c) {
-        if (!PS.active || !img) return;
+        if (!PS.active || !img) { if (A.fuel && A.doc.grains) A.fuel.drawGrains(c); return; }
         var d = img.data, pd = null; hot = false;
         var ctxE = offE.getContext('2d'), ie = ctxE.createImageData(W, H), de = ie.data;
         for (var i = 0; i < N; i++) {
@@ -1069,7 +1121,7 @@
                     var a0 = hex(m.c0), a1 = hex(m.c1 || m.c0), f = m.life ? clamp(1 - life[i] / Math.max(0.05, m.life), 0, 1) : 0;
                     r0 = a0[0] + (a1[0] - a0[0]) * f; g0 = a0[1] + (a1[1] - a0[1]) * f; b0 = a0[2] + (a1[2] - a0[2]) * f;
                 } else if (own[i] && srcCol[own[i]]) { var sc = srcCol[own[i]]; r0 = sc[0]; g0 = sc[1]; b0 = sc[2]; }
-                if (P.ph === 4) { var f2 = P.s.life ? clamp(life[i] / P.s.life[1], 0, 1) : 1, fc = bb(Tk); r0 = r0 * 0.4 + fc[0] * 0.6; g0 = g0 * 0.4 + fc[1] * 0.6; b0 = b0 * 0.4 + fc[2] * 0.6; }
+                if (P.s.tint) { /* keeps its own color */ } else if (P.ph === 4) { var f2 = P.s.life ? clamp(life[i] / P.s.life[1], 0, 1) : 1, fc = bb(Tk); r0 = r0 * 0.4 + fc[0] * 0.6; g0 = g0 * 0.4 + fc[1] * 0.6; b0 = b0 * 0.4 + fc[2] * 0.6; }
                 else if (Tk > 900) { var h2 = bb(Tk), w = clamp((Tk - 900) / 900, 0, 0.85); r0 += (h2[0] - r0) * w; g0 += (h2[1] - g0) * w; b0 += (h2[2] - b0) * w; }
                 var jitter = 0.9 + (sh[i] / 255) * 0.2;
                 d[o] = clamp(r0 * jitter, 0, 255); d[o + 1] = clamp(g0 * jitter, 0, 255); d[o + 2] = clamp(b0 * jitter, 0, 255);
@@ -1078,7 +1130,7 @@
             }
             // emission: glow of hot things, frost glow of cold things
             if (view.emission && t !== 1) {
-                if (Tk > 650) { hot = true; var e2 = bb(Tk + 300), k2 = clamp((Tk - 650) / 900, 0, 1); de[o] = e2[0]; de[o + 1] = e2[1]; de[o + 2] = e2[2]; de[o + 3] = 255 * k2; }
+                if (Tk > 650) { hot = true; var e2 = t > 1 && SPA[t].s.tint ? (own[i] && MODS[own[i] - 1].c0 ? hex(MODS[own[i] - 1].c0) : SPA[t].col) : bb(Tk + 300), k2 = clamp((Tk - 650) / 900, 0, 1); de[o] = e2[0]; de[o + 1] = e2[1]; de[o + 2] = e2[2]; de[o + 3] = 255 * k2; }
                 else if (Tk < 258 && t > 1) { hot = true; var k3 = clamp((258 - Tk) / 60, 0, 1); de[o] = 175; de[o + 1] = 225; de[o + 2] = 255; de[o + 3] = 200 * k3; }
             }
         }
@@ -1122,28 +1174,31 @@
         var dt = Math.min(0.05, (now - last) / 1000); last = now;
         if (!PS.paused) {
             acc += dt; var h = 1 / 60, n = 0;
-            while (acc >= h && n < 2) { applyBrush(h); step(h); PS.time += h; PS.heatTime += h * HW; acc -= h; n++; frameN++; }
+            if (PS.resting()) acc = 0;
+            while (acc >= h && n < 2) { rest(); applyBrush(h); step(h); PS.time += h; PS.heatTime += h * HW; acc -= h; n++; frameN++; }
             if (n === 2) acc = 0;
         }
+        if (PS.onTick) PS.onTick(); if (!PS.active) return;
+        if (PS.resting()) { raf = requestAnimationFrame(frame); return; }
         updateBar(); A.redraw();
         raf = requestAnimationFrame(frame);
     }
     var startedPhysics = false;
-    PS.start = function () {
+    PS.start = function (pour) {
         if (PS.active) { if (PS.paused) { PS.paused = false; last = performance.now(); updateBar(); } return; }
-        if (!A.doc.ents.some(PS.isEmitter)) { A.toast('Drag a particle from the Particles panel into the drawing first', 'warn'); A.ui.setSide('particles'); return; }
+        if (pour !== true && !A.doc.grains && !A.doc.ents.some(PS.isEmitter)) { A.toast('Drag a particle from the Particles panel into the drawing first', 'warn'); A.ui.setSide('particles'); return; }
         if (A.req || A.cmd) A.cancel();
         hookCanvas(); // taps on the drawing (thermometer, pour, heat…) — the canvas exists by now
         // pistons, wheels and other jointed parts move with the rigid-body sim, pushed by the gas pressure
         startedPhysics = false;
-        if (A.physics && !A.physics.active && A.doc.ents.some(function (e) { return e.type === 'joint'; })) { A.physics.play(); startedPhysics = A.physics.active; }
+        if (pour !== true && A.physics && !A.physics.active && A.doc.ents.some(function (e) { return e.type === 'joint'; })) { A.physics.play(); startedPhysics = A.physics.active; }
         if (A.physics && A.physics.beforeStep && A.physics.beforeStep.indexOf(applyBodyForces) < 0) A.physics.beforeStep.push(applyBodyForces);
         build();
         srcCol = {}; srcs.forEach(function (s) { if (s.col) srcCol[s.own] = s.col; });
         PS.active = true; PS.paused = false; PS.time = 0; PS.heatTime = 0; acc = 0; last = performance.now();
         document.body.classList.add('Particles_On');
         makeBar(); updateBar(); A.emit('psim');
-        A.log('Particle simulation: ' + W + ' × ' + H + ' cells of ' + fmtLen(mPer) + ' · ' + srcs.length + ' emitter' + (srcs.length === 1 ? '' : 's'));
+        if (srcs.length && BW !== HW) { HW = 1; BW = 1; } wake(); if (srcs.length) A.log('Particle simulation: ' + W + ' × ' + H + ' cells of ' + fmtLen(mPer) + ' · ' + srcs.length + ' emitter' + (srcs.length === 1 ? '' : 's'));
         var hot = srcs.some(function (s) { return SPA[s.si].ph === 4 || (SPA[s.si].s.T || 0) > 600; }), boils = srcs.some(function (s) { return SPA[s.si].ph === 2 && SPA[s.si].s.boil; });
         if (hot && boils && HW === 1) setTimeout(function () { if (PS.active && HW === 1) A.toast('Real time: a flame takes many minutes to boil water. To see steam sooner, set Heat to ×600 on the particle bar.'); }, 1200);
         raf = requestAnimationFrame(frame);
@@ -1152,7 +1207,7 @@
     PS.stop = function () {
         if (!PS.active) return;
         PS.active = false; PS.paused = false; cancelAnimationFrame(raf); brushMode = 'off'; brush = null;
-        ty = own = T = vx = vy = life = sh = st = null; q = gm = gv = PC = reg = wB = null; bodiesL = []; img = null; PS.filled = {}; closeThermo();
+        PS.match = null; ty = own = T = vx = vy = life = sh = st = null; q = gm = gv = PC = reg = wB = null; bodiesL = []; img = null; PS.filled = {}; closeThermo();
         if (startedPhysics && A.physics.active) A.physics.stop(); startedPhysics = false;
         document.body.classList.remove('Particles_On');
         updateBar(); A.emit('psim'); A.redraw();
@@ -1173,7 +1228,10 @@
     PS.maxT = function () { var m = 0; if (!T) return 0; for (var i = 0; i < N; i++) if (ty[i] > 1 && T[i] > m) m = T[i]; return m; };
     PS.maxP = function () { var m = 0; if (!AP) return 0; for (var i = 0; i < AP.length; i++) m = Math.max(m, Math.abs(AP[i])); if (PC) for (var k = 0; k < N; k++) if (ty[k] !== 1) m = Math.max(m, Math.abs(PC[k] - 1)); return m; };
     PS.bodyForce = function () { return bodiesL.map(function (L) { return { F: L.F, n: L.n }; }); };
-    PS.setWarp = function (w) { HW = w; updateBar(); };
+    PS.setHeatView = function (on) { view.heat = !!on; wake(); };
+    PS.brushMode = function () { return brushMode; };
+    PS.setWarp = function (w) { HW = w; BW = w; updateBar(); };
+    PS.setBurn = function (w) { BW = w; HW = Math.min(10, w); };
     PS.setBrush = function (mode) { hookCanvas(); brushMode = mode; updateBar(); };
 
     // ---------- bar over the drawing ----------
@@ -1201,13 +1259,13 @@
     function warpSel() {
         var sel = A.ui.h('select', { class: 'P_Warp', title: 'Heat time: heating, cooling, melting and boiling run in real time (×1) or faster so you don’t wait minutes for water to boil. Motion stays real time.' });
         [[1, 'Heat ×1 (real time)'], [10, 'Heat ×10'], [60, 'Heat ×60 (1 min/s)'], [600, 'Heat ×600 (10 min/s)']].forEach(function (o) { var op = document.createElement('option'); op.value = o[0]; op.textContent = o[1]; sel.appendChild(op); });
-        sel.addEventListener('change', function () { HW = +sel.value; updateBar(); });
+        sel.addEventListener('change', function () { HW = BW = +sel.value; updateBar(); });
         return sel;
     }
     function fmtDur(sec) { if (sec < 60) return sec.toFixed(1) + ' s'; if (sec < 3600) return Math.floor(sec / 60) + ' min ' + Math.floor(sec % 60) + ' s'; return Math.floor(sec / 3600) + ' h ' + Math.floor(sec % 3600 / 60) + ' min'; }
     function updateBar() {
         if (!bar) return;
-        bar.hidden = !PS.active;
+        bar.hidden = !PS.active || PS.solo();
         bar.classList.toggle('Paused', PS.paused);
         bar.classList.toggle('Below', !!(A.physics && A.physics.active));
         bar.querySelector('.P_Time').textContent = (PS.paused ? 'Paused  ' : '') + PS.time.toFixed(1) + ' s' + (HW > 1 || PS.heatTime > PS.time + 0.5 ? ' · heat time ' + fmtDur(PS.heatTime) : '');
@@ -1222,19 +1280,25 @@
     }
     // pointer: readout everywhere, brushes when a tool is on
     function evWorld(e) { var cv = A.canvas, r = cv.getBoundingClientRect(), z = r.width / cv.clientWidth || 1; return A.s2w((e.clientX - r.left) / z, (e.clientY - r.top) / z); }
+    var fingers = {}, spot = function (e) { var cv = A.canvas, r = cv.getBoundingClientRect(), z = r.width / cv.clientWidth || 1; return { x: (e.clientX - r.left) / z, y: (e.clientY - r.top) / z }; };
+    function pinch() { var a = Object.keys(fingers).map(function (k) { return fingers[k]; }); return a.length === 2 ? { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2, d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) } : null; }
     function hookCanvas() {
         var cv = A.canvas; if (!cv || cv._psHooked) return; cv._psHooked = true;
-        cv.addEventListener('pointermove', function (e) { if (!PS.active) return; cursor = evWorld(e); if (brush) brush = cursor; if (brushMode !== 'off') { e.stopImmediatePropagation(); } }, true);
+        cv.addEventListener('pointermove', function (e) { if (!PS.active) return; cursor = evWorld(e); if (fingers[e.pointerId]) { var was = pinch(); fingers[e.pointerId] = spot(e); var is = pinch(); if (was && is) { A.panBy(is.x - was.x, is.y - was.y); if (was.d > 10) A.zoomAt(is.x, is.y, is.d / was.d); e.stopImmediatePropagation(); return; } } if (brush) { brush = cursor; wake(); } if (brushMode !== 'off') { A.mouse.touch = e.pointerType !== 'mouse'; A.mouse.inside = true; A.mouse.w = cursor; if (PS.resting()) A.redraw(); if (!(e.buttons & 6)) e.stopImmediatePropagation(); } }, true);
         cv.addEventListener('pointerdown', function (e) {
-            if (!PS.active || brushMode === 'off' || e.button === 1 || e.button === 2) return;
+            if (!PS.active || brushMode === 'off' || e.button === 1 || e.button === 2 || A.spaceDown || A.panMode) return;
+            if (PS.onDown && PS.onDown(brushMode, evWorld(e)) === false) return; // someone else takes this tap
+            if (e.pointerType === 'touch') { fingers[e.pointerId] = spot(e); if (pinch()) { if (brush && PS.onPinch) PS.onPinch(); brush = null; lastB = null; e.stopImmediatePropagation(); e.preventDefault(); return; } } // two fingers move the view
+            if (brushMode === 'match') { e.stopImmediatePropagation(); e.preventDefault(); return; }
+            lastB = null; wake();
             if (brushMode === 'thermo') { placeThermo(evWorld(e), e); PS.setBrush('off'); e.stopImmediatePropagation(); e.preventDefault(); return; }
             brush = evWorld(e); try { cv.setPointerCapture(e.pointerId); } catch (err) { /* ok */ } e.stopImmediatePropagation(); e.preventDefault(); }, true);
-        var end = function (e) { if (brush) { brush = null; e.stopImmediatePropagation(); } };
+        var end = function (e) { delete fingers[e.pointerId]; if (brush) { brush = null; lastB = null; e.stopImmediatePropagation(); if (PS.onUp) PS.onUp(); } };
         cv.addEventListener('pointerup', end, true); cv.addEventListener('pointercancel', end, true);
     }
     setTimeout(hookCanvas, 0); A.on('ready', hookCanvas);
     // rebuild walls when the drawing changes during the sim; follow moving bodies of the rigid-body sim
-    A.on('change', function () { if (PS.active && ty) rasterWalls(); });
+    A.on('change', function () { if (PS.active && ty && !PS.hush) { rasterWalls(); wake(); } });
     A.on('sim', function () { if (PS.active) updateBar(); });
     A.on('psim', function () { document.querySelectorAll('[data-cmd=PARTSIM]').forEach(function (b) { b.classList.toggle('On', PS.active && !PS.paused); }); });
 

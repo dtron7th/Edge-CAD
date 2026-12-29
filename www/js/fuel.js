@@ -10,6 +10,7 @@
     var burns = function (k) { return FU[k].state !== 'nuclear'; }, depthOf = function (e) { return e.fuel && e.fuel.depth > 0 ? e.fuel.depth : set().depth; };
     X.any = function () { return A.doc.ents.some(function (e) { return A.visible(e) && (isTank(e) || e.kind === 'fuelgen'); }); };
     X.clock = function () { return +P.world().fuelTime || 1; };
+    A.on('sim', function () { if (A.particleSim.active && A.particleSim.solo()) { A.particleSim.setBurn(X.clock()); A.particleSim.setHeatView(A.settings.fuelHeat); } });
     var CLOCKS = [[1, 'Real time'], [10, '10 times faster'], [60, 'A minute each second'], [600, '10 minutes each second']];
     var air = function () { var t = P.world().air; return t == null ? 20 : +t; };
 
@@ -45,6 +46,7 @@
     // ---------- running ----------
     var run = null;
     X.start = function () {
+        if (jet.on) X.pour(false); if (PS.active && PS.solo()) { if (!PS.flames()) commit(); PS.stop(); } if (A.doc.grains && !PS.active) { jet.held = { doc: A.doc, g: A.doc.grains }; begin(); }
         run = null; if (!X.any()) { arm(false); return; } var sim = L.sim(); run = { list: [], byId: {}, gens: {}, time: 0 };
         A.doc.ents.forEach(function (e) {
             if (!A.visible(e)) return; if (e.kind === 'fuelgen') { var p = L.params(e), part = sim && sim.parts.filter(function (q) { return q.e.id === e.id; })[0]; run.gens[e.id] = { e: e, part: part, V0: p.liters / 1000, V: p.liters / 1000, p: 0, burn: 0 }; return; }
@@ -52,7 +54,7 @@
             if (e.fuel.lit && burns(x.k)) { x.lit = true; x.at = x.lv.x; x.front = x.lv.W; }
         });
     };
-    X.stop = function () { run = null; arm(false); };
+    X.stop = function () { run = null; arm(false); if (jet.held) { var q = jet.held; jet.held = null; if (PS.active && PS.solo()) PS.stop(); q.doc.grains = q.g; seen = { g: null }; } }; // Stop puts back what burned while it played
     X.running = function () { return run; };
     var nameOf = function (x) { return FU[x.k].name; };
     function light(x, at) { if (x.lit || x.V <= 0) return; x.lit = true; x.at = at == null ? x.lv.x : at; x.front = Math.min(60, x.lv.W); x.hold = 0; }
@@ -72,6 +74,7 @@
             q = Math.min(q, 90000); x.flux = q; if (q > 50 || x.T > air() + 0.5) x.T = S.warm(x.k, x.T, q, air(), dt);
             if (q > 200 && x.T >= (touch ? f.flash : f.auto)) { var s = run.list.filter(function (o) { return o.lit; }).sort(function (a, b) { return gap(x, a) - gap(x, b); })[0]; light(x, s && s.lv.x < x.lv.x ? x.lv.tops[0] && x.lv.tops[0][0] : x.lv.tops.length ? x.lv.tops[x.lv.tops.length - 1][1] : null); A.toast('The fire spread to the ' + low(nameOf(x)), 'warn'); }
         });
+        if (PS.active) run.list.forEach(function (x) { if (x.lit) (x.hot || []).forEach(function (t) { PS.fireAt(t[0], t[1], x.lv.y, true); }); else if (x.V > 0 && burns(x.k) && x.lv.tops.length && PS.fireAt(x.lv.tops[0][0], x.lv.tops[x.lv.tops.length - 1][1], x.lv.y)) { x.T = Math.max(x.T, Math.min(FU[x.k].auto, x.T + 60 * h)); if (x.T >= FU[x.k].flash) { light(x); A.toast('The fire spread to the ' + low(nameOf(x)), 'warn'); } } });
         if (match.x) { var x = match.x, f = FU[x.k]; if (x.lit || x.V <= 0) match.x = null; else { x.hold = (x.hold || 0) + h; if (x.hold >= Math.max(0.25, f.light)) { light(x, match.at); A.toast(nameOf(x) + ' is burning'); match.x = null; } } }
         Object.keys(run.gens).forEach(function (id) { // a generator burns what its load asks for, plus a little to keep turning
             var g = run.gens[id], p = L.params(g.e), f = FU[p.fuel], r = g.part && L.sim() && L.sim().read(g.part), J = f.d * f.e * 1e6; if (!g.part || !r) return; g.p = g.V > 0 && !r.failed ? r.p : 0; var need = g.V > 0 ? (g.p + p.most * 0.06) / p.eff : 0; g.burn = need / J; g.V = Math.max(0, g.V - g.burn * dt); g.part.p.amps = g.V > 0 ? p.most / p.volts : 1e-6; if (!g.V && !g.dry) { g.dry = true; A.toast('The fuel generator ran out of fuel', 'warn'); }
@@ -84,13 +87,14 @@
 
     // ---------- the match ----------
     var match = { x: null, at: 0, miss: null };
-    function arm(on) { if (LIT === on) return; LIT = on; match.x = null; A.emit('sim'); A.redraw(); }
+    function arm(on) { if (LIT === on) return; LIT = on; match.x = null; if (!on && A.particleSim.active && A.particleSim.brushMode() === 'match') A.particleSim.setBrush('off'); A.emit('sim'); A.redraw(); }
     X.armed = function () { return LIT; };
     function tankAt(w, slack) { var hit = null, best = 1e18; run.list.forEach(function (x) { var p = x.lv.loop, b = area(p), s = slack || 0, on = G.pointInPoly(w, p) || (s && x.lv.tops.some(function (t) { return w.x > t[0] - s && w.x < t[1] + s && Math.abs(w.y - x.lv.y) < s; })); if (on && b < best) { best = b; hit = x; } }); return hit; }
     A.define('FUELMATCH', ['MATCH', 'IGNITE'], function () {
         if (LIT) { arm(false); return; }
-        if (!A.doc.ents.some(function (e) { return isTank(e) && A.visible(e); })) { A.toast('There is no fuel to light yet. Add some with Volume', 'warn'); return; }
-        if (!P.active) P.play(); else if (P.paused) P.pause(); if (!P.active) return; arm(true); A.toast('Tap fuel to light it. Tap Match again to put the match away');
+        X.pour(false); var tanks = A.doc.ents.some(function (e) { return isTank(e) && A.visible(e); }), loose = !!A.doc.grains || (PS.active && Object.keys(totals()).length);
+        if (!tanks && !loose) { A.toast('There is no fuel to light yet. Pour some with Volume', 'warn'); return; }
+        if (tanks) { if (!P.active) P.play(); else if (P.paused) P.pause(); if (!P.active) return; } if (loose) begin(); arm(true); if (loose) PS.setBrush('match'); A.toast('Tap fuel to light it. Tap Match again to put the match away');
     }, { instant: true, label: 'Match: light a fire' });
     var down = P.pointerDown;
     P.pointerDown = function (w) {
@@ -164,12 +168,12 @@
     }
     function stick(c, x, y, lit) { // the match itself: its head at x, y
         c.save(); c.translate(x, y); c.rotate(0.6); c.lineCap = 'round'; c.strokeStyle = '#e8cf9d'; c.lineWidth = 4; c.beginPath(); c.moveTo(0, 4); c.lineTo(0, 44); c.stroke(); c.fillStyle = '#c0392b'; c.beginPath(); c.arc(0, 2, 4.2, 0, TAU); c.fill(); c.restore();
-        if (!lit) return; var t = run.time, h = 20 + 3 * Math.sin(t * 17); [['255,120,20', 1, 0.75], ['255,220,110', 0.6, 0.95]].forEach(function (k) { c.fillStyle = 'rgba(' + k[0] + ',' + k[2] + ')'; c.beginPath(); c.moveTo(x - 6 * k[1], y); c.bezierCurveTo(x - 8 * k[1], y - h * 0.5 * k[1], x, y - h * 0.7 * k[1], x + Math.sin(t * 9) * 2, y - h * k[1]); c.bezierCurveTo(x, y - h * 0.7 * k[1], x + 8 * k[1], y - h * 0.5 * k[1], x + 6 * k[1], y); c.arc(x, y, 6 * k[1], 0, Math.PI); c.fill(); });
+        if (!lit) return; var t = performance.now() / 1000, h = 20 + 3 * Math.sin(t * 17); [['255,120,20', 1, 0.75], ['255,220,110', 0.6, 0.95]].forEach(function (k) { c.fillStyle = 'rgba(' + k[0] + ',' + k[2] + ')'; c.beginPath(); c.moveTo(x - 6 * k[1], y); c.bezierCurveTo(x - 8 * k[1], y - h * 0.5 * k[1], x, y - h * 0.7 * k[1], x + Math.sin(t * 9) * 2, y - h * k[1]); c.bezierCurveTo(x, y - h * 0.7 * k[1], x + 8 * k[1], y - h * 0.5 * k[1], x + 6 * k[1], y); c.arc(x, y, 6 * k[1], 0, Math.PI); c.fill(); });
     }
     var over = L.overlay;
     L.overlay = function (c) {
         if (!A.doc) return; if (run) { c.save(); c.setLineDash([]); run.list.filter(function (x) { return x.lit && x.V > 0; }).sort(function (a, b) { return b.H - a.H; }).forEach(function (x) { flames(c, x); c.globalAlpha = 1; }); c.restore(); }
-        over.apply(this, arguments); if (!X.any()) return; c.save(); if (!P.active) L.clearTags();
+        over.apply(this, arguments); var loose = !!A.doc.grains || (PS.active && PS.solo()); if (!X.any() && !loose) return; c.save(); if (!P.active) L.clearTags(); if (loose && A.settings.fuelRead !== false) pourLabels(c); pourCursor(c); if (PS.match) { var ms = A.w2s(PS.match); stick(c, ms.x, ms.y - 4, false); } else if (LIT && !run && A.mouse.inside && !A.mouse.touch) { var mm = A.w2s(A.mouse.w); stick(c, mm.x, mm.y, true); }
         if (A.settings.fuelRead !== false) A.doc.ents.forEach(function (e) { if (!isTank(e) || !A.visible(e)) return; var b = E.bbox(P.shown(e)), p = A.w2s({ x: (b.x1 + b.x2) / 2, y: b.y1 }); if (Math.max(b.x2 - b.x1, b.y2 - b.y1) * A.doc.view.scale < 24) return; L.tag(c, p.x, p.y + 6, X.lines(e), null); });
         if (run && A.settings.fuelHeat && run.list.some(function (x) { return x.lit; })) { var gy = 92; c.font = '11px "Segoe UI", Roboto, sans-serif'; c.textAlign = 'left'; c.textBaseline = 'middle'; RINGS.forEach(function (r, i) { c.fillStyle = 'rgb(' + r[1] + ')'; c.fillRect(12, gy + i * 16 - 4, 14, 8); c.fillStyle = '#d5dce5'; c.fillText(r[0] / 1000 + ' kW/m\u00b2, ' + r[2], 32, gy + i * 16); }); }
         if (run && LIT) { if (match.x) { var s = A.w2s({ x: match.at, y: match.x.lv.y }); stick(c, s.x, s.y - 2, true); } else if (A.mouse.inside && !A.mouse.touch) { var m = A.w2s(A.mouse.w); stick(c, m.x, m.y, true); } else if (match.miss && run.time - match.miss.t < 0.9) { var q = A.w2s(match.miss); stick(c, q.x, q.y, true); } }
@@ -209,20 +213,98 @@
         var m = h('div', { class: 'Menu Human_Menu Fuel_Menu', 'data-for': 'fuelvol' }, [h('h3', { text: 'Fuel volume' }), row('Fuel', kind), row('Amount', h('div', { class: 'Fuel_Two' }, [n, unit])), row('Depth', deep), one ? row('Fill level', h('div', { class: 'Elec_Slide' }, [range, pct])) : null, info, h('div', { class: 'Fuel_Acts' }, acts), h('p', { text: sel.length ? 'Tap Add again to put in more.' : 'Fill a shape: tap inside any closed shape. Each tap adds this much.' })].filter(Boolean)); show();
         UI.place(m, b || { left: innerWidth / 2 - 160, right: innerWidth / 2 + 160, top: 60, bottom: 60 });
     };
-    A.define('FUELVOLUME', ['VOLUME'], function () { X.panel(L.shownButton('fuelvol')); }, { instant: true, label: 'Fuel volume' });
+    A.define('FUELVOLUME', ['VOLUME', 'POUR'], function () { X.pour(!X.pouring()); }, { instant: true, label: 'Volume: pour fuel into the drawing' });
+
+    // ---------- Volume: press and hold, and fuel pours out of that spot (like Powder Game) ----------
+    // The grains move in the particle simulation (particles.js). What lies still belongs to the drawing: doc.grains, saved and undone with it.
+    var PS = A.particleSim, OTHER = [['water', 'Water'], ['sand', 'Sand']], hexed = {};
+    Object.keys(FU).forEach(function (k) {
+        var f = FU[k], gas = f.state === 'gas', clean = /blue|ghost/.test(f.look);
+        PS.define('fu_' + k, { name: f.name, c: f.color, ph: gas ? 3 : f.state === 'liquid' ? 2 : 1, rho: f.d, cp: gas ? 2000 : f.state === 'liquid' ? 2100 : f.state === 'nuclear' ? 130 : 1400, k: 0.03, alpha: gas ? 0.4 : f.state === 'liquid' ? 0.88 : 1, visc: k === 'oil6' ? 0.12 : 0, fu: k,
+            ign: f.burn ? f.auto + 273 : 0, flash: f.flash + 273, light: f.light, run: f.run || 0, rate: f.burn * (f.state === 'solid' ? 3 : 1), flame: f.look === 'ember' ? 1150 : 1350, tongue: f.look === 'ember' ? 0.14 : f.look === 'ghost' ? 0.25 : 0.5, fire: clean || f.look === 'gas' ? 'cleanfire' : 'fire', flameC: f.look === 'blue' ? '#4f8dff' : f.look === 'paleblue' ? '#5b78c8' : f.look === 'ghost' ? '#6f7bb8' : f.look === 'gas' ? '#7f9dff' : null });
+    });
+    var keyOf = function (k) { return FU[k] ? 'fu_' + k : k; }, bare = function (k) { return k.replace(/^fu_/, ''); }, label = function (k) { k = bare(k); return FU[k] ? FU[k].name : (PS.species(k) || {}).name || k; };
+    var ser = A.serialize; A.serialize = function (d) { var o = ser(d), g = (d || A.doc).grains; if (g) o.grains = g; return o; };
+    var lin = A.loadInto; A.loadInto = function (d, data) { lin(d, data); d.grains = data && data.grains && data.grains.r ? data.grains : null; };
+    var walls = function (e) { return A.visible(e) && !/^(point|joint|text|dim|hatch|elec)$/.test(e.type); };
+    X.bounds = function (res) { // where grains can be: the view, down to the ground, and wherever fuel already lies
+        var v = A.doc.view, hw = A.cw / 2 / v.scale, hh = A.ch / 2 / v.scale, g = A.doc.grains, b = { x1: v.cx - hw, x2: v.cx + hw, y1: v.cy - hh, y2: v.cy + hh * 1.15 }, lowest = Infinity;
+        if (P.world().ground) { if (P.active && P.groundY != null) lowest = P.groundY; else A.doc.ents.forEach(function (e) { if (walls(e)) lowest = Math.min(lowest, E.bbox(e).y1); }); }
+        var cs = g ? g.cs : Math.max(b.x2 - b.x1, b.y2 - b.y1) / res; if (isFinite(lowest) && lowest < b.y2 && lowest > b.y1 - hh * 2) b.y1 = lowest - cs;
+        if (g) { var most = 200000; if ((b.x2 - b.x1) * (b.y2 - b.y1) / cs / cs > most) { var k = Math.sqrt(most * cs * cs / ((b.x2 - b.x1) * (b.y2 - b.y1))), cx = Math.max(b.x1, Math.min(b.x2, g.x + g.w * cs / 2)), w = (b.x2 - b.x1) * k / 2; b.x1 = cx - w; b.x2 = cx + w; b.y2 = b.y1 + (b.y2 - b.y1) * k; }
+            b.x1 = Math.min(b.x1, g.x - 6 * cs); b.x2 = Math.max(b.x2, g.x + (g.w + 6) * cs); b.y1 = Math.min(b.y1, g.y - g.h * cs); b.y2 = Math.max(b.y2, g.y + 20 * cs);
+            b.x1 = g.x - Math.ceil((g.x - b.x1) / cs) * cs; b.y2 = g.y + Math.ceil((b.y2 - g.y) / cs) * cs; } // the same grid as before, so nothing shifts
+        else b.x1 = Math.floor(b.x1 / cs) * cs;
+        b.cs = cs; return b;
+    };
+    var seen = { g: null }; // the resting grains as a picture
+    function grid() { var g = A.doc.grains; if (!g) return null; if (seen.g === g) return seen; seen = { g: g, c: PS.decode(g), pic: null }; return seen; }
+    X.drawGrains = function (c) {
+        var s = grid(); if (!s) return; var g = s.g; if (!s.pic) { var cv = s.pic = document.createElement('canvas'); cv.width = g.w; cv.height = g.h; var x = cv.getContext('2d'), im = x.createImageData(g.w, g.h), k = g.k.map(function (n) { return PS.species(n); }); for (var i = 0; i < s.c.length; i++) { var q = s.c[i] && k[s.c[i] - 1]; if (!q) continue; var j = 0.9 + rnd(i) * 0.2; im.data[i * 4] = Math.min(255, q.col[0] * j); im.data[i * 4 + 1] = Math.min(255, q.col[1] * j); im.data[i * 4 + 2] = Math.min(255, q.col[2] * j); im.data[i * 4 + 3] = 255 * (q.alpha || 1); } x.putImageData(im, 0, 0); }
+        var p = A.w2s({ x: g.x, y: g.y }), z = g.cs * A.doc.view.scale; c.save(); c.imageSmoothingEnabled = false; c.drawImage(s.pic, p.x, p.y, g.w * z, g.h * z); c.restore();
+    };
+    X.grainsIn = function (loop) { var s = grid(); if (!s) return false; var g = s.g, i, n = s.c.length, st = Math.max(1, Math.floor(n / 4000)); for (i = 0; i < n; i += st) if (s.c[i] && G.pointInPoly({ x: g.x + (i % g.w + 0.5) * g.cs, y: g.y - (Math.floor(i / g.w) + 0.5) * g.cs }, loop)) return true; return false; };
+    function totals() { // m3 of each kind, and where it lies (drawing units)
+        var o = {}, g, c, w, h, k, i, x0, y0, cs, d = (A.doc.grains && A.doc.grains.d) || set().depth; if (PS.active) { var q = PS._dbg(), r = PS.grid(); c = q.ty; w = r.W; h = r.H; cs = r.cs; x0 = r.B.x1; y0 = r.B.y2; k = function (v) { return v > 1 && q.SPA[v].ph < 4 && !q.SPA[v].s.life ? q.KEYS[v] : null; }; }
+        else { g = grid(); if (!g) return o; c = g.c; g = g.g; w = g.w; h = g.h; cs = g.cs; x0 = g.x; y0 = g.y; k = function (v) { return v ? g.k[v - 1] : null; }; }
+        for (i = 0; i < w * h; i++) { if (!c[i]) continue; var n = k(c[i]); if (!n) continue; var t = o[n] || (o[n] = { n: 0, x: 0, low: 0 }); t.n++; t.x += i % w; t.low = Math.max(t.low, (i / w) | 0); }
+        Object.keys(o).forEach(function (n) { var t = o[n]; t.V = t.n * cs * cs * d / 1e9; t.x = x0 + (t.x / t.n + 0.5) * cs; t.y = y0 - (t.low + 1) * cs; }); return o;
+    }
+    X.totals = totals;
+    var jet = { on: false, erase: false, bar: null, at: 0, tot: {}, fire: 0, put: 0, held: null };
+    X.pouring = function () { return jet.on; };
+    function commit() { if (!PS.active) return; var g = PS.encode((A.doc.grains && A.doc.grains.d) || set().depth); if (JSON.stringify(g) === JSON.stringify(A.doc.grains || null)) return; A.doc.grains = g; seen = { g: null }; PS.hush = true; A.changed(); PS.hush = false; }
+    function begin() { if (P.world().fuelTime == null) { P.world().fuelTime = 60; A.emit('sim'); } if (!PS.active) PS.start(true); PS.setBurn(X.clock()); PS.setHeatView(A.settings.fuelHeat); return PS.active; }
+    function brushNow() { var s = set(); PS.pourKey = keyOf(s.pour || s.kind); var g = PS.grid(); PS.pourSize = Math.max(1, (s.size || 14) / A.doc.view.scale / (g.cs || 1)); if (PS.brushMode() !== (jet.erase ? 'unfuel' : 'fuel')) PS.setBrush(jet.erase ? 'unfuel' : 'fuel'); }
+    X.pour = function (on) {
+        if (on === jet.on) return; if (on && P.active) P.stop(); if (on) { arm(false); if (PS.active && !PS.solo()) PS.stop(); if (!begin()) return; jet.on = true; jet.erase = false; brushNow(); showBar(); }
+        else { jet.on = false; if (PS.active) PS.setBrush('off'); if (jet.bar) { jet.bar.remove(); jet.bar = null; } }
+        A.emit('sim'); A.redraw();
+    };
+    PS.onDown = function (mode, w) {
+        if (mode === 'match') return strike(w); if (mode !== 'fuel' && mode !== 'unfuel') return true;
+        if (!PS.covers(w)) { commit(); PS.rebuild(); PS.setBurn(X.clock()); } A.snapshot(); brushNow(); jet.put = performance.now(); jet.stroke = true; return true;
+    };
+    PS.onPinch = function () { if (!jet.stroke) return; jet.stroke = false; if (performance.now() - jet.put < 350 && !PS.flames()) { A.doc.undo.pop(); PS.reloadGrains(); } else if (!PS.flames()) commit(); }; // a second finger so soon means zoom, not pour
+    PS.onUp = function () { if (jet.stroke) { jet.stroke = false; jet.fire = PS.flames(); if (!jet.fire) commit(); } };
+    PS.onTick = function () { // twice a second: the amounts, and when all is quiet the drawing keeps what is there
+        if (!PS.active) return; var t = performance.now(), slow = t - jet.at > 400; if (!slow) return; jet.at = t; if (!PS.solo()) return; jet.tot = totals(); jet.fire = PS.flames(); if (jet.fire) jet.burnt = true; report();
+        if (!P.active && PS.resting() && !jet.done) { jet.done = true; commit(); if (!jet.on && !LIT) { PS.stop(); } } else if (!PS.resting()) jet.done = false;
+    };
+    A.on('grains', function () { seen = { g: null }; if (PS.active) PS.reloadGrains(); }); A.on('doc', function () { if (jet.on) X.pour(false); if (PS.active && PS.solo()) PS.stop(); seen = { g: null }; jet.tot = {}; });
+    A.on('psim', function () { if (!PS.active && jet.on) X.pour(false); });
+    function report() { if (!jet.bar) return; var s = set(), k = keyOf(s.pour || s.kind), t = jet.tot[k], b = jet.bar.querySelector('.Pour_Sum'); b.textContent = t ? (FU[bare(k)] ? amount(bare(k), t.V) : (A.units.imperial() ? num(t.V / 0.003785411784) + ' gal' : num(t.V * 1000) + ' L')) + ' in the drawing' : 'Press and hold to pour'; }
+    function showBar() {
+        var h = A.ui.h, s = set(), kind = h('select', { title: 'What pours out' }, S.GROUPS.map(function (g, i) { return h('optgroup', { label: g }, Object.keys(FU).filter(function (k) { return FU[k].group === i; }).map(function (k) { return h('option', { value: k, text: FU[k].name, selected: k === (s.pour || s.kind) }); })); }).concat([h('optgroup', { label: 'Other' }, OTHER.map(function (o) { return h('option', { value: o[0], text: o[1], selected: o[0] === s.pour }); }))]).concat(PS.lib().length ? [h('optgroup', { label: 'Particles in this drawing' }, PS.lib().map(function (p) { return h('option', { value: p.emitters[0].sp, text: p.name, selected: p.emitters[0].sp === s.pour }); }))] : []));
+        kind.addEventListener('change', function () { keep(FU[kind.value] ? { kind: kind.value, pour: null } : { pour: kind.value }); jet.erase = false; er.classList.remove('On'); brushNow(); report(); });
+        var size = h('input', { type: 'range', min: 4, max: 60, step: 1, value: s.size || 14, title: 'Brush size' }); size.addEventListener('input', function () { keep({ size: +size.value }); brushNow(); PS.wake(); A.redraw(); });
+        var er = h('button', { class: 'P_Tog', text: 'Erase', title: 'Press and hold to take fuel away' }); er.addEventListener('click', function () { jet.erase = !jet.erase; er.classList.toggle('On', jet.erase); brushNow(); });
+        var clear = h('button', { class: 'P_Tog', text: 'Clear', title: 'Take out all the poured fuel' }); clear.addEventListener('click', function () { if (!A.doc.grains && !Object.keys(totals()).length) return; A.snapshot(); A.doc.grains = null; seen = { g: null }; PS.rebuild(); jet.tot = {}; report(); A.changed(); });
+        var exact = h('button', { class: 'P_Tog', text: 'Exact amount\u2026', title: 'Fill a closed shape with a set amount' }); exact.addEventListener('click', function () { X.pour(false); X.panel(L.shownButton('fuelvol')); });
+        var done = h('button', { class: 'P_Tog Pour_Done', text: 'Done' }); done.addEventListener('click', function () { X.pour(false); });
+        jet.bar = h('div', { class: 'Sim_Bar Pour_Bar' }, [kind, h('span', { class: 'Pour_Dot' }), size, er, clear, exact, h('span', { class: 'Pour_Sum' }), done]); document.querySelector('#viewport').appendChild(jet.bar); jet.tot = totals(); report();
+    }
+    function strike(w) { // the match on poured fuel
+        if (run && tankAt(w, 24 / A.doc.view.scale)) return false; var hit = PS.covers(w) ? PS.wet(w, Math.max(3, Math.round(16 / A.doc.view.scale / PS.grid().cs))) : null;
+        if (!hit) { if (run) return false; A.toast('Nothing to light there. Tap some fuel'); return true; }
+        var f = FU[bare(hit.key)]; if (!hit.yes) { A.toast(f.name + ' does not burn. Its energy comes from splitting atoms: use a reactor from Nuclear parts', 'warn'); return true; }
+        if (!P.active && !PS.flames()) { commit(); A.snapshot(); } PS.match = { x: hit.x, y: hit.y, t: 0, need: Math.max(0.3, f.light) }; PS.wake(); if (f.light >= 3) A.toast(f.name + ' is slow to catch. Holding the flame on it\u2026'); return true;
+    }
+    function pourLabels(c) { var t = PS.active ? jet.tot : totals(); Object.keys(t).forEach(function (k) { var q = t[k], n = bare(k); if (q.n < 25) return; var p = A.w2s(q), w = [label(k), FU[n] ? amount(n, q.V) : A.units.imperial() ? num(q.V / 0.003785411784) + ' gal' : num(q.V * 1000) + ' L']; if (jet.fire && FU[n] && burns(n)) w[1] += ' left'; L.tag(c, p.x, p.y + 6, w, null); }); }
+    function pourCursor(c) { if (!jet.on || !A.mouse.inside) return; var m = A.w2s(A.mouse.w), s = set(), k = keyOf(s.pour || s.kind), q = PS.species(k); c.setLineDash([]); c.lineWidth = 1.5; c.strokeStyle = jet.erase ? '#ff6b6b' : 'rgba(255,255,255,0.85)'; c.beginPath(); c.arc(m.x, m.y, Math.max(3, s.size || 14), 0, TAU); c.stroke(); if (!jet.erase && q) { c.fillStyle = 'rgba(' + q.col + ',0.35)'; c.fill(); } }
 
     // ---------- the list, settings and buttons ----------
     var pic = function (k) { var f = FU[k], c = f.color, hi = 'rgba(255,255,255,0.45)'; return '<svg width="34" height="40" viewBox="0 0 34 40">' + (f.state === 'liquid' ? '<path d="M17 3C23 13 29 18 29 26a12 12 0 0 1-24 0C5 18 11 13 17 3z" fill="' + c + '" stroke="' + hi + '"/>' : f.state === 'gas' ? '<rect x="8" y="9" width="18" height="29" rx="8" fill="' + c + '" stroke="' + hi + '"/><path d="M13 9V4h8v5" fill="none" stroke="' + hi + '" stroke-width="2"/>' : f.state === 'nuclear' ? '<rect x="11" y="4" width="12" height="32" rx="3" fill="' + c + '" stroke="' + hi + '"/><path d="M11 12h12M11 20h12M11 28h12" stroke="rgba(0,0,0,0.4)"/>' : '<path d="M4 34l5-13 8-4 8 5 5 12z" fill="' + c + '" stroke="' + hi + '"/><path d="M9 21l7 5 9-4M16 26l-2 8" fill="none" stroke="' + hi + '"/>') + '</svg>'; };
-    A.define('FUELPICK', [], function (k) { if (FU[k]) keep({ kind: k }); setTimeout(function () { X.panel(L.shownButton('fuelvol')); }, 0); }, { instant: true });
+    A.define('FUELPICK', [], function (k) { if (FU[k]) keep({ kind: k, pour: null }); setTimeout(function () { X.pour(false); X.pour(true); }, 0); }, { instant: true });
     var per = function (f) { return f.e >= 1e6 ? num(f.e / 1e6) + ' TJ/kg' : f.e >= 1000 ? num(f.e / 1000) + ' GJ/kg' : num(f.e) + ' MJ/kg'; };
     A.define('FUELPARTS', ['FUEL', 'FUELS'], function () {
-        L.gallery(L.shownButton('fuelparts'), 'fuelparts', 'Fuels', 'Pick a fuel, then set how much in Volume. MJ/kg is the energy in each kilogram.', S.GROUPS.map(function (g, i) { return { name: g, items: Object.keys(FU).filter(function (k) { return FU[k].group === i; }).map(function (k) { return { cmd: 'FUELPICK', arg: k, name: FU[k].name, note: per(FU[k]) + ', ' + num(FU[k].d) + ' kg/m\u00b3', pic: pic(k) }; }) }; }).concat([{ name: 'Uses fuel', items: [{ cmd: 'ELECPLACE', arg: 'fuelgen', name: M.fuelgen.name, note: M.fuelgen.note, pic: A.elecSvg('fuelgen', 46) }] }]));
+        L.gallery(L.shownButton('fuelparts'), 'fuelparts', 'Fuels', 'Pick a fuel, then press and hold in the drawing to pour it. MJ/kg is the energy in each kilogram.', S.GROUPS.map(function (g, i) { return { name: g, items: Object.keys(FU).filter(function (k) { return FU[k].group === i; }).map(function (k) { return { cmd: 'FUELPICK', arg: k, name: FU[k].name, note: per(FU[k]) + ', ' + num(FU[k].d) + ' kg/m\u00b3', pic: pic(k) }; }) }; }).concat([{ name: 'Uses fuel', items: [{ cmd: 'ELECPLACE', arg: 'fuelgen', name: M.fuelgen.name, note: M.fuelgen.note, pic: A.elecSvg('fuelgen', 46) }] }]));
     }, { instant: true, label: 'Fuels' });
     A.define('FUELSETS', [], function () { L.gallery(L.shownButton('fuelsets'), 'fuelsets', 'Ready-made fires', 'Tap one, tap where it goes, then press Play or Match.', [{ wide: true, items: Object.keys(L.SETS).filter(function (k) { return L.SETS[k].fuel; }).map(function (k) { var s = L.SETS[k]; return { cmd: 'ELECSET', arg: k, name: s.name, note: s.note, pic: s.icon === 'fuelgen' ? A.elecSvg('fuelgen', 46) : pic(s.icon) }; }) }]); }, { instant: true, label: 'Ready-made fires' });
     var toggle = function (key, on) { return function () { A.settings[key] = on ? A.settings[key] === false : !A.settings[key]; A.saveSettings(); A.emit('sim'); A.redraw(); }; };
     A.define('FUELHEAT', [], toggle('fuelHeat'), { instant: true, label: 'Heat around a fire' }); A.define('FUELREAD', [], toggle('fuelRead', true), { instant: true, label: 'Fuel labels' });
     A.define('FUELCLOCK', [], function () { var b = document.querySelector('.Ribbon [data-cmd=FUELCLOCK]') || document.querySelector('[data-cmd=FUELCLOCK]'); if (!b) return; A.ui.menu(b, CLOCKS.map(function (c) { return { label: c[1], checked: c[0] === X.clock(), fn: function () { P.world().fuelTime = c[0]; A.emit('sim'); A.ui.renderProps(); } }; })); }, { instant: true, label: 'Burn speed' });
-    A.on('sim', function () { [['FUELMATCH', LIT], ['FUELHEAT', A.settings.fuelHeat], ['FUELREAD', A.settings.fuelRead !== false], ['FUELCLOCK', A.doc && X.clock() !== 1]].forEach(function (x) { document.querySelectorAll('[data-cmd=' + x[0] + ']').forEach(function (b) { b.classList.toggle('On', !!x[1]); }); }); });
+    A.on('sim', function () { [['FUELVOLUME', jet.on], ['FUELMATCH', LIT], ['FUELHEAT', A.settings.fuelHeat], ['FUELREAD', A.settings.fuelRead !== false], ['FUELCLOCK', A.doc && X.clock() !== 1]].forEach(function (x) { document.querySelectorAll('[data-cmd=' + x[0] + ']').forEach(function (b) { b.classList.toggle('On', !!x[1]); }); }); });
     X.setUp = function (s) { if (s.clock) { P.world().fuelTime = s.clock; A.emit('sim'); } };
     X.shapeRows = function (e, r) {
         if (!canHold(e)) return; var h = A.ui.h, f = isTank(e) && FU[e.fuel.kind], g = [], list = [['', 'None']].concat(Object.keys(FU).map(function (k) { return [k, FU[k].name]; }));
@@ -237,7 +319,7 @@
         r.group('Fuel', g);
     };
     X.info = function (e, info, p) { var f = FU[p.fuel]; info('Energy in its tank', kwh(p.liters / 1000 * f.d * f.e * 1e6)); info('Lasts at full power', p.liters > 0 ? time(p.liters / 1000 * f.d * f.e * 1e6 / (p.most * 1.06 / p.eff)) : 'empty'); };
-    X.worldRows = function (r) { if (X.any()) r.group('Fuels', [r.row('Burn speed', r.sel(CLOCKS.map(function (c) { return [String(c[0]), c[1]]; }), String(X.clock()), function (v) { P.world().fuelTime = +v; A.changed(); A.emit('sim'); }))]); };
+    X.worldRows = function (r) { if (X.any() || A.doc.grains) r.group('Fuels', [r.row('Burn speed', r.sel(CLOCKS.map(function (c) { return [String(c[0]), c[1]]; }), String(X.clock()), function (v) { P.world().fuelTime = +v; A.changed(); A.emit('sim'); }))]); };
 
     // ---------- ready-made models, in real millimetres ----------
     var fixed = { body: 'static' }, box = function (s, x, y, w, h, k, full, more) { var e = s.poly([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], { phys: fixed }); e.fuel = Object.assign({ kind: k, V: w * h * 400 / 1e9 * full, depth: 400 }, more || {}); return e; };
