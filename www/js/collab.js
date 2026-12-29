@@ -356,26 +356,27 @@
             ])]);
     };
 
-    // name tags in the drawing, like the ones in Google Docs
+    // name tags in the drawing, like the ones in Google Docs. Mine too: it follows my own cursor, where the others see it
     var drawDoc = A.draw;
     A.draw = function () {
         drawDoc();
         if (!C.project || A.doc !== C.doc || !A.canvas) return;
         var c = A.canvas.getContext('2d'), moving = false;
         C.people.forEach(function (p) {
-            var s = seen[p.id];
-            if (!s || !AC.me || p.id === AC.me.id) return;
+            var me = AC.me && p.id === AC.me.id, s = me ? cursor && { x: cursor.x, y: cursor.y, tx: cursor.x, ty: cursor.y } : seen[p.id];
+            if (!s || !AC.me) return;
             s.x += (s.tx - s.x) * 0.3; s.y += (s.ty - s.y) * 0.3;
             if (Math.hypot(s.tx - s.x, s.ty - s.y) * A.doc.view.scale > 0.4) moving = true; else { s.x = s.tx; s.y = s.ty; }
             var q = A.w2s(s);
             if (q.x < -20 || q.y < -20 || q.x > A.cw + 20 || q.y > A.ch + 20) return;
             c.save(); c.setLineDash([]); c.globalAlpha = 1;
             c.fillStyle = p.color; c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 1; c.lineJoin = 'round';
-            c.beginPath(); c.moveTo(q.x, q.y); c.lineTo(q.x + 4.5, q.y + 15); c.lineTo(q.x + 8, q.y + 8.5); c.lineTo(q.x + 15, q.y + 6); c.closePath(); c.fill(); c.stroke();
+            var cross = me && A.mouse.inside && A.settings.crosshair && !A.panMode && (!A.mouse.touch || (A.req && A.req.kind !== 'select')); // the crosshair is my arrow
+            if (!cross) { c.beginPath(); c.moveTo(q.x, q.y); c.lineTo(q.x + 4.5, q.y + 15); c.lineTo(q.x + 8, q.y + 8.5); c.lineTo(q.x + 15, q.y + 6); c.closePath(); c.fill(); c.stroke(); }
             c.font = '600 12px "Segoe UI", Roboto, sans-serif'; c.textAlign = 'left'; c.textBaseline = 'middle';
-            var w = c.measureText(p.name).width + 14;
-            c.beginPath(); if (c.roundRect) c.roundRect(q.x + 11, q.y + 13, w, 20, 5); else c.rect(q.x + 11, q.y + 13, w, 20); c.fill();
-            c.fillStyle = A.luminance(p.color) > 0.55 ? '#111' : '#fff'; c.fillText(p.name, q.x + 18, q.y + 23.5);
+            var w = c.measureText(p.name).width + 14, top = q.y + (cross ? -33 : 13); // above the crosshair: the measurements are below it
+            c.beginPath(); if (c.roundRect) c.roundRect(q.x + 11, top, w, 20, 5); else c.rect(q.x + 11, top, w, 20); c.fill();
+            c.fillStyle = A.luminance(p.color) > 0.55 ? '#111' : '#fff'; c.fillText(p.name, q.x + 18, top + 10.5);
             c.restore();
         });
         if (moving) A.redraw();
