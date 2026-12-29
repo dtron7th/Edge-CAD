@@ -39,7 +39,7 @@
         return out;
     };
     E.elecSnaps = function (e) { var t = L.terminals(e).map(function (p) { return { p: p, k: 'end' }; }); if (isWire(e)) e.pts.slice(1, -1).forEach(function (p) { t.push({ p: p, k: 'end' }); }); else t.push({ p: { x: e.p.x, y: e.p.y }, k: 'cen' }); return t; };
-    E.elecHit = function (e, q) { if (!isWire(e)) { if (G.pointInPoly(q, L.corners(e))) return 0; } var d = Infinity; E.elecPrims(e).forEach(function (p) { d = Math.min(d, G.distPrim(q, p)); }); return d; };
+    E.elecHit = function (e, q) { if (!isWire(e) && !M[e.kind].hollow) { if (G.pointInPoly(q, L.corners(e))) return 0; } var d = Infinity; E.elecPrims(e).forEach(function (p) { d = Math.min(d, G.distPrim(q, p)); }); return d; };
     L.length = function (e) { return G.polyLength(e.pts, false) / 1000; }; // m
     L.panelArea = function (e) { var p = L.params(e); return p.area > 0 ? p.area : 1.7 * e.s * e.s; };
 
@@ -252,7 +252,8 @@
         var m = M[e.kind], w = mapper(e), px = e.s * v.scale, s = q && q.s, big = Math.max(m.w, m.h) * px;
         var sc = function (x, y) { return A.w2s(w(x, y)); }, lw = Math.max(0.6, Math.min(1.6, big / 90));
         var glow = glowOf(q);
-        if (heat) { var h0 = A.w2s(e.p); halo(c, h0.x, h0.y, big * 0.75, heatColor(e.kind === 'bulb' ? Math.min(s.T, 600) : s.T), 0.6); }
+        if (heat && !m.comp) { var h0 = A.w2s(e.p); halo(c, h0.x, h0.y, big * 0.75, heatColor(e.kind === 'bulb' ? Math.min(s.T, 600) : s.T), 0.6); }
+        if (m.comp && P.active && A.settings.elecHeat && A.comp.heatOf(e)) { var ch = A.w2s(e.p); halo(c, ch.x, ch.y, big * 0.75, heatColor(A.comp.heatOf(e)), 0.6); }
         var open = e.kind === 'switch' && !(q ? q.closed : L.params(e).closed), lever = -0.5;
         m.art.forEach(function (a) {
             var f = last(a), spin = f === 'spin' && s ? s.spin : 0, cs = Math.cos(spin), sn = Math.sin(spin);
@@ -261,12 +262,13 @@
                 if (f === 'needle') { var na = (A.mag ? A.mag.needle(e) : 0) * (e.flip ? -1 : 1), nx = x * Math.cos(na) - y * Math.sin(na); y = x * Math.sin(na) + y * Math.cos(na); x = nx; }
                 if (f === 'knob') { var kn = (135 - 270 * L.params(e).wiper / 100) * Math.PI / 180, kx = x * Math.cos(kn) - (y - 8) * Math.sin(kn); y = 8 + x * Math.sin(kn) + (y - 8) * Math.cos(kn); x = kx; }
                 if (m.nuc) y = A.nuc.shift(e, a, f, y);
+                if (m.comp && f) { var cm = A.comp.move(e, f, x, y); x = cm.x; y = cm.y; }
                 if (f === 'handle' && q && !q.closed) y -= 22;
                 if (f === 'contact' && !(q && q.closed)) { var cx = x - 34, cy = y - 26; x = 34 + cx * Math.cos(0.45) - cy * Math.sin(0.45); y = 26 + cx * Math.sin(0.45) + cy * Math.cos(0.45); }
                 if (f === 'lever' && open) { var dx = x + 29, dy = y; x = -29 + dx * Math.cos(-lever) - dy * Math.sin(-lever); y = dx * Math.sin(-lever) + dy * Math.cos(-lever); }
                 return sc(x, y);
             };
-            if ((f === 'melt' && s && s.failed) || f === 'digits') return; var hot = e.kind === 'heater' && s ? Math.max(0, Math.min(1, (s.T - 600) / 500)) : 0;
+            if ((f === 'melt' && s && s.failed) || f === 'digits' || (m.comp && A.comp.hidden(e, f))) return; var hot = e.kind === 'heater' && s ? Math.max(0, Math.min(1, (s.T - 600) / 500)) : 0;
             c.strokeStyle = col; c.globalAlpha = 1; c.lineWidth = lw; c.beginPath();
             if (a[0] === 'l') {
                 for (var i = 0; i < a[1].length; i += 2) { var p = at(a[1][i], a[1][i + 1]); if (i) c.lineTo(p.x, p.y); else c.moveTo(p.x, p.y); }
@@ -280,7 +282,7 @@
                 c.closePath(); fill = a[0] === 'p' ? a[2] : a[5];
             }
             if (fill === 'breaker') fill = q && !q.closed ? '#ff453a' : '#34c759';
-            if (m.nuc) fill = A.nuc.fill(e, fill); else if (fill === 'mat') fill = A.mag.color(e); else if ((fill === 'N' || fill === 'S') && A.mag) fill = A.mag.poleColor(e, fill);
+            if (m.nuc) fill = A.nuc.fill(e, fill); else if (m.comp) fill = A.comp.fill(e, fill); else if (fill === 'mat') fill = A.mag.color(e); else if ((fill === 'N' || fill === 'S') && A.mag) fill = A.mag.poleColor(e, fill);
             if (fill === 'led') { fill = L.params(e).color; c.globalAlpha = 0.55 + 0.45 * Math.min(1, glow); }
             if (e.kind === 'bulb' && a === m.art[0]) { fill = s && s.failed ? '#4a4640' : glow > 0.02 ? rgb(mix([242, 236, 214], [255, 244, 190], Math.min(1, glow))) : fill; c.globalAlpha = s && s.failed ? 0.8 : 0.35 + 0.6 * Math.min(1, glow); }
             c.fillStyle = fill; c.fill(); c.globalAlpha = 0.8; c.strokeStyle = '#0d1014'; c.stroke(); c.globalAlpha = 1;
@@ -341,9 +343,9 @@
     }
     // 0.0215 A is 21.5 mA
     L.si = function (v, unit) {
-        var a = Math.abs(v), t = [[1e9, 'G'], [1e6, 'M'], [1e3, 'k'], [1, ''], [1e-3, 'm'], [1e-6, '\u00b5'], [1e-9, 'n'], [1e-12, 'p']];
+        var a = Math.abs(v), t = [[1e15, 'P'], [1e12, 'T'], [1e9, 'G'], [1e6, 'M'], [1e3, 'k'], [1, ''], [1e-3, 'm'], [1e-6, '\u00b5'], [1e-9, 'n'], [1e-12, 'p']];
         if (a < 1e-13) return '0 ' + unit;
-        var k = t.filter(function (x) { return a >= x[0] * 0.9995; })[0] || t[7]; return String(+(v / k[0]).toPrecision(3)) + ' ' + k[1] + unit;
+        var k = t.filter(function (x) { return a >= x[0] * 0.9995; })[0] || t[t.length - 1]; return String(+(v / k[0]).toPrecision(3)) + ' ' + k[1] + unit;
     };
     L.parse = function (text) {
         var m = /^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)\s*([GMkmunp\u00b5\u03bc]?)[A-Za-z\u03a9%\u00b0\u00b2]*\s*$/.exec(String(text)); if (!m) return NaN;
@@ -422,10 +424,11 @@
         kind = L.lastKind = M[kind] ? kind : L.lastKind || 'battery';
         var old = M[kind].mag ? A.mag.drawnAt() : M[kind].nuc ? A.nuc.drawnAt() : 1, s = A.realSize(kind) * old, scr = Math.min(A.cw || 800, A.ch || 600);
         if (old !== 1) A.toast('The ' + (M[kind].mag ? 'magnets' : 'nuclear parts') + ' in this drawing are drawn at ' + +old.toPrecision(3) + ' times real size, so this one matches them', 'warn');
+        var seat = function (q) { return M[kind].comp ? A.comp.seat(kind, q) : { x: q.x, y: q.y, rot: 0 }; }; // computer parts click into their slot
         showSize(M[kind].w * s, M[kind].h * s, 20 / scr, 56 / scr);
-        var p = await A.getPoint('Specify where the ' + M[kind].name.toLowerCase() + ' goes', { preview: function (c) { return [L.make(kind, c.x, c.y, s)]; } });
+        var p = await A.getPoint('Specify where the ' + M[kind].name.toLowerCase() + ' goes', { preview: function (c) { var q = seat(c); return [L.make(kind, q.x, q.y, s, null, q.rot)]; } });
         if (!p) return;
-        A.snapshot(); if (M[kind].mag) A.mag.firstScale(old); if (M[kind].nuc) A.nuc.firstScale(old); var e = A.add(L.make(kind, p.x, p.y, s)); setTimeout(function () { if (!A.cmd && A.byId(e.id)) A.setSel([e]); }, 0);
+        A.snapshot(); if (M[kind].mag) A.mag.firstScale(old); if (M[kind].nuc) A.nuc.firstScale(old); p = seat(p); var e = A.add(L.make(kind, p.x, p.y, s, null, p.rot)); setTimeout(function () { if (!A.cmd && A.byId(e.id)) A.setSel([e]); }, 0);
     }, { label: 'Place electrical part' });
 
     function catchEnd(p) { // a point close to a terminal or a wire goes exactly on it
@@ -546,7 +549,7 @@
         showSize(b.x2 - b.x1, b.y2 - b.y1, 0.35, 0.55);
         var p = await A.getPoint('Specify where the ' + set.name.toLowerCase() + ' goes', { preview: function (c) { return build(c); } });
         if (!p) return;
-        A.snapshot(); if (set.mag) A.mag.setScale(1); if (set.nuc) A.nuc.setUp(set); var ids = {}, list = build(p);
+        A.snapshot(); if (set.mag) A.mag.setScale(1); if (set.nuc) A.nuc.setUp(set); if (set.comp) A.comp.setUp(set); var ids = {}, list = build(p);
         var made = list.map(function (e) { var was = e.id; delete e.id; if (e.type === 'joint' && ids[e.a]) e.a = ids[e.a]; var m = A.add(e); if (was) ids[was] = m.id; return m; });
         A.toast(set.name + ' added. Press Play to run it'); setTimeout(function () { if (!A.cmd) A.setSel(made); }, 0);
     }, { label: 'Place ready-made circuit' });
@@ -573,7 +576,7 @@
         gallery(shownButton('elecparts'), 'elecparts', 'Electrical parts', 'Pick a part, then tap where it goes. Join parts with Wire.', A.ELEC_GROUPS.map(function (g) { return { name: g, items: Object.keys(M).filter(function (k) { return M[k].group === g; }).map(function (k) { return { cmd: 'ELECPLACE', arg: k, name: M[k].name, note: M[k].note, pic: A.elecSvg(k, 46) }; }) }; }));
     }, { instant: true, label: 'Electrical parts' });
     A.define('ELECSETS', [], function () {
-        gallery(shownButton('elecsets'), 'elecsets', 'Ready-made models', 'Tap one, tap where it goes, then press Play.', [{ wide: true, items: Object.keys(L.SETS).filter(function (k) { return !L.SETS[k].mag && !L.SETS[k].nuc; }).map(function (k) { var s = L.SETS[k]; return { cmd: 'ELECSET', arg: k, name: s.name, note: s.note, pic: A.elecSvg(s.icon, 46) }; }) }]);
+        gallery(shownButton('elecsets'), 'elecsets', 'Ready-made models', 'Tap one, tap where it goes, then press Play.', [{ wide: true, items: Object.keys(L.SETS).filter(function (k) { return !L.SETS[k].mag && !L.SETS[k].nuc && !L.SETS[k].comp; }).map(function (k) { var s = L.SETS[k]; return { cmd: 'ELECSET', arg: k, name: s.name, note: s.note, pic: A.elecSvg(s.icon, 46) }; }) }]);
     }, { instant: true, label: 'Ready-made electrical models' });
     L.wireButton = function () {
         var h = A.ui.h, I = window.ICONS, main = h('button', { class: 'R_Large', 'data-cmd': 'ELECWIRE', title: 'Wire  (WIRE)', html: I.elwire + '<span>Wire</span>' }), arrow = h('button', { class: 'R_Split_Arrow', title: 'Wire material', html: I.chevdown });
@@ -615,6 +618,7 @@
         if (e.kind === 'generator') { var on = L.shaftName(e); info('Turned by', on || 'its own engine'); var w = p.rpm * TAU / 60; if (!on) { info('Peak voltage', L.si(S.genK(p) * w, 'V')); if (p.output === 'ac') info('Frequency', L.si(p.rpm / 60, 'Hz')); } }
         if (m.mag && A.mag) A.mag.info(e, info, p);
         if (m.nuc) A.nuc.info(e, info, p, g, r);
+        if (m.comp) A.comp.info(e, info, p);
         if (e.kind === 'transformer') { info('Turns ratio', '1 : ' + +(p.ns / p.np).toPrecision(3)); info('120 V AC becomes', L.si(120 * p.ns / p.np, 'V')); }
         if (e.kind === 'pot') info('Pin 1 to wiper', L.si(p.ohms * p.wiper / 100, '\u03a9'));
         if (e.kind === 'heater') info('At 120 V', L.si(14400 / p.ohms, 'W'));

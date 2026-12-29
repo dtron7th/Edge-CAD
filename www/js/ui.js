@@ -264,6 +264,7 @@
             ['JOINTHINGE', 'Hinge', 'jhinge'], ['JOINTMOTOR', 'Motor', 'jmotor'], ['JOINTSPRING', 'Spring', 'jspring'], ['JOINTSLIDER', 'Slider', 'jslider'],
             ['JOINTROPE', 'Rope', 'jrope'], ['JOINTFIXATE', 'Fixate', 'jfixate'], ['JOINTGLUE', 'Glue', 'jglue'], '-',
             ['ELECPARTS', 'Electrical parts\u2026', 'elparts'], ['ELECWIRE', 'Wire', 'elwire'], ['ELECSETS', 'Ready-made electrical models\u2026', 'elsets'], '-',
+            ['COMPPARTS', 'Computer parts\u2026', 'cpparts'], ['COMPSETS', 'Ready-made computers\u2026', 'cpsets'], '-',
             ['MAGPARTS', 'Magnetic parts\u2026', 'mgparts'], ['MAGSETS', 'Ready-made magnetic models\u2026', 'mgsets'], ['MAGLINES', 'Magnetic field lines', 'mglines'], '-',
             ['NUCPARTS', 'Nuclear parts\u2026', 'ncparts'], ['NUCSETS', 'Ready-made nuclear models\u2026', 'ncsets'], ['NUCMAP', 'Radiation map', 'ncmap'], '-',
             ['PLAY', 'Play', 'play'], ['PAUSE', 'Pause', 'pause'], ['STOP', 'Stop', 'stop'], '-',
@@ -394,6 +395,11 @@
                 { custom: function () { return A.elec.wireButton(); } },
                 { custom: function () { return A.elec.button('elecsets', 'Ready-made', 'elsets', function () { A.run('ELECSETS'); }); } },
                 { col: [['ELECREAD', 'Readings', 'elread'], ['ELECHEAT', 'Heat view', 'elheat']] }
+            ] },
+            { title: 'Computing', items: [
+                { custom: function () { return A.elec.button('compparts', 'Computer parts', 'cpparts', function () { A.run('COMPPARTS'); }); } },
+                { custom: function () { return A.elec.button('compsets', 'Ready-made', 'cpsets', function () { A.run('COMPSETS'); }); } },
+                { col: [['COMPJOB', 'Workload', 'cpjob'], ['COMPFLOW', 'Data flow', 'cpflow']] }
             ] },
             { title: 'Magnetism', items: [
                 { custom: function () { return A.elec.button('magparts', 'Magnetic parts', 'mgparts', function () { A.run('MAGPARTS'); }); } },
@@ -892,6 +898,7 @@
         else if (target && PH) PH.multiRows(target, helpers);
         if (!target && PH) PH.worldRows(helpers);
         if (!target && A.elec) A.elec.worldRows(helpers);
+        if (!target && A.comp) A.comp.worldRows(helpers);
         if (!target && A.mag) A.mag.worldRows(helpers);
         if (!target && A.nuc) A.nuc.worldRows(helpers);
         if (!target && A.particleSim) A.particleSim.worldRows(helpers);

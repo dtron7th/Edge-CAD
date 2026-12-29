@@ -310,6 +310,7 @@
         if (A.elec) A.elec.start();
         if (A.mag) A.mag.start();
         if (A.nuc) A.nuc.start();
+        if (A.comp) A.comp.start();
         acc = 0; last = performance.now();
         emit();
         raf = requestAnimationFrame(frame);
@@ -323,6 +324,7 @@
         if (A.elec) A.elec.stop();
         if (A.mag) A.mag.stop();
         if (A.nuc) A.nuc.stop();
+        if (A.comp) A.comp.stop();
         emit(); A.redraw();
     };
     function emit() { A.emit('sim'); A.redraw(); }

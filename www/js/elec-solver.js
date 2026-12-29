@@ -300,7 +300,7 @@
 
         sim.steps = function (h) {
             var f = 0;
-            parts.forEach(function (q) { if (q.kind === 'generator' && !q.s.failed) f = Math.max(f, Math.abs(q.s.w) / TAU); if (q.kind === 'inverter' || ((q.kind === 'bench' || q.kind === 'turbine') && q.p.mode === 'ac')) f = Math.max(f, q.p.hz); });
+            parts.forEach(function (q) { if (q.kind === 'generator' && !q.s.failed) f = Math.max(f, Math.abs(q.s.w) / TAU); if (q.kind === 'inverter' || ((q.kind === 'bench' || q.kind === 'outlet' || q.kind === 'turbine') && q.p.mode === 'ac')) f = Math.max(f, q.p.hz); });
             return Math.max(4, Math.min(parts.length < 60 ? 128 : 64, Math.ceil(h * f * 24 / 4) * 4));
         };
         sim.step = function (h) {
@@ -393,7 +393,7 @@
                 if (s.T > s.max) fail(q, q.kind === 'wire' ? 'melted' : q.kind === 'fuse' ? 'blew' : 'burned out');
         }
         // the numbers to show: rms for alternating current
-        var swings = function () { return parts.some(function (q) { return q.kind === 'piezo' || q.kind === 'pickup' || q.kind === 'inverter' || ((q.kind === 'bench' || q.kind === 'turbine') && q.p.mode === 'ac') || (q.kind === 'generator' && q.p.output !== 'dc'); }); };
+        var swings = function () { return parts.some(function (q) { return q.kind === 'piezo' || q.kind === 'pickup' || q.kind === 'inverter' || ((q.kind === 'bench' || q.kind === 'outlet' || q.kind === 'turbine') && q.p.mode === 'ac') || (q.kind === 'generator' && q.p.output !== 'dc'); }); };
         sim.read = function (q) {
             var s = q.s, i = Math.sqrt(s.ii), v = Math.sqrt(s.vv), ac = !swings() ? false : i > 1e-9 ? Math.abs(s.ia) < 0.6 * i : Math.abs(s.va) < 0.6 * v;
             return { v: v, i: i, p: Math.abs(s.pp), used: s.pp, ac: ac, vac: swings() && Math.abs(s.va) < 0.6 * v, dir: s.ia < 0 ? -1 : 1, T: s.T, failed: s.failed };

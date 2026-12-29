@@ -56,6 +56,12 @@ Built from the document "Electricity Physics Engine Specification". It runs with
 - Parts with three or four terminals (transformer, regulator, relay...) list their `pins` in the model and are built from legs in `S.LEGS` in the solver.
 - `www/js/elec.js` is wires and connections, the link to turning objects, the readings and the ready-made models.
 
+## Computing (Physics tab)
+Computer parts at real size. It runs with Play and draws its power from the electric circuits.
+- `www/js/comp-solver.js` is the physics (chip power C·V²·f, heat, clocks, memory, storage, fans, power supply) and the workloads, with no drawing in it. The power supply and the 12 V loads are legs in `S.LEGS` of the circuit solver.
+- `www/js/comp.js` holds the parts, their slots on the motherboard (`SLOTS`), how a computer runs, the data cables, the screen and the ready-made computers.
+- A part on a motherboard is plugged into it. Drives, screens and fans find the nearest motherboard for their data. `compJob` in the physics world is the workload.
+
 ## Magnetism (Physics tab)
 Built from the document "Magnetism Physics Engine Specification". It runs with Play and works together with Electricity.
 - `www/js/mag-solver.js` is the physics (magnets, iron, coils, saturation), with no drawing in it.
