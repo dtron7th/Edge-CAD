@@ -7,7 +7,7 @@
 (function () {
     'use strict';
     var A = window.EdgeCAD, pl = window.planck, TAU = G.TAU;
-    var P = A.physics = { active: false, paused: false, time: 0 };
+    var P = A.physics = { active: false, paused: false, time: 0, runs: 0 /* counts every new set of bodies */ };
 
     // ---------- joint types ----------
     P.TYPES = {
@@ -23,7 +23,7 @@
         hinge: { collide: false },
         motor: { speed: 60, torque: 500, reverse: false, collide: false },
         spring: { stiffness: 3, damping: 0.3, length: 0, collide: true },
-        slider: { limit: false, lower: -50, upper: 50, motor: false, speed: 50, force: 500, collide: false },
+        slider: { valve: true, limit: false, lower: -50, upper: 50, motor: false, speed: 50, force: 500, collide: false },
         rope: { length: 0, collide: true },
         fixate: {},
         glue: { collide: false }
@@ -140,7 +140,7 @@
 
     function build() {
         var d = A.doc, W = P.world(d), upm = W.upm || 100, m = function (p) { return V(p.x / upm, p.y / upm); };
-        world = new pl.World({ gravity: V(0, -(+W.gravity || 0)) });
+        world = new pl.World({ gravity: V(0, -(+W.gravity || 0)) }); P.runs++;
         ground = world.createBody();
         // a part on a slider is guided by the slider: it ignores contacts that push it sideways off its line
         // (a snug piston would otherwise be squeezed by both cylinder walls and drift / tilt), but still stops at ends and floors
@@ -291,7 +291,7 @@
         if (!P.paused && world) {
             acc += dt * (+P.world().speed || 1);
             var steps = 0, h = 1 / 60;
-            while (acc >= h && steps < 8) { P.beforeStep.forEach(function (f) { try { f(h); } catch (err) { console.warn(err); } }); world.step(h, 8, 3); acc -= h; P.time += h; steps++; }
+            while (acc >= h && steps < 8) { P.beforeStep.forEach(function (f) { try { f(h); } catch (err) { console.warn(err); } }); if (P.pushed && P.pushed()) for (var s4 = 0; s4 < 4; s4++) { if (s4) P.push(); world.step(h / 4, 20, 8); } else world.step(h, 8, 3); /* gas pushes hard: small steps, or the pins would tear apart */ acc -= h; P.time += h; steps++; }
             if (steps === 8) acc = 0;
         }
         A.draw();
@@ -824,6 +824,7 @@
                 break;
             case 'slider':
                 g.push(r.row('Limits', r.sel([['0', 'Off'], ['1', 'On']], o.limit ? '1' : '0', function (v) { set('limit', v === '1'); })));
+                g.push(r.row('Steam valve', r.sel([['1', 'Automatic'], ['0', 'Off']], o.valve === false ? '0' : '1', function (v) { set('valve', v === '1'); })));
                 if (o.limit) g.push(len('Lower limit', 'lower'), len('Upper limit', 'upper'));
                 g.push(r.row('Motor', r.sel([['0', 'Off'], ['1', 'On']], o.motor ? '1' : '0', function (v) { set('motor', v === '1'); })));
                 if (o.motor) g.push(n('Speed', 'speed', 'units/s'), n('Max force', 'force', 'N', 0));

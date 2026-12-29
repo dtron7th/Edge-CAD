@@ -265,15 +265,16 @@
         if (mode === 'match') return strike(w); if (mode !== 'fuel' && mode !== 'unfuel') return true;
         if (!PS.covers(w)) { commit(); PS.rebuild(); PS.setBurn(X.clock()); } A.snapshot(); brushNow(); jet.put = performance.now(); jet.stroke = true; return true;
     };
-    PS.onChoke = function () { A.toast('The fire went out: it used up the air, and no fresh air gets in. Leave an opening to the outside, like a chimney.', 'warn'); };
+    PS.onChoke = function (p) { jet.shut = p ? { x: p.x, y: p.y, at: PS.airNear(p, 6) } : null; A.toast('The fire went out: it used up the air, and no fresh air gets in. Leave an opening to the outside, like a chimney.', 'warn'); };
+    PS.onEngine = function (more) { if (more != null) { var u1 = A.units.imperial() ? 25.4 : 10; more = Math.ceil(more / u1) * u1; } A.toast(more == null ? 'The rod is too short for this wheel to go all the way round. Make it longer, or put its pin closer to the middle of the wheel.' : 'The wheel can\u2019t go all the way round: the piston hits the end of the cylinder. Make the cylinder ' + E.len(more, 0) + (A.units.feet() ? '' : ' ' + A.units.unit()) + ' longer there, or put the rod\u2019s pin closer to the middle of the wheel.', 'warn'); };
     PS.onPinch = function () { if (!jet.stroke) return; jet.stroke = false; if (performance.now() - jet.put < 350 && !PS.flames()) { A.doc.undo.pop(); PS.reloadGrains(); } else if (!PS.flames()) commit(); }; // a second finger so soon means zoom, not pour
     PS.onUp = function () { if (jet.stroke) { jet.stroke = false; jet.fire = PS.flames(); if (!jet.fire) commit(); } };
     PS.onTick = function () { // twice a second: the amounts, and when all is quiet the drawing keeps what is there
-        if (!PS.active) return; var t = performance.now(), slow = t - jet.at > 400; if (!slow) return; jet.at = t; if (!PS.solo()) return; jet.tot = totals(); jet.fire = PS.flames(); if (jet.fire) jet.burnt = true; report();
+        if (!PS.active) return; var t = performance.now(), slow = t - jet.at > 400; if (!slow) return; jet.at = t; if (jet.shut && !PS.paused) jet.shut.at = PS.airNear(jet.shut, 6); if (!PS.solo()) return; jet.tot = totals(); jet.fire = PS.flames(); if (jet.fire) jet.burnt = true; report();
         if (!P.active && PS.resting() && !jet.done) { jet.done = true; commit(); if (!jet.on && !LIT) { PS.stop(); } } else if (!PS.resting()) jet.done = false;
     };
     A.on('grains', function () { seen = { g: null }; if (PS.active) PS.reloadGrains(); }); A.on('doc', function () { if (jet.on) X.pour(false); if (PS.active && PS.solo()) PS.stop(); seen = { g: null }; jet.tot = {}; });
-    A.on('psim', function () { if (!PS.active && jet.on) X.pour(false); });
+    A.on('psim', function () { if (!PS.active) jet.shut = null; if (!PS.active && jet.on) X.pour(false); });
     function report() { if (!jet.bar) return; var s = set(), k = keyOf(s.pour || s.kind), t = jet.tot[k], b = jet.bar.querySelector('.Pour_Sum'); b.textContent = t ? (FU[bare(k)] ? amount(bare(k), t.V) : (A.units.imperial() ? num(t.V / 0.003785411784) + ' gal' : num(t.V * 1000) + ' L')) + ' in the drawing' : 'Press and hold to pour'; }
     function showBar() {
         var h = A.ui.h, s = set(), kind = h('select', { title: 'What pours out' }, S.GROUPS.map(function (g, i) { return h('optgroup', { label: g }, Object.keys(FU).filter(function (k) { return FU[k].group === i; }).map(function (k) { return h('option', { value: k, text: FU[k].name, selected: k === (s.pour || s.kind) }); })); }).concat([h('optgroup', { label: 'Other' }, OTHER.map(function (o) { return h('option', { value: o[0], text: o[1], selected: o[0] === s.pour }); }))]).concat(PS.lib().length ? [h('optgroup', { label: 'Particles in this drawing' }, PS.lib().map(function (p) { return h('option', { value: p.emitters[0].sp, text: p.name, selected: p.emitters[0].sp === s.pour }); }))] : []));
@@ -289,9 +290,12 @@
         if (run && tankAt(w, 24 / A.doc.view.scale)) return false; var hit = PS.covers(w) ? PS.wet(w, Math.max(3, Math.round(16 / A.doc.view.scale / PS.grid().cs))) : null;
         if (!hit) { if (run) return false; A.toast('Nothing to light there. Tap some fuel'); return true; }
         var f = FU[bare(hit.key)]; if (!hit.yes) { A.toast(f.name + ' does not burn. Its energy comes from splitting atoms: use a reactor from Nuclear parts', 'warn'); return true; }
-        if (!P.active && !PS.flames()) { commit(); A.snapshot(); } PS.match = { x: hit.x, y: hit.y, t: 0, need: Math.max(0.3, f.light) }; PS.wake(); if (f.light >= 3) A.toast(f.name + ' is slow to catch. Holding the flame on it\u2026'); return true;
+        if (!P.active && !PS.flames()) { commit(); A.snapshot(); } PS.match = { x: hit.x, y: hit.y, t: 0, need: Math.max(0.3, f.light) }; PS.wake();
+        var air = PS.airNear(hit, 6); jet.shut = air && air.ox < (f.state === 'solid' ? 0.42 : 0.72) ? { x: hit.x, y: hit.y, at: air } : null;
+        if (jet.shut) A.toast('It can\u2019t catch: this space is closed and its air is used up. Open a way to the outside, like a chimney, then light it again.', 'warn'); else if (f.light >= 3) A.toast(f.name + ' is slow to catch. Holding the flame on it\u2026'); return true;
     }
-    function pourLabels(c) { var t = PS.active ? jet.tot : totals(); Object.keys(t).forEach(function (k) { var q = t[k], n = bare(k); if (q.n < 25) return; var p = A.w2s(q), w = [label(k), FU[n] ? amount(n, q.V) : A.units.imperial() ? num(q.V / 0.003785411784) + ' gal' : num(q.V * 1000) + ' L']; if (jet.fire && FU[n] && burns(n)) w[1] += ' left'; L.tag(c, p.x, p.y + 6, w, null); }); }
+    function pourLabels(c) { var no = PS.active && jet.shut && jet.shut.at; if (no && no.ox < 0.72) { var np = A.w2s(no); L.tag(c, np.x, np.y - 10, ['No air left', 'closed space'], '#ff9f0a'); }
+        var t = PS.active ? jet.tot : totals(); Object.keys(t).forEach(function (k) { var q = t[k], n = bare(k); if (q.n < 25) return; var p = A.w2s(q), w = [label(k), FU[n] ? amount(n, q.V) : A.units.imperial() ? num(q.V / 0.003785411784) + ' gal' : num(q.V * 1000) + ' L']; if (jet.fire && FU[n] && burns(n)) w[1] += ' left'; L.tag(c, p.x, p.y + 6, w, null); }); }
     function pourCursor(c) { if (!jet.on || !A.mouse.inside) return; var m = A.w2s(A.mouse.w), s = set(), k = keyOf(s.pour || s.kind), q = PS.species(k); c.setLineDash([]); c.lineWidth = 1.5; c.strokeStyle = jet.erase ? '#ff6b6b' : 'rgba(255,255,255,0.85)'; c.beginPath(); c.arc(m.x, m.y, Math.max(3, s.size || 14), 0, TAU); c.stroke(); if (!jet.erase && q) { c.fillStyle = 'rgba(' + q.col + ',0.35)'; c.fill(); } }
 
     // ---------- the list, settings and buttons ----------
