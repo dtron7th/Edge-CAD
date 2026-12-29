@@ -1152,3 +1152,20 @@ button.People_Who:hover { background: var(--panel2); }
 .Market_Offer { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .Market_Web { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
 .Market button:disabled { opacity: 0.45; }
+
+/* ---------- Convert to physics model ---------- */
+.Modal.Convert { width: min(980px, calc(100vw / var(--z) - 30px)); height: min(760px, calc(100vh / var(--z) - 30px)); padding: 0; gap: 0; overflow: hidden; }
+.Convert .Market_Find input[type=text] { height: 100%; padding: 0; border: 0; background: none; }
+.Convert_List { flex: 1; min-height: 0; overflow: auto; padding: 4px 16px 16px; }
+.Convert_List h3 { padding: 12px 0 0; }
+.Convert_List h4 { padding: 10px 0 6px; font-size: 12px; font-weight: 500; color: var(--text-dim); }
+.Convert_Grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; }
+.Convert .Human_Card { font-size: 12px; justify-content: space-between; min-height: 92px; }
+.Convert .Human_Card.On { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.Convert_Foot { flex-shrink: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--border); }
+.Convert_About { display: flex; flex-direction: column; gap: 3px; min-height: 58px; font-size: 12px; line-height: 1.4; }
+.Convert_About b { font-size: 13px; font-weight: 600; }
+.Convert_About small { font-size: 12px; color: var(--text-dim); }
+.Convert_Acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.Convert_Gap { flex: 1; }
+.Convert .Button:disabled { opacity: 0.45; }

@@ -185,6 +185,7 @@ window.ICONS = (function () {
         pdynamic: s('<circle class="a" cx="12" cy="8" r="5"/><path d="M12 15v6M9 18l3 3 3-3"/>'),
         pstatic: s('<rect class="a" x="5" y="5" width="14" height="10" rx="1"/><path d="M3 19h18M6 19l-2 2M11 19l-2 2M16 19l-2 2M21 19l-2 2"/>'),
         pnone: s('<circle cx="12" cy="12" r="8"/><path class="r" d="M6.5 17.5l11-11"/>'),
+        toparts: s('<rect x="2.500" y="4" width="8" height="8" rx="1" stroke-dasharray="2.500 1.800"/><path class="a" d="M13 8h4.500V13M15.200 11l2.300 2.300 2.300-2.300"/><path class="y" d="M18.500 14.500 15 19h4l-1.500 3.500"/>'),
         group: s('<rect x="2.5" y="2.5" width="19" height="19" rx="1.5" stroke-dasharray="3 2"/><circle class="a" cx="9" cy="9" r="3.5"/><rect class="a" x="11" y="12" width="7" height="6"/>'),
         ungroup: s('<rect x="2.5" y="2.5" width="9" height="9" rx="1" stroke-dasharray="3 2"/><rect x="12.5" y="12.5" width="9" height="9" rx="1" stroke-dasharray="3 2"/><circle class="a" cx="7" cy="7" r="2.3"/><rect class="a" x="14.8" y="14.8" width="4.4" height="4.4"/>'),
         groupedit: s('<rect x="2.5" y="2.5" width="15" height="15" rx="1.5" stroke-dasharray="3 2"/><circle class="a" cx="8" cy="8" r="2.8"/><path class="y" d="M13 21l1-3.5 6-6 2.5 2.5-6 6z"/>'),

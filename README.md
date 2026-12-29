@@ -56,6 +56,10 @@ Built from the document "Electricity Physics Engine Specification". It runs with
 - Parts with three or four terminals (transformer, regulator, relay...) list their `pins` in the model and are built from legs in `S.LEGS` in the solver.
 - `www/js/elec.js` is wires and connections, the link to turning objects, the readings and the ready-made models.
 
+## Convert to physics model (right-click menu)
+- `www/js/convert.js` turns a group of drawn objects into a part of the Physics tab. The part keeps the drawing in `e.look`, and `e.fx`, `e.fy` stretch the preset (its terminals and outline) to the box of the drawing. Use `L.map(e)` for places on a part, never `e.s` alone, so converted parts work too.
+- A new section of parts is added to `X.SECTIONS` there.
+
 ## Estimated cost and Market (left bar)
 - `www/js/cost-data.js` holds the starting prices (typical US retail, with the date) for materials, parts, wires and joints. Never add a part number there that was not checked.
 - `www/js/cost.js` counts the drawing, shows the Cost panel and the Market window, and searches online prices through Xuan AI (`A.ai.lookup`, Pro key). Only links and prices the search returned are kept, for two weeks, on the device.

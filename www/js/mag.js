@@ -85,7 +85,7 @@
             if (!type) return;
             // blocks: the piece cut up along its long side, so big plates can be magnetic in one place only
             var u, ww, hh, mid, area, D = depthOf(e);
-            if (k) { var md = M[e.kind]; u = e.rot || 0; ww = (k === 'core' ? 30 : md.w) * e.s / Z; hh = md.h * e.s / Z; mid = rel(e.p); area = md.solid === 'round' ? Math.PI * ww * ww / 4 : ww * hh; }
+            if (k) { var md = M[e.kind]; u = e.rot || 0; ww = (k === 'core' ? 30 : md.w) * e.s * (e.fx || 1) / Z; hh = md.h * e.s * (e.fy || 1) / Z; mid = rel(e.p); area = md.solid === 'round' ? Math.PI * ww * hh / 4 : ww * hh; }
             else {
                 var pts = E.loop(e); if (!pts) return; u = e.magn.axis || 0; var c = Math.cos(-u), s = Math.sin(-u), x1 = 1e18, x2 = -1e18, y1 = 1e18, y2 = -1e18;
                 pts.forEach(function (p) { var x = p.x * c - p.y * s, y = p.x * s + p.y * c; x1 = Math.min(x1, x); x2 = Math.max(x2, x); y1 = Math.min(y1, y); y2 = Math.max(y2, y); });

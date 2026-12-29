@@ -246,6 +246,7 @@
                 case 'hatch': e.loops.forEach(function (lp) { poly(e, lp, true); }); break;
                 case 'elec':
                     if (e.pts) { poly(e, e.pts, false); break; }
+                    if (e.look) { A.elec.lookEnts(e).forEach(emit); break; }
                     E.prims(e).forEach(function (p) { if (p.t === 'seg') line(e, p.a, p.b); else { w(0, 'CIRCLE'); common(e); w(10, num(p.cx)); w(20, num(p.cy)); w(30, 0); w(40, num(p.r)); } }); break;
             }
         };
