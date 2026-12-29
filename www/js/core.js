@@ -398,8 +398,14 @@
         if (App.doc && App.doc.needsExtents) { App.doc.needsExtents = false; App.zoomExtents(); }
         App.draw();
     };
+    // the frame counter in the status bar: pictures drawn in a second, while something moves
+    var fpsN = 0, fpsAt = 0, fpsOff = null;
+    function countFrame() {
+        var t = performance.now(), el = document.getElementById('fps'); if (!el) return; if (!fpsOff) { fpsAt = t; fpsN = 0; fpsOff = setInterval(function () { if (performance.now() - App.fpsLast < 700) return; clearInterval(fpsOff); fpsOff = null; el.textContent = 'FPS \u2013'; el.className = 'Status_Item Status_Fps'; App.fps = 0; }, 350); }
+        App.fpsLast = t; fpsN++; if (t - fpsAt < 500) return; App.fps = Math.round((fpsN - 1) * 1000 / (t - fpsAt)); fpsAt = t; fpsN = 1; el.textContent = App.fps + ' FPS'; el.className = 'Status_Item Status_Fps ' + (App.fps >= 40 ? 'Good' : App.fps >= 25 ? 'Fair' : 'Slow');
+    }
     App.redraw = function () {
-        if (!raf) raf = requestAnimationFrame(function () { raf = 0; App.draw(); });
+        if (!raf) raf = requestAnimationFrame(function () { raf = 0; App.draw(); countFrame(); });
     };
 
     function hatchSpacing(e) { return 3 * (e.scale || 1); }

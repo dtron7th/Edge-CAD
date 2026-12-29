@@ -208,6 +208,10 @@ select { background: var(--panel); border: 1px solid var(--border); border-radiu
 .Status_Item { padding: 0 8px; white-space: nowrap; }
 .Status_Model { font-weight: 700; letter-spacing: 0.05em; color: var(--text); background: var(--panel2); border-radius: 4px; height: 20px; display: flex; align-items: center; font-size: 11px; }
 .Status_Coords { font-family: var(--mono); min-width: 170px; }
+.Status_Fps { font-family: var(--mono); min-width: 62px; font-variant-numeric: tabular-nums; }
+.Status_Fps.Good { color: #4cd964; }
+.Status_Fps.Fair { color: #ffb347; }
+.Status_Fps.Slow { color: #ff6b6b; }
 .Status_Toggle { height: 24px; min-width: 30px; padding: 0 6px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; color: var(--text-dim); font-size: 11px; font-weight: 600; }
 .Status_Toggle .ic { width: 16px; height: 16px; stroke: var(--text-dim); }
 .Status_Toggle.On { color: var(--icon-accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }

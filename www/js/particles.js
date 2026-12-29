@@ -454,7 +454,7 @@
     var KT = new Float32Array(256), GF = new Uint8Array(256), PHA = new Uint8Array(256), CC = new Float64Array(256), CPN = new Float64Array(256);
     var qr; // latent heat already turned into released vapour (J)
     var q, gm, gv, PC, reg, wB, VOL = 1e-6, NAIR = 4e-5, RG = 8.314, HW = 1, BW = 1 /* how fast fuel burns away; heat itself is sped up less, or it would run off and put the fire out */, bodiesL = [], stack = null, rN = [], rI = [], rOpen = [], rGv = [], rGv2 = [];
-    var KEYS = [], IDX = {}, SPA = [], MODS = [], RX = null, srcs = [], img = null, off = null, offE = null, offP = null, raf = 0, last = 0, acc = 0, frameN = 0;
+    var KEYS = [], IDX = {}, SPA = [], MODS = [], RX = null, srcs = [], img = null, off = null, offP = null, raf = 0, last = 0, acc = 0, frameN = 0;
     var view = { emission: true, pressure: true, heat: false }, brush = null, brushMode = 'off', cursor = null;
     PS.active = false; PS.paused = false; PS.time = 0; PS.filled = {};
     function simBounds() {
@@ -641,8 +641,8 @@
         KEYS = []; IDX = {}; SPA = []; MODS = []; flameMods = {}; // the colors of flames are numbered anew each time
         spIndex('air'); spIndex('wall'); // 0 = air, 1 = drawing walls
         img = new ImageData(W, H); off = document.createElement('canvas'); off.width = W; off.height = H;
-        offE = document.createElement('canvas'); offE.width = W; offE.height = H;
         offP = document.createElement('canvas'); offP.width = Aw; offP.height = Ah;
+        full = true; newGrid = true; heatN = heatDt = reactDt = 0; seen32 = null;
         rasterWalls();
         placeGrains();
         // emitters
@@ -738,7 +738,7 @@
     var free = [], rise = 25, band = 0, out = 0, flow1 = 25, soloNow = false, FREE = 5000, EDGE = 9;
     function edgesOpen() { return soloNow || (A.settings.pEdges || 'open') === 'open'; } // poured fuel is never in a closed box
     function letGo(i, x, y) {
-        var P = SPA[ty[i]], gas = P.ph >= 3; if (free.length < FREE) { var m = own[i] ? MODS[own[i] - 1] : null, c = m && m.c0 ? hex(m.c0) : own[i] && srcCol[own[i]] ? srcCol[own[i]] : P.col, L = P.ph === 4 ? Math.max(0.15, life[i]) : gas ? 5 + Math.random() * 5 : 6, up = P.rho < 1.204;
+        var P = SPA[ty[i]], gas = P.ph >= 3; if (free.length < (load > 1 ? 1500 : FREE)) { var m = own[i] ? MODS[own[i] - 1] : null, c = m && m.c0 ? hex(m.c0) : own[i] && srcCol[own[i]] ? srcCol[own[i]] : P.col, L = P.ph === 4 ? Math.max(0.15, life[i]) : gas ? (load > 1 ? 2.5 + Math.random() * 2.5 : 5 + Math.random() * 5) : 6, up = P.rho < 1.204;
             free.push({ x: B.x1 + (x + 0.5) * cs, y: B.y2 - (y + 0.5) * cs, vx: clamp(vx[i], -6, 6) * cs, vy: gas && up ? rise * (0.75 + Math.random() * 0.5) * cs : -vy[i] * cs, t: 0, L: L, s: cs, c: c, a: P.ph === 4 ? 0.9 : P.alpha, g: gas ? (up ? 0 : -2) : -(A.physics ? A.physics.world().gravity : 9.81) / mPer, gas: gas, w: Math.random() * TAU }); }
         ty[i] = 0; own[i] = 0; if (gas) { gm[i] = 293.15 / Math.max(50, T[i]); gv[i] = 0; }
     }
@@ -748,8 +748,9 @@
         free.length = n;
     }
     function drawFree(c) {
-        if (!free.length) return; var z = A.doc.view.scale; c.save();
-        free.forEach(function (f) { var p = A.w2s(f), w = Math.max(1, f.s * z), k = f.gas ? 1 - f.t / f.L : 1; if (p.x < -w || p.y < -w || p.x > A.cw + w || p.y > A.ch + w) return; c.globalAlpha = f.a * k; c.fillStyle = 'rgb(' + (f.c[0] | 0) + ',' + (f.c[1] | 0) + ',' + (f.c[2] | 0) + ')'; c.fillRect(p.x - w / 2, p.y - w / 2, w, w); }); c.restore();
+        if (!free.length) return; var z = A.doc.view.scale, sets = {}, n, key; c.save();
+        for (n = 0; n < free.length; n++) { var f = free[n], p = A.w2s(f), w = Math.max(1, f.s * z), k = Math.ceil((f.gas ? 1 - f.t / f.L : 1) * f.a * 10); if (k < 1 || p.x < -w || p.y < -w || p.x > A.cw + w || p.y > A.ch + w) continue; key = f.c + '/' + k; (sets[key] || (sets[key] = { c: f.c, a: k / 10, p: [] })).p.push(p.x - w / 2, p.y - w / 2, w); }
+        for (key in sets) { var q = sets[key]; c.globalAlpha = q.a; c.fillStyle = 'rgb(' + (q.c[0] | 0) + ',' + (q.c[1] | 0) + ',' + (q.c[2] | 0) + ')'; c.beginPath(); for (n = 0; n < q.p.length; n += 3) c.rect(q.p[n], q.p[n + 1], q.p[n + 2], q.p[n + 2]); c.fill(); } c.restore();
     }
     PS.free = function () { return [free.length, +rise.toFixed(1)]; };
     // ---------- one step ----------
@@ -759,14 +760,18 @@
         if (bodiesL.length && A.physics && A.physics.active) { moveBodyWalls(); if (frameN % 6 === 0) coarseWalls(); }
         emit(dt);
         var gC = (A.physics ? A.physics.world().gravity : 9.81) / mPer, vmax = 4 / dt, rhoAir = 1.204;
-        var dirL = stamp & 1;
+        var dirL = stamp & 1, isOpen = edgesOpen(); ranges();
         for (var y = H - 1; y >= 0; y--) {
-            for (var xi = 0; xi < W; xi++) {
-                var x = dirL ? xi : W - 1 - xi, i = x + y * W, t = ty[i];
+            for (var xi = 0, xa = RA[y], xb = RB[y], xn = xb - xa; xi <= xn; xi++) {
+                var x = dirL ? xa + xi : xb - xi, i = x + y * W, t = ty[i];
                 if (t < 2 || st[i] === stamp) continue;
                 var P = SPA[t], ph = P.ph;
                 if (ph === 0) continue;
-                if (ph >= 3 && edgesOpen()) { if (y < EDGE && P.rho < 1.204) { out++; letGo(i, x, y); continue; } if (x < 2 || x > W - 3) { letGo(i, x, y); continue; } if (y > EDGE + 3 && y < EDGE + 20 && P.rho < 1.204) { band++; } }
+                if (ph <= 2 && !own[i] && !(life[i] > 0) && x > 0 && y > 0 && x + 1 < W && y + 1 < H) { // deep inside its own kind: nowhere to go, so nothing to work out
+                    var uD = ty[i + W], uU = ty[i - W], uL = ty[i - 1], uR = ty[i + 1], uA = ty[i + W - 1], uB = ty[i + W + 1];
+                    if ((uD === t || uD === 1) && (uU === t || uU === 1) && (uL === t || uL === 1) && (uR === t || uR === 1) && (uA === t || uA === 1) && (uB === t || uB === 1)) { vx[i] = 0; vy[i] = 0; continue; }
+                }
+                if (ph >= 3 && isOpen) { if (y < EDGE && P.rho < 1.204) { out++; letGo(i, x, y); continue; } if (x < 2 || x > W - 3) { letGo(i, x, y); continue; } if (y > EDGE + 3 && y < EDGE + 20 && P.rho < 1.204) { band++; } }
                 // lifetime
                 if (life[i] > 0) { life[i] -= dt; if (life[i] <= 0) { var s0 = P.s; if (s0.dieTo && Math.random() < (s0.dieP || 1)) { ty[i] = spIndex(s0.dieTo); var s1 = S[s0.dieTo]; life[i] = s1.life ? s1.life[0] + Math.random() * (s1.life[1] - s1.life[0]) : 0; own[i] = 0; } else { ty[i] = 0; own[i] = 0; } continue; } }
                 var m = own[i] ? MODS[own[i] - 1] : null;
@@ -801,7 +806,7 @@
                     var tx = x + Math.round(tfx * k / steps), tyy = y + Math.round(tfy * k / steps); // one cell at a time, never skipping a wall
                     if (tx === cxp && tyy === cyp) continue;
                     if (tx < 0 || tx >= W || tyy < 0 || tyy >= H) { // left the sim box
-                        if (edgesOpen()) { letGo(cur, cxp, cyp); moved = true; cur = -1; } break;
+                        if (isOpen) { letGo(cur, cxp, cyp); moved = true; cur = -1; } break;
                     }
                     var j = tx + tyy * W;
                     if (canEnter(t, j, tyy - cyp)) { swap(cur, j); cur = j; cxp = tx; cyp = tyy; moved = true; }
@@ -815,7 +820,7 @@
         if (band > 12 && out) flow1 += (out / dt / (band / 16) - flow1) * 0.03; if (flow1) rise = clamp(flow1, 6, 60); band = out = 0; // how fast gas really climbs: how many leave each second for how many there are in a row
         drift(dt);
         thermo(dt);
-        air(dt);
+        if (load < 2 || frameN % 2) air(dt);
         regions();
         bodyForces();
     }
@@ -860,13 +865,29 @@
         t = q[i]; q[i] = q[j]; q[j] = t; t = qr[i]; qr[i] = qr[j]; qr[j] = t; t = gm[i]; gm[i] = gm[j]; gm[j] = t; t = gv[i]; gv[i] = gv[j]; gv[j] = t; t = PC[i]; PC[i] = PC[j]; PC[j] = t;
         st[j] = stamp;
     }
+    // ---------- speed: only look where something is ----------
+    // RA..RB: the cells of a row that have particles in them. HA..HB: where it is warmer or cooler than the room (or damp). TA..TB: both with a margin, for heat
+    var RA, RB, HA, HB, TA, TB, full = true, lastAmb = 0, heatN = 0, heatDt = 0, reactDt = 0, load = 0, msStep = 4, msDraw = 4;
+    function ranges() {
+        if (!RA || RA.length !== H) { RA = new Int32Array(H); RB = new Int32Array(H); HA = new Int32Array(H); HB = new Int32Array(H); TA = new Int32Array(H); TB = new Int32Array(H); full = true; }
+        for (var y = 0; y < H; y++) { var o = y * W, a = 0, b = W - 1; while (a < W && ty[o + a] < 2) a++; if (a < W) while (ty[o + b] < 2) b--; else b = -1; RA[y] = a; RB[y] = b; }
+    }
+    function warmRanges() {
+        var amb = A.settings.pAmb || T0; if (amb !== lastAmb || brush) full = true; lastAmb = amb; if (!RA || RA.length !== H) ranges();
+        for (var y = 0; y < H; y++) { if (full) { TA[y] = 0; TB[y] = W - 1; continue; } var a = W, b = -1; for (var k = Math.max(0, y - 2); k <= y + 2 && k < H; k++) { if (RA[k] < a) a = RA[k]; if (RB[k] > b) b = RB[k]; if (HA[k] < a) a = HA[k]; if (HB[k] > b) b = HB[k]; } TA[y] = b < 0 ? W : Math.max(0, a - 2); TB[y] = b < 0 ? -1 : Math.min(W - 1, b + 2); }
+        full = false;
+    }
     // ---------- heat, phase changes, burning, reactions ----------
     function capOf(i) { var P = SPA[ty[i]]; return P.gas ? Math.max(1e-7, gm[i] * NAIR * P.cpm) : P.C; }
     function tBoil(P, p) { var s = P.s; if (!s.boil) return 0; if (!P.Lv) return s.boil; return 1 / (1 / s.boil - RG * Math.log(clamp(p, 0.02, 200)) / (P.Lv * P.M)); } // Clausius–Clapeyron
     function pSat(T) { return Math.exp(2.257e6 * 0.018 / RG * (1 / 373.15 - 1 / Math.max(200, T))); } // water vapour pressure (atm)
-    function thermo(dt0) {
-        var dt = dt0 * HW, amb = A.settings.pAmb || T0, s2 = mPer * mPer, hGas = 10 * s2, hFire = 120 * s2, conv = Math.min(1, 0.03 * HW), gconv = Math.min(1, 0.12 * HW);
-        for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+    function thermo(dt0) { // heat spreads in every second or third step (with the time of all of them), reactions run in every step
+        reactDt += dt0; heatN++; heatDt += dt0; if (load > 1 && !bodiesL.length && frameN % 2) return; dt0 = reactDt; reactDt = 0; // a slow device does two steps' worth at once
+        warmRanges(); if (bodiesL.length || heatN >= (load > 1 ? 4 : 2)) { spreadHeat(heatDt, heatN); heatN = 0; heatDt = 0; } react(dt0);
+    }
+    function spreadHeat(dt0, times) {
+        var dt = dt0 * HW, s2 = mPer * mPer, hGas = 10 * s2, hFire = 120 * s2, conv = Math.min(1, 0.03 * HW * times), gconv = Math.min(1, 0.12 * HW * times);
+        for (var y = 0; y < H; y++) for (var x = TA[y], xe = TB[y]; x <= xe; x++) {
             var i = x + y * W, ti = ty[i], gi = GF[ti], ki = KT[ti], fi = PHA[ti] === 4, Ci = fi ? 1e9 : gi ? Math.max(1e-7, gm[i] * CPN[ti]) : CC[ti];
             for (var d = 0; d < 2; d++) {
                 var j = d ? (y + 1 < H ? i + W : -1) : (x + 1 < W ? i + 1 : -1); if (j < 0) continue;
@@ -892,7 +913,11 @@
                 if (jy >= 0 && GF[ty[jy]] && gm[jy] > 0) { var fy = 0.08 * (gv[i] / gm[i] - gv[jy] / gm[jy]) * Math.min(gm[i], gm[jy]) + 0.02 * gv[i]; if (fy > gv[i]) fy = gv[i]; if (fy < -gv[jy]) fy = -gv[jy]; gv[i] -= fy; gv[jy] += fy; }
             }
         }
-        for (var i2 = 0; i2 < N; i2++) {
+    }
+    function react(dt0) {
+        var dt = dt0 * HW, amb = A.settings.pAmb || T0, s2 = mPer * mPer, hGas = 10 * s2;
+        for (var row = 0; row < H; row++) { HA[row] = W; HB[row] = -1; for (var i2 = row * W + TA[row], ie2 = row * W + TB[row]; i2 <= ie2; i2++) {
+            var dH = T[i2] - amb; if (dH > 1.5 || dH < -1.5 || gv[i2] > 1e-5) { var hx = i2 - row * W; if (hx < HA[row]) HA[row] = hx; HB[row] = hx; }
             var t = ty[i2]; if (t === 1) { if (reg[i2] === -2) T[i2] += (amb - T[i2]) * Math.min(0.5, 2 * hGas * dt / capOf(i2)); continue; }
             var Ti = T[i2];
             if (t === 0 && gv[i2] <= 1e-6) { // plain air: only cools toward the room if it is open to it
@@ -947,11 +972,12 @@
             // neighbour reaction
             var x0 = i2 % W, y0 = (i2 / W) | 0, rnd = (Math.random() * 4) | 0, j3 = rnd === 0 ? (x0 + 1 < W ? i2 + 1 : -1) : rnd === 1 ? (x0 > 0 ? i2 - 1 : -1) : rnd === 2 ? (y0 + 1 < H ? i2 + W : -1) : (y0 > 0 ? i2 - W : -1);
             if (j3 >= 0 && t > 1) { var fn = RX[t * 256 + ty[j3]]; if (fn) fn(i2, j3); }
-        }
+        } }
     }
     // ---------- gas pressure: each connected pocket of gas has one pressure (sound is much faster than anything we draw) ----------
+    var newGrid = true;
     function regions() {
-        if (frameN % 2 === 1 && !bodiesL.length) return; // 30 times a second is plenty, except when gas pushes moving parts (no delay then)
+        if (!bodiesL.length && frameN % (soloNow ? (load ? 30 : 12) : load > 1 ? 6 : 2) && !newGrid) return; newGrid = false; // 30 times a second is plenty, except when gas pushes moving parts (no delay then)
         var open = edgesOpen(), nr = 0;
         reg.fill(-1);
         rN.length = 0; rI.length = 0; rOpen.length = 0; rGv.length = 0; rGv2.length = 0;
@@ -1087,12 +1113,13 @@
             AU[a] = clamp((AU[a] + (pl - pr) * KP / dt * 0.02) * 0.985, -VM, VM);
             AV[a] = clamp((AV[a] + (pu - pd) * KP / dt * 0.02) * 0.985, -VM, VM);
         }
+        var spill = edgesOpen() ? 0.8 : 0.996;
         for (var y2 = 0; y2 < Ah; y2++) for (var x2 = 0; x2 < Aw; x2++) {
             var b = x2 + y2 * Aw; if (AWall[b]) { AP[b] *= 0.9; continue; }
             var ul = x2 > 0 ? AU[b - 1] : AU[b], ur = x2 + 1 < Aw ? AU[b + 1] : AU[b], vu = y2 > 0 ? AV[b - Aw] : AV[b], vd = y2 + 1 < Ah ? AV[b + Aw] : AV[b];
             AP[b] -= ((ur - ul) + (vd - vu)) * KD * dt * 0.5;
             var edge = x2 === 0 || y2 === 0 || x2 === Aw - 1 || y2 === Ah - 1;
-            AP[b] *= edge && edgesOpen() ? 0.8 : 0.996; // pressure escapes to the atmosphere
+            AP[b] *= edge ? spill : 0.996; // pressure escapes to the atmosphere
         }
         if (frameN % 2 === 0) for (var k = Aw + 1; k < n - Aw - 1; k++) if (!AWall[k]) AP[k] = AP[k] * 0.8 + (AP[k - 1] + AP[k + 1] + AP[k - Aw] + AP[k + Aw]) * 0.05;
     }
@@ -1130,67 +1157,62 @@
         var t = clamp((Tk - 700) / 2300, 0, 1.4);
         return [255 * clamp(t * 2.4, 0, 1), 255 * clamp((t - 0.2) * 1.5, 0, 1), 255 * clamp((t - 0.55) * 1.6, 0, 1)];
     }
+    var BBT = [], HCT = [], seen32 = null, glow = null; // colors of heat, looked up instead of worked out for every cell
+    for (var bt = 0; bt < 500; bt++) { BBT.push(bb(bt * 10)); HCT.push(heatCol(bt * 10)); }
+    var hot10 = function (l, t) { t = (t / 10) | 0; return l[t < 0 ? 0 : t > 499 ? 499 : t]; }, rgbOf = {}, col3 = function (c) { return rgbOf[c] || (rgbOf[c] = hex(c)); };
     PS.draw = function (c) {
         if (!PS.active || !img) { if (A.fuel && A.doc.grains) A.fuel.drawGrains(c); return; }
-        var d = img.data, pd = null; hot = false;
-        var ctxE = offE.getContext('2d'), ie = ctxE.createImageData(W, H), de = ie.data;
-        for (var i = 0; i < N; i++) {
-            var t = ty[i], o = i * 4, Tk = T[i];
-            if (t < 2) {
-                d[o + 3] = 0;
-                if (view.heat && t === 0 && Math.abs(Tk - (A.settings.pAmb || T0)) > 4) { var hc = heatCol(Tk); d[o] = hc[0]; d[o + 1] = hc[1]; d[o + 2] = hc[2]; d[o + 3] = 90; }
-            } else {
-                var P = SPA[t], col = P.col, m = own[i] ? MODS[own[i] - 1] : null, r0 = col[0], g0 = col[1], b0 = col[2];
-                if (m && m.c0) {
-                    var a0 = hex(m.c0), a1 = hex(m.c1 || m.c0), f = m.life ? clamp(1 - life[i] / Math.max(0.05, m.life), 0, 1) : 0;
-                    r0 = a0[0] + (a1[0] - a0[0]) * f; g0 = a0[1] + (a1[1] - a0[1]) * f; b0 = a0[2] + (a1[2] - a0[2]) * f;
-                } else if (own[i] && srcCol[own[i]]) { var sc = srcCol[own[i]]; r0 = sc[0]; g0 = sc[1]; b0 = sc[2]; }
-                if (P.s.tint) { /* keeps its own color */ } else if (P.ph === 4) { var f2 = P.s.life ? clamp(life[i] / P.s.life[1], 0, 1) : 1, fc = bb(Tk); r0 = r0 * 0.4 + fc[0] * 0.6; g0 = g0 * 0.4 + fc[1] * 0.6; b0 = b0 * 0.4 + fc[2] * 0.6; }
-                else if (Tk > 900) { var h2 = bb(Tk), w = clamp((Tk - 900) / 900, 0, 0.85); r0 += (h2[0] - r0) * w; g0 += (h2[1] - g0) * w; b0 += (h2[2] - b0) * w; }
-                var jitter = 0.9 + (sh[i] / 255) * 0.2;
-                d[o] = clamp(r0 * jitter, 0, 255); d[o + 1] = clamp(g0 * jitter, 0, 255); d[o + 2] = clamp(b0 * jitter, 0, 255);
-                d[o + 3] = P.ph === 4 ? 255 * clamp(life[i] / 0.4 + 0.3, 0.3, 1) : P.alpha * 255;
-                if (view.heat) { var hc2 = heatCol(Tk); d[o] = hc2[0]; d[o + 1] = hc2[1]; d[o + 2] = hc2[2]; d[o + 3] = 255; }
+        var d0 = performance.now(), amb = A.settings.pAmb || T0, x1 = W, y1 = H, x2 = -1, y2 = -1, x, y, i, k; if (!TA || TA.length !== H) { ranges(); warmRanges(); full = true; }
+        for (y = 0; y < H; y++) { var ra = view.heat ? TA[y] : Math.max(0, Math.min(RA[y], TA[y])), rb = view.heat ? TB[y] : Math.max(RB[y], TB[y]); if (rb < ra) continue; if (ra < x1) x1 = ra; if (rb > x2) x2 = rb; if (y < y1) y1 = y; y2 = y; }
+        if (!seen32) seen32 = { b: new Uint32Array(img.data.buffer), x1: 0, y1: 0, x2: W - 1, y2: H - 1 };
+        var b32 = seen32.b, u1 = Math.min(x1, seen32.x1), v1 = Math.min(y1, seen32.y1), u2 = Math.max(x2, seen32.x2), v2 = Math.max(y2, seen32.y2); // what was drawn last time has to be wiped too
+        var gW = Math.ceil(W / 4), gH = Math.ceil(H / 4), lit = false, glowing = view.emission; if (glowing) { if (!glow || glow.w !== gW || glow.h !== gH) { glow = { w: gW, h: gH, a: new Float32Array(gW * gH * 3), b: new Float32Array(gW * gH * 3), cv: document.createElement('canvas') }; glow.cv.width = gW; glow.cv.height = gH; glow.im = new ImageData(gW, gH); } glow.a.fill(0); }
+        for (y = v1; y <= v2; y++) { b32.fill(0, y * W + u1, y * W + u2 + 1); if (y < y1 || y > y2) continue; for (x = x1; x <= x2; x++) {
+            i = y * W + x; var t = ty[i], Tk = T[i]; if (t < 2 && Tk < 650 && Tk >= 258 && !view.heat) continue; var tint = null;
+            if (t < 2) { if (view.heat && t === 0 && Math.abs(Tk - amb) > 4) { var hc = hot10(HCT, Tk); b32[i] = 90 << 24 | hc[2] << 16 | hc[1] << 8 | hc[0]; } }
+            else {
+                var P = SPA[t], ph = P.ph, m = own[i] ? MODS[own[i] - 1] : null, q0 = P.col, r0, g0, b0, al;
+                if (view.heat) { q0 = hot10(HCT, Tk); b32[i] = 255 << 24 | q0[2] << 16 | q0[1] << 8 | q0[0]; }
+                else {
+                    if (m && m.c0) { q0 = col3(m.c0); if (m.c1 && m.c1 !== m.c0) { var a1 = col3(m.c1), f = m.life ? clamp(1 - life[i] / Math.max(0.05, m.life), 0, 1) : 0; q0 = [q0[0] + (a1[0] - q0[0]) * f, q0[1] + (a1[1] - q0[1]) * f, q0[2] + (a1[2] - q0[2]) * f]; } } else if (own[i] && srcCol[own[i]]) q0 = srcCol[own[i]];
+                    r0 = q0[0]; g0 = q0[1]; b0 = q0[2];
+                    if (P.s.tint) tint = q0; else if (ph === 4) { var fc = hot10(BBT, Tk); r0 = r0 * 0.4 + fc[0] * 0.6; g0 = g0 * 0.4 + fc[1] * 0.6; b0 = b0 * 0.4 + fc[2] * 0.6; } else if (Tk > 900) { var h2 = hot10(BBT, Tk), w = Math.min(0.85, (Tk - 900) / 900); r0 += (h2[0] - r0) * w; g0 += (h2[1] - g0) * w; b0 += (h2[2] - b0) * w; }
+                    k = 0.9 + sh[i] / 1275; r0 *= k; g0 *= k; b0 *= k; al = ph === 4 ? 255 * clamp(life[i] / 0.4 + 0.3, 0.3, 1) : P.alpha * 255;
+                    b32[i] = al << 24 | (b0 > 255 ? 255 : b0) << 16 | (g0 > 255 ? 255 : g0) << 8 | (r0 > 255 ? 255 : r0);
+                }
             }
-            // emission: glow of hot things, frost glow of cold things
-            if (view.emission && t !== 1) {
-                if (Tk > 650) { hot = true; var e2 = t > 1 && SPA[t].s.tint ? (own[i] && MODS[own[i] - 1].c0 ? hex(MODS[own[i] - 1].c0) : SPA[t].col) : bb(Tk + 300), k2 = clamp((Tk - 650) / 900, 0, 1); de[o] = e2[0]; de[o + 1] = e2[1]; de[o + 2] = e2[2]; de[o + 3] = 255 * k2; }
-                else if (Tk < 258 && t > 1) { hot = true; var k3 = clamp((258 - Tk) / 60, 0, 1); de[o] = 175; de[o + 1] = 225; de[o + 2] = 255; de[o + 3] = 200 * k3; }
+            if (glowing && t !== 1) { // hot things glow, cold things have a frosty shine
+                var e2, k2; if (Tk > 650) { e2 = tint || hot10(BBT, Tk + 300); k2 = (Tk - 650) / 900; if (k2 > 1) k2 = 1; } else if (Tk < 258 && t > 1) { e2 = FROST; k2 = Math.min(1, (258 - Tk) / 60) * 0.8; } else continue;
+                lit = true; k = ((y >> 2) * gW + (x >> 2)) * 3; glow.a[k] += e2[0] * k2; glow.a[k + 1] += e2[1] * k2; glow.a[k + 2] += e2[2] * k2;
             }
-        }
-        off.getContext('2d').putImageData(img, 0, 0);
-        if (view.emission) ctxE.putImageData(ie, 0, 0);
-        var tl = A.w2s({ x: B.x1, y: B.y2 }), wpx = W * cs * A.doc.view.scale, hpx = H * cs * A.doc.view.scale;
+        } }
+        seen32.x1 = x1; seen32.y1 = y1; seen32.x2 = x2; seen32.y2 = y2;
+        if (u2 >= u1 && v2 >= v1) off.getContext('2d').putImageData(img, 0, 0, u1, v1, u2 - u1 + 1, v2 - v1 + 1);
+        var z = cs * A.doc.view.scale, tl = A.w2s({ x: B.x1, y: B.y2 });
         c.save();
         // pressure (gases, steam, explosions): red = higher, blue = lower than the room
-        if (view.pressure) {
-            var pc = offP.getContext('2d'), ip = pc.createImageData(Aw, Ah), dp = ip.data, any = false;
+        if (view.pressure && load < 2) {
+            var ip = PS._ip && PS._ip.width === Aw && PS._ip.height === Ah ? PS._ip : (PS._ip = new ImageData(Aw, Ah)), dp = ip.data, any = false; dp.fill(0);
             for (var ay = 0; ay < Ah; ay++) for (var ax = 0; ax < Aw; ax++) {
                 var a = ax + ay * Aw, ci = Math.min(H - 1, ay * AF + 1) * W + Math.min(W - 1, ax * AF + 1), p = AP[a] + (ty[ci] !== 1 ? PC[ci] - 1 : 0);
                 if (Math.abs(p) < 0.01) continue; any = true; var oo = a * 4;
                 if (p > 0) { dp[oo] = 255; dp[oo + 1] = 120 + clamp(60 - p * 20, 0, 60); dp[oo + 2] = 40; } else { dp[oo] = 60; dp[oo + 1] = 140; dp[oo + 2] = 255; }
                 dp[oo + 3] = 255 * clamp(0.08 + Math.abs(p) * 0.1, 0, 0.35);
             }
-            if (any) { pc.putImageData(ip, 0, 0); c.imageSmoothingEnabled = true; c.drawImage(offP, tl.x, tl.y, Aw * AF * cs * A.doc.view.scale, Ah * AF * cs * A.doc.view.scale); }
+            if (any) { offP.getContext('2d').putImageData(ip, 0, 0); c.imageSmoothingEnabled = true; c.drawImage(offP, tl.x, tl.y, Aw * AF * z, Ah * AF * z); }
         }
         c.imageSmoothingEnabled = false;
-        c.drawImage(off, tl.x, tl.y, wpx, hpx);
-        if (view.emission && hot) {
-            // blur on small grid-sized canvases, then scale up smoothly (fast on tablets)
-            if (!offB1) { offB1 = document.createElement('canvas'); offB2 = document.createElement('canvas'); }
-            if (offB1.width !== W) { offB1.width = W; offB1.height = H; offB2.width = Math.ceil(W / 3); offB2.height = Math.ceil(H / 3); }
-            var b1 = offB1.getContext('2d'), b2 = offB2.getContext('2d');
-            b1.clearRect(0, 0, W, H); b1.filter = 'blur(1.5px)'; b1.drawImage(offE, 0, 0); b1.filter = 'none';
-            b2.clearRect(0, 0, offB2.width, offB2.height); b2.filter = 'blur(2px)'; b2.drawImage(offE, 0, 0, offB2.width, offB2.height); b2.filter = 'none';
-            c.globalCompositeOperation = 'lighter'; c.imageSmoothingEnabled = true;
-            c.globalAlpha = 0.9; c.drawImage(offB1, tl.x, tl.y, wpx, hpx);
-            c.globalAlpha = 0.75; c.drawImage(offB2, tl.x, tl.y, wpx, hpx);
+        if (x2 >= x1) c.drawImage(off, x1, y1, x2 - x1 + 1, y2 - y1 + 1, tl.x + x1 * z, tl.y + y1 * z, (x2 - x1 + 1) * z, (y2 - y1 + 1) * z);
+        if (lit) { // the glow is worked out on a grid 16 times smaller, softened there and stretched
+            var ga = glow.a, gb = glow.b, gx, gy, q; for (gy = 0; gy < gH; gy++) for (gx = 0; gx < gW; gx++) for (q = 0; q < 3; q++) { k = (gy * gW + gx) * 3 + q; gb[k] = ga[k] * 0.4 + ((gx ? ga[k - 3] : 0) + (gx + 1 < gW ? ga[k + 3] : 0)) * 0.3; }
+            var gd = glow.im.data; for (gy = 0; gy < gH; gy++) for (gx = 0; gx < gW; gx++) { var o4 = (gy * gW + gx) * 4, top = 0; for (q = 0; q < 3; q++) { k = (gy * gW + gx) * 3 + q; var v = (gb[k] * 0.4 + ((gy ? gb[k - gW * 3] : 0) + (gy + 1 < gH ? gb[k + gW * 3] : 0)) * 0.3) / 9; gd[o4 + q] = v; if (v > top) top = v; } gd[o4 + 3] = top > 0.5 ? 255 : 0; }
+            glow.cv.getContext('2d').putImageData(glow.im, 0, 0); c.globalCompositeOperation = 'lighter'; c.imageSmoothingEnabled = true; c.globalAlpha = 0.85; c.drawImage(glow.cv, tl.x, tl.y, gW * 4 * z, gH * 4 * z);
         }
         c.restore();
         drawFree(c);
-        PS.drawThermoPin(c);
+        PS.drawThermoPin(c); msDraw += (performance.now() - d0 - msDraw) * 0.1;
     };
-    var srcCol = {}, offB1 = null, offB2 = null, hot = false;
+    var srcCol = {}, FROST = [175, 225, 255];
     function heatCol(Tk) { var t = clamp((Tk - 200) / 1400, 0, 1); var stops = [[40, 60, 220], [40, 200, 230], [80, 220, 80], [250, 220, 40], [250, 90, 30], [255, 255, 255]]; var f = t * (stops.length - 1), k = Math.min(stops.length - 2, f | 0), u = f - k; return [stops[k][0] + (stops[k + 1][0] - stops[k][0]) * u, stops[k][1] + (stops[k + 1][1] - stops[k][1]) * u, stops[k][2] + (stops[k + 1][2] - stops[k][2]) * u]; }
 
     // ---------- run ----------
@@ -1200,14 +1222,18 @@
         if (!PS.paused) {
             acc += dt; var h = 1 / 60, n = 0;
             if (PS.resting()) acc = 0;
-            while (acc >= h && n < 2) { rest(); applyBrush(h); step(h); PS.time += h; PS.heatTime += h * HW; acc -= h; n++; frameN++; }
-            if (n === 2) acc = 0;
+            var t0 = performance.now(), most = acc > h * 2 && msStep * 3 + msDraw < 14 ? 3 : msStep * 2 + msDraw < 19 ? 2 : 1; // smooth pictures come first: a second step only when there is time for it
+            while (acc >= h && n < most) { rest(); applyBrush(h); step(h); PS.time += h; PS.heatTime += h * HW; acc -= h; n++; frameN++; }
+            if (n === most) acc = Math.min(acc, h * 0.9); if (n) msStep += ((performance.now() - t0) / n - msStep) * 0.1; pace(now);
         }
         if (PS.onTick) PS.onTick(); if (!PS.active) return;
         if (PS.resting()) { raf = requestAnimationFrame(frame); return; }
-        updateBar(); A.redraw();
+        if (frameN % 6 < 2) updateBar(); A.redraw();
         raf = requestAnimationFrame(frame);
     }
+    // when a device cannot keep up: less often heat, then no pressure colors and thinner smoke. It goes back up when there is room
+    var paceAt = 0, paceN = 0; function pace(now) { paceN++; if (!paceAt || now - paceAt > 4000) { paceAt = now; paceN = 0; return; } if (now - paceAt < 1200) return; var f = paceN * 1000 / (now - paceAt); paceAt = now; paceN = 0; if (f < 45 && load < 2) load++; else if (f > 56 && load && msStep + msDraw < 7) load--; }
+    PS.speed = function () { return { load: load, step: +msStep.toFixed(2), draw: +msDraw.toFixed(2) }; };
     var startedPhysics = false;
     PS.start = function (pour) {
         if (PS.active) { if (PS.paused) { PS.paused = false; last = performance.now(); updateBar(); } return; }
