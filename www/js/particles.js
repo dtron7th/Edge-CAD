@@ -589,7 +589,7 @@
             }
             entLines(PH && PH.active ? PH.shown(e) : e, 0);
         });
-        if ((A.settings.pEdges || 'open') === 'walls') { for (var x = 0; x < W; x++) for (var y = 0; y < H; y++) if (x === 0 || y === 0 || x === W - 1 || y === H - 1) { ty[x + y * W] = 1; gm[x + y * W] = 0; } }
+        if (!edgesOpen()) { for (var x = 0; x < W; x++) for (var y = 0; y < H; y++) if (x === 0 || y === 0 || x === W - 1 || y === H - 1) { ty[x + y * W] = 1; gm[x + y * W] = 0; } }
         else if (A.physics && A.physics.world().ground) { for (var x2 = 0; x2 < W; x2++) { ty[x2 + (H - 1) * W] = 1; gm[x2 + (H - 1) * W] = 0; } } // the ground
         moveBodyWalls();
         coarseWalls();
@@ -629,7 +629,7 @@
         if (gm && (ty[i] === 0 || SPA[ty[i]].gas)) gm[i] += p * 2;
     }
     function build() {
-        var solo = !A.doc.ents.some(PS.isEmitter); B = solo && A.fuel ? A.fuel.bounds(RES[A.settings.pRes || 'med']) : simBounds();
+        var solo = soloNow = !A.doc.ents.some(PS.isEmitter); B = solo && A.fuel ? A.fuel.bounds(RES[A.settings.pRes || 'med']) : simBounds();
         var res = RES[A.settings.pRes || 'med'], bw = B.x2 - B.x1, bh = B.y2 - B.y1;
         cs = B.cs || Math.max(bw, bh) / res; W = Math.max(8, Math.ceil(bw / cs)); H = Math.max(8, Math.ceil(bh / cs)); N = W * H;
         mPer = cs / (A.physics ? A.physics.world().upm || 100 : 100);
@@ -705,7 +705,7 @@
     };
     // when nothing moves or burns any more the simulation rests, so an idle drawing costs nothing
     var still = 0, lastSum = 0; function wake() { still = 0; } PS.wake = wake; PS.resting = function () { return still > 90; };
-    function rest() { if (srcs.length || brush || PS.match || (A.physics && A.physics.active)) { still = 0; return; } if (frameN % 15) return; var s = 0, n = 0, hotN = 0; for (var i = 0; i < N; i++) { var t = ty[i]; if (t < 2) continue; if (SPA[t].gas) { hotN += SPA[t].ph === 4 || SPA[t].s.life ? 1 : 0; if (SPA[t].s.fu) hotN += 0; n++; } else { s += (i / W) | 0; n++; if (T[i] > 420) hotN++; } } still = hotN || Math.abs(s - lastSum) > Math.max(1, n * 0.0015) ? 0 : still + 15; lastSum = s; }
+    function rest() { if (srcs.length || brush || PS.match || free.length || (A.physics && A.physics.active)) { still = 0; return; } if (frameN % 15) return; var s = 0, n = 0, hotN = 0; for (var i = 0; i < N; i++) { var t = ty[i]; if (t < 2) continue; if (SPA[t].gas) { hotN += SPA[t].ph === 4 || SPA[t].s.life ? 1 : 0; if (SPA[t].s.fu) hotN += 0; n++; } else { s += (i / W) | 0; n++; if (T[i] > 420) hotN++; } } still = hotN || Math.abs(s - lastSum) > Math.max(1, n * 0.0015) ? 0 : still + 15; lastSum = s; }
     function emit(dt) {
         srcs.forEach(function (src) {
             if (src.left <= 0) return;
@@ -733,6 +733,25 @@
             }
         });
     }
+    // ---------- no roof: what leaves the grid flies on by itself, over the rest of the drawing ----------
+    // The air stands still at the edges of the grid, so gases are let go a little before them, at the speed they had on the way up.
+    var free = [], rise = 25, band = 0, out = 0, flow1 = 25, soloNow = false, FREE = 5000, EDGE = 9;
+    function edgesOpen() { return soloNow || (A.settings.pEdges || 'open') === 'open'; } // poured fuel is never in a closed box
+    function letGo(i, x, y) {
+        var P = SPA[ty[i]], gas = P.ph >= 3; if (free.length < FREE) { var m = own[i] ? MODS[own[i] - 1] : null, c = m && m.c0 ? hex(m.c0) : own[i] && srcCol[own[i]] ? srcCol[own[i]] : P.col, L = P.ph === 4 ? Math.max(0.15, life[i]) : gas ? 5 + Math.random() * 5 : 6, up = P.rho < 1.204;
+            free.push({ x: B.x1 + (x + 0.5) * cs, y: B.y2 - (y + 0.5) * cs, vx: clamp(vx[i], -6, 6) * cs, vy: gas && up ? rise * (0.75 + Math.random() * 0.5) * cs : -vy[i] * cs, t: 0, L: L, s: cs, c: c, a: P.ph === 4 ? 0.9 : P.alpha, g: gas ? (up ? 0 : -2) : -(A.physics ? A.physics.world().gravity : 9.81) / mPer, gas: gas, w: Math.random() * TAU }); }
+        ty[i] = 0; own[i] = 0; if (gas) { gm[i] = 293.15 / Math.max(50, T[i]); gv[i] = 0; }
+    }
+    function drift(dt) {
+        if (!free.length) return; var floor = A.physics && A.physics.world().ground ? B.y1 + cs : -Infinity, n = 0;
+        for (var k = 0; k < free.length; k++) { var f = free[k]; f.t += dt; if (f.t >= f.L) continue; f.vy += f.g * f.s * dt; if (f.gas) { f.vx += (Math.sin(f.t * 1.7 + f.w) * 5 * f.s - f.vx) * dt; f.vy *= 1 - 0.12 * dt; } f.x += f.vx * dt; f.y += f.vy * dt; if (f.y < floor) { if (!f.gas) continue; f.y = floor; f.vy = 0; } free[n++] = f; }
+        free.length = n;
+    }
+    function drawFree(c) {
+        if (!free.length) return; var z = A.doc.view.scale; c.save();
+        free.forEach(function (f) { var p = A.w2s(f), w = Math.max(1, f.s * z), k = f.gas ? 1 - f.t / f.L : 1; if (p.x < -w || p.y < -w || p.x > A.cw + w || p.y > A.ch + w) return; c.globalAlpha = f.a * k; c.fillStyle = 'rgb(' + (f.c[0] | 0) + ',' + (f.c[1] | 0) + ',' + (f.c[2] | 0) + ')'; c.fillRect(p.x - w / 2, p.y - w / 2, w, w); }); c.restore();
+    }
+    PS.free = function () { return [free.length, +rise.toFixed(1)]; };
     // ---------- one step ----------
     var G_M = 9.81;
     function step(dt) {
@@ -747,6 +766,7 @@
                 if (t < 2 || st[i] === stamp) continue;
                 var P = SPA[t], ph = P.ph;
                 if (ph === 0) continue;
+                if (ph >= 3 && edgesOpen()) { if (y < EDGE && P.rho < 1.204) { out++; letGo(i, x, y); continue; } if (x < 2 || x > W - 3) { letGo(i, x, y); continue; } if (y > EDGE + 3 && y < EDGE + 20 && P.rho < 1.204) { band++; } }
                 // lifetime
                 if (life[i] > 0) { life[i] -= dt; if (life[i] <= 0) { var s0 = P.s; if (s0.dieTo && Math.random() < (s0.dieP || 1)) { ty[i] = spIndex(s0.dieTo); var s1 = S[s0.dieTo]; life[i] = s1.life ? s1.life[0] + Math.random() * (s1.life[1] - s1.life[0]) : 0; own[i] = 0; } else { ty[i] = 0; own[i] = 0; } continue; } }
                 var m = own[i] ? MODS[own[i] - 1] : null;
@@ -781,7 +801,7 @@
                     var tx = x + Math.round(tfx * k / steps), tyy = y + Math.round(tfy * k / steps); // one cell at a time, never skipping a wall
                     if (tx === cxp && tyy === cyp) continue;
                     if (tx < 0 || tx >= W || tyy < 0 || tyy >= H) { // left the sim box
-                        if ((A.settings.pEdges || 'open') === 'open') { ty[cur] = 0; own[cur] = 0; moved = true; cur = -1; } break;
+                        if (edgesOpen()) { letGo(cur, cxp, cyp); moved = true; cur = -1; } break;
                     }
                     var j = tx + tyy * W;
                     if (canEnter(t, j, tyy - cyp)) { swap(cur, j); cur = j; cxp = tx; cyp = tyy; moved = true; }
@@ -792,6 +812,8 @@
                 st[cur] = stamp;
             }
         }
+        if (band > 12 && out) flow1 += (out / dt / (band / 16) - flow1) * 0.03; if (flow1) rise = clamp(flow1, 6, 60); band = out = 0; // how fast gas really climbs: how many leave each second for how many there are in a row
+        drift(dt);
         thermo(dt);
         air(dt);
         regions();
@@ -930,7 +952,7 @@
     // ---------- gas pressure: each connected pocket of gas has one pressure (sound is much faster than anything we draw) ----------
     function regions() {
         if (frameN % 2 === 1 && !bodiesL.length) return; // 30 times a second is plenty, except when gas pushes moving parts (no delay then)
-        var open = (A.settings.pEdges || 'open') === 'open', nr = 0;
+        var open = edgesOpen(), nr = 0;
         reg.fill(-1);
         rN.length = 0; rI.length = 0; rOpen.length = 0; rGv.length = 0; rGv2.length = 0;
         for (var i = 0; i < N; i++) {
@@ -1070,7 +1092,7 @@
             var ul = x2 > 0 ? AU[b - 1] : AU[b], ur = x2 + 1 < Aw ? AU[b + 1] : AU[b], vu = y2 > 0 ? AV[b - Aw] : AV[b], vd = y2 + 1 < Ah ? AV[b + Aw] : AV[b];
             AP[b] -= ((ur - ul) + (vd - vu)) * KD * dt * 0.5;
             var edge = x2 === 0 || y2 === 0 || x2 === Aw - 1 || y2 === Ah - 1;
-            AP[b] *= edge && (A.settings.pEdges || 'open') === 'open' ? 0.8 : 0.996; // pressure escapes to the atmosphere
+            AP[b] *= edge && edgesOpen() ? 0.8 : 0.996; // pressure escapes to the atmosphere
         }
         if (frameN % 2 === 0) for (var k = Aw + 1; k < n - Aw - 1; k++) if (!AWall[k]) AP[k] = AP[k] * 0.8 + (AP[k - 1] + AP[k + 1] + AP[k - Aw] + AP[k + Aw]) * 0.05;
     }
@@ -1165,6 +1187,7 @@
             c.globalAlpha = 0.75; c.drawImage(offB2, tl.x, tl.y, wpx, hpx);
         }
         c.restore();
+        drawFree(c);
         PS.drawThermoPin(c);
     };
     var srcCol = {}, offB1 = null, offB2 = null, hot = false;
@@ -1209,7 +1232,7 @@
     PS.stop = function () {
         if (!PS.active) return;
         PS.active = false; PS.paused = false; cancelAnimationFrame(raf); brushMode = 'off'; brush = null;
-        PS.match = null; ty = own = T = vx = vy = life = sh = st = null; q = gm = gv = PC = reg = wB = null; bodiesL = []; img = null; PS.filled = {}; closeThermo();
+        PS.match = null; free = []; rise = 25; ty = own = T = vx = vy = life = sh = st = null; q = gm = gv = PC = reg = wB = null; bodiesL = []; img = null; PS.filled = {}; closeThermo();
         if (startedPhysics && A.physics.active) A.physics.stop(); startedPhysics = false;
         document.body.classList.remove('Particles_On');
         updateBar(); A.emit('psim'); A.redraw();
