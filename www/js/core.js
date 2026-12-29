@@ -213,8 +213,10 @@
         return App.groupMembers(gid).length === sel.length ? App.group(gid) : null;
     };
     App.selected = function () { return App.doc.sel.map(App.byId).filter(Boolean); };
-    App.setSel = function (list) { App.doc.sel = list.map(function (e) { return e.id; }); App.emit('sel'); App.redraw(); };
-    App.clearSel = function () { if (App.doc.sel.length) { App.doc.sel = []; App.emit('sel'); App.redraw(); } };
+    App.setSel = function (list) { App.doc.sel = list.map(function (e) { return e.id; }); App.hold(list); App.emit('sel'); App.redraw(); };
+    // what the running tool is working on: drawn in green until the tool is done
+    App.hold = function (list) { if (App.cmd) { App.cmd.held = list && list.length ? list.map(function (e) { return e.id; }) : null; App.redraw(); } };
+    App.clearSel = function () { App.hold(null); if (App.doc.sel.length) { App.doc.sel = []; App.emit('sel'); App.redraw(); } };
 
     var sessionTimer = null;
     App.changed = function () {
@@ -685,9 +687,11 @@
         c.fillStyle = App.css['--canvas'] || '#1b1f26';
         c.fillRect(0, 0, App.cw, App.ch);
         if (App.settings.grid) drawGrid(c);
-        var selIds = {};
+        var selIds = {}, held = {}; // held: what the tool that is running works on
         d.sel.forEach(function (id) { selIds[id] = true; });
-        if (App.req && App.req.kind === 'select') App.req.picked.forEach(function (e) { selIds[e.id] = true; });
+        if (App.cmd && App.cmd.held) App.cmd.held.forEach(function (id) { selIds[id] = held[id] = true; });
+        if (App.req && App.req.kind === 'select') App.req.picked.forEach(function (e) { selIds[e.id] = held[e.id] = true; });
+        var toolCol = App.lightCanvas ? '#12a150' : '#2ee66b', selCol = function (e) { return held[e.id] ? toolCol : App.css['--select']; };
         var PH = App.physics, sim = PH && PH.active;
         if (sim) PH.drawGround(c);
         if (App.fuel) App.fuel.under(c); if (App.exo) App.exo.under(c); if (App.nuc) App.nuc.under(c); // radiation map, steam pipes
@@ -714,8 +718,8 @@
         // selection
         var sel = d.ents.filter(function (e) { return selIds[e.id]; });
         sel.forEach(function (e) {
-            c.globalAlpha = 0.35; App.drawEntity(c, e, { color: App.css['--select'], widen: 4, noDash: true });
-            c.globalAlpha = 1; App.drawEntity(c, e, { color: App.css['--select'], dash: [6, 4] });
+            c.globalAlpha = 0.35; App.drawEntity(c, e, { color: selCol(e), widen: 4, noDash: true });
+            c.globalAlpha = 1; App.drawEntity(c, e, { color: selCol(e), dash: [6, 4] });
         });
         // dashed box around each fully selected group (like AutoCAD's group bounding box)
         if (d.groups && d.groups.length && sel.length) {
@@ -724,9 +728,9 @@
                 if (!mem.length || !mem.every(function (e) { return selIds[e.id]; })) return;
                 var b = App.extents(mem); if (!b) return;
                 var p1 = App.w2s({ x: b.x1, y: b.y2 }), p2 = App.w2s({ x: b.x2, y: b.y1 });
-                c.save(); c.setLineDash([4, 4]); c.strokeStyle = App.css['--select']; c.globalAlpha = 0.8; c.lineWidth = 1;
+                c.save(); c.setLineDash([4, 4]); c.strokeStyle = selCol(mem[0]); c.globalAlpha = 0.8; c.lineWidth = 1;
                 c.strokeRect(Math.round(p1.x) - 6.5, Math.round(p1.y) - 6.5, p2.x - p1.x + 13, p2.y - p1.y + 13);
-                c.font = '11px "Segoe UI", Roboto, sans-serif'; c.fillStyle = App.css['--select']; c.textBaseline = 'bottom';
+                c.font = '11px "Segoe UI", Roboto, sans-serif'; c.fillStyle = selCol(mem[0]); c.textBaseline = 'bottom';
                 c.fillText(g.name, Math.round(p1.x) - 6, Math.round(p1.y) - 9);
                 c.restore();
             });
@@ -1086,11 +1090,11 @@
         var pre = App.selected().filter(App.pickable).filter(opts.filter || function () { return true; });
         if (pre.length && !opts.fresh) {
             App.clearSel();
-            App.log(pre.length + ' found');
+            App.log(pre.length + ' found'); App.hold(pre);
             return Promise.resolve(pre);
         }
         App.clearSel();
-        return ask('select', msg || 'Select objects', opts).then(function (list) { return list && list.length ? list : null; });
+        return ask('select', msg || 'Select objects', opts).then(function (list) { App.hold(list); return list && list.length ? list : null; });
     };
     App.cancel = function () {
         App.win = null; App.hotGrip = null;

@@ -611,10 +611,11 @@
                     lastJ = addJoint(kind, p, null, objs[0], second);
                     continue;
                 }
-                var first = under[0] || null;
+                var first = under[0] || null; A.hold(first ? [first] : null);
                 var p2 = await A.getPoint(T.label + ': ' + (kind === 'slider' ? 'tap a point in the direction it slides' : 'tap the second end'), {
                     base: p, preview: function (q) { var g = { type: 'joint', kind: kind, p: p, p2: q, params: P.defaults[kind] }; return [g]; }
                 });
+                A.hold(null);
                 if (!p2 || G.dist(p, p2) < 1e-9) break;
                 if (kind === 'slider') {
                     if (!first) { A.toast('Tap on a shape for the slider', 'warn'); continue; }
