@@ -50,6 +50,7 @@ window.ICONS = (function () {
         area: s('<polygon points="4,19 6,6 15,4 20,13 13,20"/><path class="a" d="M7 17l3-3M9 18l7-7M12 18l6-6"/>'),
         id: s('<path d="M12 21s-6-6-6-11a6 6 0 0 1 12 0c0 5-6 11-6 11z"/><circle class="a" cx="12" cy="10" r="2"/>'),
         selall: s('<rect x="3" y="3" width="18" height="18" stroke-dasharray="3 2"/><path class="a" d="M8 8l10 4-4 1.5L12.5 18z"/>'),
+        clipcut: s('<circle class="a" cx="6" cy="18" r="2.800"/><circle class="a" cx="18" cy="18" r="2.800"/><path d="M7.600 15.700L17 3M16.400 15.700L7 3"/>'),
         clipcopy: s('<rect x="7" y="7" width="13" height="14" rx="1"/><path class="a" d="M4 17V4h12"/>'),
         clippaste: s('<rect x="5" y="4" width="14" height="17" rx="1"/><rect class="a" x="9" y="2" width="6" height="4" rx="1"/>'),
         undo: s('<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>'),

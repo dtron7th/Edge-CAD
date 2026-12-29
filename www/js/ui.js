@@ -125,6 +125,21 @@
         return m;
     };
 
+    // right click in the drawing. x, y: on the screen, p: the same place in the drawing
+    UI.contextMenu = function (x, y, p) {
+        var sel = A.selected().filter(A.pickable), one = A.selectedGroup();
+        var m = UI.menu({ left: x, right: x, top: y + 4, bottom: y - 4 }, [
+            { label: 'Cut', icon: 'clipcut', cmd: 'CUTCLIP', key: 'Ctrl+X', disabled: !sel.length },
+            { label: 'Copy', icon: 'clipcopy', cmd: 'COPYCLIP', key: 'Ctrl+C', disabled: !sel.length },
+            { label: 'Paste', icon: 'clippaste', fn: function () { A.run('PASTECLIP', p); }, key: 'Ctrl+V', disabled: !A.clipboard }, '-',
+            { label: 'Group', icon: 'group', cmd: 'GROUP', disabled: sel.length < 2 || !!one },
+            { label: 'Ungroup', icon: 'ungroup', cmd: 'UNGROUP', disabled: !sel.some(function (e) { return e.group; }) }
+        ]);
+        m.classList.add('Context'); // Esc closes it and keeps the selection
+        m.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+        return m;
+    };
+
     UI.promptDialog = function (title, value, okText) {
         return new Promise(function (resolve) {
             var inp = h('input', { type: 'text', value: value || '', spellcheck: 'false' });
@@ -224,7 +239,7 @@
         ],
         Edit: [
             { label: 'Undo', icon: 'undo', cmd: 'UNDO', key: 'Ctrl+Z' }, { label: 'Redo', icon: 'redo', cmd: 'REDO', key: 'Ctrl+Y' }, '-',
-            { label: 'Copy', icon: 'clipcopy', cmd: 'COPYCLIP', key: 'Ctrl+C' }, { label: 'Paste', icon: 'clippaste', cmd: 'PASTECLIP', key: 'Ctrl+V' }, '-',
+            { label: 'Cut', icon: 'clipcut', cmd: 'CUTCLIP', key: 'Ctrl+X' }, { label: 'Copy', icon: 'clipcopy', cmd: 'COPYCLIP', key: 'Ctrl+C' }, { label: 'Paste', icon: 'clippaste', cmd: 'PASTECLIP', key: 'Ctrl+V' }, '-',
             { label: 'Select All', icon: 'selall', cmd: 'SELECTALL', key: 'Ctrl+A' }, { label: 'Erase', icon: 'erase', cmd: 'ERASE', key: 'Del' }
         ],
         View: [
@@ -347,7 +362,7 @@
             ] },
             { title: 'Clipboard', items: [
                 { large: 'PASTECLIP', label: 'Paste', icon: 'clippaste' },
-                { col: [['COPYCLIP', 'Copy', 'clipcopy']] }
+                { col: [['CUTCLIP', 'Cut', 'clipcut'], ['COPYCLIP', 'Copy', 'clipcopy']] }
             ] }
         ] },
         { tab: 'Annotate', panels: [
@@ -1717,12 +1732,12 @@
             if (k === '=' || k === '+') { e.preventDefault(); A.run('UISCALEUP'); return; }
             if (k === '-') { e.preventDefault(); A.run('UISCALEDOWN'); return; }
             if (k === '0') { e.preventDefault(); A.run('UISCALERESET'); return; }
-            var map = { z: 'UNDO', y: 'REDO', s: e.shiftKey ? 'SAVEAS' : 'SAVE', o: 'OPEN', n: 'NEW', a: 'SELECTALL', c: 'COPYCLIP', v: 'PASTECLIP', w: 'CLOSE', p: '@search' };
+            var map = { z: 'UNDO', y: 'REDO', s: e.shiftKey ? 'SAVEAS' : 'SAVE', o: 'OPEN', n: 'NEW', a: 'SELECTALL', x: 'CUTCLIP', c: 'COPYCLIP', v: 'PASTECLIP', w: 'CLOSE', p: '@search' };
             var c = map[k.toLowerCase()];
             if (c) { e.preventDefault(); if (c === '@search') UI.focusSearch(); else A.run(c); }
             return;
         }
-        if (k === 'Escape') { A.cancel(); UI.closePopups(); return; }
+        if (k === 'Escape') { if (!A.cmd && document.querySelector('#popups .Context')) { UI.closePopups(); return; } A.cancel(); UI.closePopups(); return; }
         if (k === 'Delete' || k === 'Backspace') { if (!A.cmd && A.doc.sel.length) { e.preventDefault(); A.run('ERASE'); } return; }
         if (k === 'Enter' || k === ' ') { e.preventDefault(); if (k === ' ') A.spaceDown = true; A.submit(''); return; }
         if (k.length === 1 && !e.altKey && A.settings.cmdline) {
@@ -1734,7 +1749,7 @@
     document.addEventListener('keyup', function (e) { if (e.key === ' ') A.spaceDown = false; });
 
     UI.tips = function () {
-        UI.choiceDialog('Touch & keyboard tips', 'One finger: tap to pick points and select. Drag on empty space for a selection window (left to right = window, right to left = crossing). Two fingers: pinch to zoom, drag to pan. Tap a blue grip to stretch it. Type commands (L, C, TR...) and coordinates (10,20  @5,0  @25<45) in the command line. Enter repeats the last command; Esc cancels. F3 osnap, F7 grid, F8 ortho, F9 snap.', [{ label: 'Got it', value: true, primary: true }]);
+        UI.choiceDialog('Touch & keyboard tips', 'One finger: tap to pick points and select. Drag on empty space for a selection window (left to right = window, right to left = crossing). Two fingers: pinch to zoom, drag to pan. Tap a blue grip to stretch it. Type commands (L, C, TR...) and coordinates (10,20  @5,0  @25<45) in the command line. Enter repeats the last command; Esc cancels. Mouse: right click an object for Cut, Copy, Paste, Group and Ungroup; during a command, right click is Enter. F3 osnap, F7 grid, F8 ortho, F9 snap.', [{ label: 'Got it', value: true, primary: true }]);
     };
     UI.about = function () {
         UI.choiceDialog('Xuan CAD ' + A.version, 'CAD built for engineering, from Sozin-X (sozin-x.com). 2D drafting with AutoCAD style tools, layers and DXF exchange. Advanced AI features are on the way.', [{ label: 'Close', value: true, primary: true }]);

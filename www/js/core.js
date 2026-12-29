@@ -1233,7 +1233,21 @@
             return { x: (e.clientX - rect.left) / k, y: (e.clientY - rect.top) / k };
         };
         var count = function () { return Object.keys(pts).length; };
-        cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+        // right click: Enter while a command asks for something, else the menu for what is under the mouse
+        var menuAt = 0;
+        var rightClick = function (e, q) {
+            if (App.physics && App.physics.active) return;
+            if (App.req || App.cmd) { App.submit(''); return; }
+            menuAt = Date.now();
+            var hit = App.pickAt(q.x, q.y);
+            if (hit && App.doc.sel.indexOf(hit.id) < 0) App.setSel(App.expandGroups([hit]));
+            App.ui.contextMenu(e.clientX, e.clientY, App.s2w(q.x, q.y));
+        };
+        cv.addEventListener('contextmenu', function (e) {
+            e.preventDefault();
+            // some devices send only this event for the right button
+            if (e.pointerType === 'mouse' && !downInfo && !App.req && !App.cmd && Date.now() - menuAt > 600) rightClick(e, at(e));
+        });
         cv.addEventListener('pointerdown', function (e) {
             var q = at(e);
             samples = [];
@@ -1309,7 +1323,7 @@
             if (di.sim) { App.physics.pointerUp(); return; }
             if (App.physics && App.physics.active) { if (di.pan && di.moved) release(); return; }
             if (e.type === 'pointercancel') { App.win = null; App.redraw(); return; }
-            if (di.right) { App.submit(''); return; }
+            if (di.right) { rightClick(e, q); return; }
             if (di.pan && di.moved) { release(); return; }
             // wheel button: it only pans; a click without moving never picks a point or an object
             if (di.mid) { if (di.moved) release(); App.redraw(); return; }

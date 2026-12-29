@@ -10,14 +10,18 @@
     function ghosts(ents, m) { return ents.map(function (e) { var c = E.transform(E.clone(e), m); c.ghost = false; return c; }); }
     // copies of grouped objects go into new groups of their own (like AutoCAD's copied groups)
     function addAll(list) {
-        var map = {}, d = A.doc;
+        var map = {}, ids = {}, d = A.doc;
         list.forEach(function (e) {
+            var old = e.id;
             if (e.group) {
                 if (!map[e.group]) { var g = A.newGroup(); map[e.group] = g.id; }
                 e.group = map[e.group];
             }
-            delete e.id; A.add(e);
+            delete e.id; A.add(e); if (old != null) ids[old] = e.id;
         });
+        // copied joints hold the copied shapes, not the first ones
+        list.forEach(function (e) { if (e.type === 'joint') ['a', 'b'].forEach(function (k) { if (e[k] != null && ids[e[k]] != null) e[k] = ids[e[k]]; }); });
+        return list;
     }
 
     // ================= DRAW =================
@@ -716,12 +720,32 @@
         var sel = await A.getSelection();
         if (!sel) return;
         var b = A.extents(sel);
-        A.clipboard = { ents: sel.map(E.clone), base: P(b.x1, b.y1) };
+        A.clipboard = { ents: sel.map(E.clone), base: P(b.x1, b.y1), w: b.x2 - b.x1, h: b.y2 - b.y1 };
+        A.setSel(sel);
         A.log(sel.length + ' copied to the clipboard');
     }, { label: 'Copy to clipboard' });
-    def('PASTECLIP', ['PASTE'], async function () {
+    def('CUTCLIP', ['CUT'], async function () {
+        var sel = await A.getSelection();
+        if (!sel) return;
+        var b = A.extents(sel);
+        A.clipboard = { ents: sel.map(E.clone), base: P(b.x1, b.y1), w: b.x2 - b.x1, h: b.y2 - b.y1 };
+        A.snapshot();
+        sel.forEach(A.remove);
+        A.log(sel.length + ' cut to the clipboard');
+    }, { label: 'Cut to clipboard' });
+    // at: from the right-click menu, the middle of the copy goes there without asking for a point
+    def('PASTECLIP', ['PASTE'], async function (at) {
         var cb = A.clipboard;
         if (!cb) { A.log('The clipboard is empty', 'warn'); return; }
+        if (at) {
+            // moved by whole snap steps, so what was on the grid stays on it (unless a step is so big that it would land away from the mouse)
+            var s = A.settings, step = function (v, g) { return s.snap && g > 0 && g * A.doc.view.scale < 24 ? Math.round(v / g) * g : v; };
+            var dx = step(at.x - cb.w / 2 - cb.base.x, s.snapSpacing), dy = step(at.y - cb.h / 2 - cb.base.y, s.snapEqual ? s.snapSpacing : s.snapY);
+            A.snapshot();
+            A.setSel(addAll(ghosts(cb.ents, G.mat.translate(dx, dy))));
+            A.log(cb.ents.length + ' pasted');
+            return;
+        }
         var p = await A.getPoint('Specify insertion point', { preview: function (q) { return ghosts(cb.ents, G.mat.translate(q.x - cb.base.x, q.y - cb.base.y)); } });
         if (!p) return;
         A.snapshot();
