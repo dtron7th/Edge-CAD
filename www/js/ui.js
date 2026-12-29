@@ -1203,6 +1203,7 @@
             setRow('Object snap', 'Snap to endpoints, midpoints, centers... (F3)', sw('osnap')),
             setRow('Lineweight display', 'Show line widths on screen', sw('lwt')),
             setRow('Move before pasting', 'A pasted object follows the mouse until you left click to put it down. Esc cancels. Off: it lands right away under the mouse.', sw('pasteMove')),
+            setRow('Cursor position', 'Show where the cursor is (X, Y) in the bar at the bottom', sw('showCoords')),
             setRow('Crosshair cursor', 'Show the AutoCAD style crosshair', sw('crosshair')),
             setRow('Smooth zoom & pan', 'Zooming and panning glide to a stop with a smooth damped motion, and a pan you let go keeps gliding. Off: the view moves instantly.', sw('smoothView', function () { A.stopViewMotion(true); }))
         ]);
@@ -1826,7 +1827,8 @@
         A.on('prompt', renderPrompt);
         A.on('command', function () { renderProps(); renderPrompt(); if (!A.cmd) renderLog(); });
         A.on('pan', function () { $('#viewport').classList.toggle('Pan', A.panMode); refreshCombos(); $$('.Nav_Bar [data-cmd=PAN]').forEach(function (b) { b.classList.toggle('On', A.panMode); }); });
-        var coords = $('#coords');
+        var coords = $('#coords'), showCoords = function () { coords.hidden = A.settings.showCoords === false; };
+        A.on('settings', showCoords); showCoords();
         A.on('cursor', function (p) { coords.textContent = E.len(p.x, 4) + ', ' + E.len(p.y, 4) + (A.units.feet() ? '' : ' ' + A.units.unit()); });
         A.on('view', function () { if (!A.selected().length && propsShown()) { clearTimeout(init.vt); init.vt = setTimeout(renderProps, 200); } });
         buildRibbon(); buildTabs(); buildStatus(); layout(); showCenter(); renderPrompt();

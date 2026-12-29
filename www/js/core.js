@@ -24,7 +24,7 @@
         lwt: true, precision: 2, ltscale: 1, textH: 2.5, dimH: 2.5, hatchScale: 1, hatchPattern: 'ANSI31',
         polygonSides: 6, filletR: 0, chamferD1: 1, chamferD2: 1, offsetD: 10,
         style: 'devin-dark', customStyles: {}, ribbon: true, cmdline: true, side: 'explorer', right: true,
-        crosshair: true, gripSize: 8, aperture: 12, fullBar: true, uiScale: 'auto', groupSel: true, pasteMove: true
+        crosshair: true, gripSize: 8, aperture: 12, fullBar: true, uiScale: 'auto', groupSel: true, pasteMove: true, showCoords: true
     };
     // which way lines go: free, near (straightened only when close to X or Y) or lock (always along X or Y, AutoCAD's Ortho)
     App.axisMode = function () { return App.settings.ortho ? 'lock' : App.settings.axisNear ? 'near' : 'free'; };
