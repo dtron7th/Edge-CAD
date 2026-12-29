@@ -440,7 +440,7 @@
     def('TRIM', ['TR'], async function () {
         A.log('Quick mode: every object is a cutting edge. Tap the part to remove.');
         for (;;) {
-            var s = await A.getEntity('Select object to trim (Enter to finish)');
+            var s = await A.getEntity('Select object to trim (Enter to finish)', { cut: function (e, p) { return M.trim(e, p, others()).cut; } });
             if (!s) return;
             A.applyResult(M.trim(s.e, s.p, others()));
         }

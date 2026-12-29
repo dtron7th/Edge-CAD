@@ -704,6 +704,12 @@
         // rollover highlight
         if (App.hover && !selIds[App.hover.id] && App.visible(App.hover)) {
             c.globalAlpha = 0.35; App.drawEntity(c, App.hover, { color: App.css['--select'], widen: 3, noDash: true }); c.globalAlpha = 1;
+            // Trim: the part that a click removes, in red
+            if (App.req && App.req.opts.cut) {
+                var gone = null;
+                try { gone = App.req.opts.cut(App.hover, App.mouse.w); } catch (err) { gone = null; }
+                if (gone) App.drawEntity(c, gone, { color: '#ff3b30', widen: 2, noDash: true });
+            }
         }
         // selection
         var sel = d.ents.filter(function (e) { return selIds[e.id]; });
@@ -1055,6 +1061,8 @@
             dropTracks();
             App.req = { kind: kind, msg: msg, opts: opts || {}, resolve: resolve, reject: reject, picked: [] };
             App.snapHit = App.mouse.inside ? App.snap(App.mouse.w) : null;
+            // what is under the pointer now: the last command step may have changed or removed it
+            App.hover = App.mouse.inside && !App.mouse.touch && (kind === 'select' || kind === 'entity') ? App.pickAt(App.mouse.sx, App.mouse.sy, App.req.opts.filter) : null;
             App.emit('prompt', App.req);
             App.redraw();
         });

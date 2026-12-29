@@ -112,12 +112,13 @@
     M.trim = function (e, pick, others) {
         var D = domain(e);
         if (!D) return { error: 'Trim works on lines, arcs, circles and polylines' };
-        var tp = paramOf(e, pick), ts = cutParams(e, others), add = [];
+        var tp = paramOf(e, pick), ts = cutParams(e, others), add = [], cut = e; // cut: the part that goes
         if (!D.periodic) {
             var lo = 0, hi = D.len;
             ts.forEach(function (t) { if (t < tp - 1e-9 && t > lo) lo = t; if (t > tp + 1e-9 && t < hi) hi = t; });
             if (lo > 1e-7 * D.len) add.push(piece(e, 0, lo));
             if (hi < D.len - 1e-7 * D.len) add.push(piece(e, hi, D.len));
+            if (add.length) cut = piece(e, lo, hi);
         } else {
             var inner = [];
             ts.map(function (t) { return t >= D.len - 1e-9 ? 0 : t; }).sort(function (a, b) { return a - b; })
@@ -127,11 +128,11 @@
                 inner.forEach(function (t) { if (t < tp) l = t; if (h === null && t > tp) h = t; });
                 if (l === null) l = inner[inner.length - 1] - D.len;
                 if (h === null) h = inner[0] + D.len;
-                if ((l + D.len) - h > 1e-9) add.push(piece(e, h, l + D.len));
+                if ((l + D.len) - h > 1e-9) { add.push(piece(e, h, l + D.len)); cut = l < 0 ? piece(e, l + D.len, h + D.len) : piece(e, l, h); }
             }
         }
         add = add.filter(function (p) { return p && valid(p); });
-        return { remove: [e], add: add };
+        return { remove: [e], add: add, cut: cut };
     };
     function valid(p) {
         if (p.type === 'line') return G.dist(p.a, p.b) > 1e-9;
