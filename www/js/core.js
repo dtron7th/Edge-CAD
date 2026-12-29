@@ -698,7 +698,7 @@
         if (App.mag) App.mag.under(c); // field map and field lines
         d.ents.forEach(function (e) {
             var L = App.layer(e.layer);
-            if (L.on === false) return;
+            if (L.on === false || held[e.id]) return; // held ones are drawn in green below
             c.globalAlpha = L.locked ? 0.45 : 1;
             App.drawEntity(c, sim ? PH.shown(e) : e);
         });
@@ -718,6 +718,8 @@
         // selection
         var sel = d.ents.filter(function (e) { return selIds[e.id]; });
         sel.forEach(function (e) {
+            // a tool is working on it: the line itself just turns green, no thicker
+            if (held[e.id]) { if (App.layer(e.layer).on !== false) { c.globalAlpha = 1; App.drawEntity(c, sim ? PH.shown(e) : e, { color: toolCol }); } return; }
             c.globalAlpha = 0.35; App.drawEntity(c, e, { color: selCol(e), widen: 4, noDash: true });
             c.globalAlpha = 1; App.drawEntity(c, e, { color: selCol(e), dash: [6, 4] });
         });
