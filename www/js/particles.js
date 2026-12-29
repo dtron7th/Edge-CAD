@@ -1,5 +1,5 @@
 /* Xuan CAD — particle library, emitters and the particle simulation (Powder Game style).
-   Particles are made in the Chemistry window, exported to the drawing's particle library (doc.particles),
+   Molecules are built in the Chemistry window, exported to the drawing's particle library (doc.particles),
    dragged from the Particles side panel into the drawing as emitter points, then simulated on a grid
    with real densities, heat capacities, melting / boiling points, combustion and reaction enthalpies. */
 (function () {
@@ -148,7 +148,7 @@
         try { return +(new Function('t', 'with (Math) { return (' + s + '); }'))(t); } catch (e) { return NaN; }
     }
     PS.compile = function (g) {
-        var nodes = {}, links = g.links || [], C = A.chem && A.chem.DEF;
+        var nodes = {}, links = g.links || [];
         (g.nodes || []).forEach(function (n) { nodes[n.id] = n; });
         var up = function (id, pin) { var l = links.filter(function (x) { return x.to[0] === id && x.to[1] === pin; })[0]; return l ? nodes[l.from[0]] : null; };
         var numv = function (n, id, def) { // a number field, maybe driven by a Value / Random / Expression / Time node
@@ -166,7 +166,8 @@
             var t = m.type, key = null, color = null, name = '';
             if (t === 'element') { var sym = DEFV(m, 'el', 'H'); key = speciesForElement(sym); color = DEFV(m, 'color', '') || null; name = (D.BY[sym] || {}).name || sym; }
             else if (t === 'molecule') {
-                var f = DEFV(m, 'formula', 'H₂O'); key = speciesForMolecule(f); color = DEFV(m, 'color', null); name = f;
+                var f = DEFV(m, 'formula', 'H₂O'), ph = DEFV(m, 'phys', null); // phys: from the molecule builder, which knows the exact molecule
+                key = ph ? custom('mol_' + DEFV(m, 'label', f), Object.assign({ name: DEFV(m, 'label', f), k: 0.03 }, ph)) : speciesForMolecule(f); color = DEFV(m, 'color', null); name = f;
                 if (!key) { var a = up(m.id, 'a'), b = up(m.id, 'b'); var ma = a && material(a), mb = b && material(b); var base = ma && mb ? (S[ma.sp].rho >= S[mb.sp].rho ? ma : mb) : ma || mb;
                     var Mm = 0.05, atoms = 3; try { var pf = A.chem.parse(f).reactants[0]; Mm = 0; atoms = 0; Object.keys(pf.atoms).forEach(function (el) { Mm += (parseFloat(String(D.BY[el].mass).replace(/[\[\]]/g, '')) || 0) * pf.atoms[el] / 1000; atoms += pf.atoms[el]; }); } catch (err) { /* keep the guess */ }
                     key = custom('mol_' + f, { name: f, c: color || '#4aa3ff', ph: base ? Math.max(1, Math.min(2, S[base.sp].ph)) : 2, rho: base ? Math.max(800, S[base.sp].rho) : 1100, cp: Math.max(500, 3 * 8.314 * atoms / Math.max(Mm, 0.002)), k: 0.04, kt: 0.4, M: Mm }); }
@@ -234,6 +235,7 @@
     }
     function ensureDefs(item) { Object.keys(item.defs || {}).forEach(function (k) { if (!S[k]) sp(k, Object.assign({}, item.defs[k])); }); }
     PS.species = function (key) { return S[key]; };
+    PS.knows = speciesForMolecule; // a molecule with real data of its own in the simulator
 
     // ================= library (doc.particles) =================
     PS.lib = function (d) { d = d || A.doc; if (!d.particles) d.particles = []; return d.particles; };

@@ -1,95 +1,53 @@
-/* Xuan CAD — Chemistry window (Physics tab > Particles > Chemistry).
-   A full-screen window like Barn IDE's Graph window: a particle node graph (Barn IDE style blocks and wires),
-   a tool strip (Periodic Table, Math) and an AI chat on the right for making particles with Claude.
-   The graph is saved with the drawing (doc.chem). */
+/* Xuan CAD — Chemistry window (Physics tab > Particles > Chemistry): a molecule builder.
+   Structural formulas are drawn by placing atoms and dragging bonds, by typing a formula or a name, or from the ready-made
+   molecules. "Export to drawing" puts each molecule in the Particles panel. Molecules are saved with the drawing (doc.chem.mol).
+   The chemistry itself (bonds, hydrogens, layouts, library) is in mol.js. */
 (function () {
-    var A = window.EdgeCAD, D = window.CHEMDATA, I = window.ICONS;
+    var A = window.EdgeCAD, D = window.CHEMDATA, I = window.ICONS, M = window.MOL, L = 64; // L: pixels per bond
     var h = function (tag, attrs, kids) { return A.ui.h(tag, attrs, kids); };
     var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
-
-    // ---------- node library ----------
-    var CAT = {
-        Source: { head: '#8f3646' }, Material: { head: '#1f6668' }, Force: { head: '#245f80' }, Interaction: { head: '#6a5f22' },
-        Appearance: { head: '#4c4489' }, Math: { head: '#2c6a4a' }, Output: { head: '#7b2f45' }
-    };
-    var PIN = { particles: '#d0d0d0', material: '#56b6c2', value: '#98c379' };
-    var P_IN = { id: 'in', label: 'Particles', t: 'particles' }, P_OUT = { id: 'out', label: 'Particles', t: 'particles' };
-    var num = function (id, label, def, sock) { return { id: id, label: label, kind: 'num', def: def, sock: sock !== false }; };
-    var DEF = {
-        emitter: { title: 'Emitter', cat: 'Source', ins: [{ id: 'mat', label: 'Material', t: 'material' }], outs: [P_OUT], fields: [
-            { id: 'shape', label: 'Shape', kind: 'sel', def: 'Point', opts: ['Point', 'Line', 'Circle', 'Box', 'Selected shapes'] },
-            num('rate', 'Rate /s', 50), num('speed', 'Speed m/s', 2), num('dir', 'Direction °', 90), num('spread', 'Spread °', 30),
-            { id: 'burst', label: 'Burst once', kind: 'bool', def: false }] },
-        element: { title: 'Element', cat: 'Material', ins: [], outs: [{ id: 'mat', label: 'Material', t: 'material' }], fields: [
-            { id: 'el', label: 'Element', kind: 'elem', def: 'H' }, num('size', 'Size', 2), { id: 'color', label: 'Color', kind: 'color', def: '' }] },
-        molecule: { title: 'Molecule', cat: 'Material', ins: [{ id: 'a', label: 'Part A', t: 'material' }, { id: 'b', label: 'Part B', t: 'material' }, { id: 'c', label: 'Part C', t: 'material' }, { id: 'd', label: 'Part D', t: 'material' }], outs: [{ id: 'mat', label: 'Material', t: 'material' }], fields: [
-            { id: 'formula', label: 'Formula', kind: 'text', def: 'H₂O' }, num('size', 'Size', 3), { id: 'color', label: 'Color', kind: 'color', def: '#4aa3ff' }] },
-        material: { title: 'Custom Material', cat: 'Material', ins: [], outs: [{ id: 'mat', label: 'Material', t: 'material' }], fields: [
-            { id: 'name', label: 'Name', kind: 'text', def: 'Particle' }, num('density', 'Density', 1), num('size', 'Size', 2),
-            { id: 'color', label: 'Color', kind: 'color', def: '#ffb347' }, { id: 'glow', label: 'Glow', kind: 'bool', def: false }] },
-        gravity: { title: 'Gravity', cat: 'Force', ins: [P_IN], outs: [P_OUT], fields: [num('g', 'Strength m/s²', 9.81), num('dir', 'Direction °', 270)] },
-        wind: { title: 'Wind', cat: 'Force', ins: [P_IN], outs: [P_OUT], fields: [num('x', 'X m/s', 1), num('y', 'Y m/s', 0), num('gust', 'Gusts', 0)] },
-        drag: { title: 'Drag', cat: 'Force', ins: [P_IN], outs: [P_OUT], fields: [num('k', 'Amount', 0.1)] },
-        turbulence: { title: 'Turbulence', cat: 'Force', ins: [P_IN], outs: [P_OUT], fields: [num('s', 'Strength', 1), num('scale', 'Scale', 1)] },
-        attractor: { title: 'Attractor', cat: 'Force', ins: [P_IN], outs: [P_OUT], fields: [num('s', 'Strength', 5), num('x', 'X', 0), num('y', 'Y', 0), num('r', 'Radius', 50)] },
-        vortex: { title: 'Vortex', cat: 'Force', ins: [P_IN], outs: [P_OUT], fields: [num('s', 'Spin', 3), num('x', 'X', 0), num('y', 'Y', 0)] },
-        collision: { title: 'Collision', cat: 'Interaction', ins: [P_IN], outs: [P_OUT], fields: [num('bounce', 'Bounce', 0.4), num('friction', 'Friction', 0.2),
-            { id: 'shapes', label: 'Hit drawing', kind: 'bool', def: true }, { id: 'self', label: 'Hit each other', kind: 'bool', def: false }] },
-        reaction: { title: 'Reaction', cat: 'Interaction', ins: [{ id: 'a', label: 'Reactant A', t: 'particles' }, { id: 'b', label: 'Reactant B', t: 'particles' }, { id: 'prod', label: 'Product', t: 'material' }], outs: [P_OUT], fields: [
-            { id: 'eq', label: 'Equation', kind: 'text', def: 'A + B → AB' }, num('energy', 'ΔH kJ/mol', 0), num('chance', 'Chance', 1)] },
-        temperature: { title: 'Temperature', cat: 'Interaction', ins: [P_IN], outs: [P_OUT], fields: [num('t', 'Kelvin', 300), num('expand', 'Expansion', 0)] },
-        lifetime: { title: 'Lifetime', cat: 'Appearance', ins: [P_IN], outs: [P_OUT], fields: [num('sec', 'Seconds', 3), num('rand', 'Random ±', 0.5)] },
-        colorLife: { title: 'Color over Life', cat: 'Appearance', ins: [P_IN], outs: [P_OUT], fields: [{ id: 'c0', label: 'Start', kind: 'color', def: '#ffffff' }, { id: 'c1', label: 'End', kind: 'color', def: '#3b82f6' }] },
-        sizeLife: { title: 'Size over Life', cat: 'Appearance', ins: [P_IN], outs: [P_OUT], fields: [num('s0', 'Start', 2), num('s1', 'End', 0.5)] },
-        glow: { title: 'Glow', cat: 'Appearance', ins: [P_IN], outs: [P_OUT], fields: [num('amount', 'Amount', 1)] },
-        value: { title: 'Value', cat: 'Math', ins: [], outs: [{ id: 'v', label: 'Value', t: 'value' }], fields: [num('v', 'Value', 1, false)] },
-        expression: { title: 'Expression', cat: 'Math', ins: [], outs: [{ id: 'v', label: 'Value', t: 'value' }], fields: [{ id: 'expr', label: 'f(t) =', kind: 'text', def: '2·sin(t)', math: true }] },
-        random: { title: 'Random', cat: 'Math', ins: [], outs: [{ id: 'v', label: 'Value', t: 'value' }], fields: [num('min', 'Min', 0, false), num('max', 'Max', 1, false)] },
-        time: { title: 'Time', cat: 'Math', ins: [], outs: [{ id: 'v', label: 't (s)', t: 'value' }], fields: [] },
-        system: { title: 'Particle System', cat: 'Output', ins: [P_IN], outs: [], fields: [{ id: 'name', label: 'Name', kind: 'text', def: 'Particles' }, num('max', 'Max particles', 5000, false), { id: 'show', label: 'Show in drawing', kind: 'bool', def: true }] }
-    };
-    var ORDER = ['Source', 'Material', 'Force', 'Interaction', 'Appearance', 'Math', 'Output'];
+    var COL = { H: '#f2f2f2', C: '#c3c8cf', N: '#6d9bff', O: '#ff6257', F: '#8fe06a', Cl: '#4fd35f', Br: '#d0693c', I: '#b06be0', S: '#f2cf3b', P: '#ff9d3a', Na: '#b18cff', K: '#b18cff', Li: '#b18cff', Ca: '#6fd08c', Mg: '#6fd08c', Fe: '#e08a4a', Si: '#e0b98a', B: '#f0a5a0' };
+    var color = function (el) { return COL[el] || (D.CATS[(D.BY[el] || {}).cat] || {}).color || '#dddddd'; };
+    var QUICK = ['C', 'H', 'O', 'N', 'F', 'P', 'S', 'Cl', 'Br', 'I', 'Na'];
 
     // ---------- state ----------
-    var el = null, view = { x: 80, y: 60, s: 1 }, sel = {}, undo = [], redo = [], ai = true, snap = true, zoomK = 1;
-    // the drawing keeps a book of sheets; each sheet is its own node graph
+    var el = null, view = { x: 0, y: 0, s: 1 }, sel = {}, undo = [], redo = [], ai = true, snap = true, zoomK = 1, tool = 'build', cur = 'C', hs = [], extra = null;
+    var fresh = function (name) { return { name: name, atoms: [], bonds: [], next: 1, autoH: true }; };
     var book = function () {
-        var d = A.doc;
-        if (!d.chem) d.chem = { sheets: [], cur: 0 };
-        if (!d.chem.sheets) { var old = d.chem; d.chem = { sheets: [{ name: 'Sheet 1', nodes: old.nodes || [], links: old.links || [], next: old.next || 1, view: old.view }], cur: 0 }; }
-        if (!d.chem.sheets.length) d.chem.sheets.push({ name: 'Sheet 1', nodes: [], links: [], next: 1 });
-        if (!(d.chem.cur >= 0 && d.chem.cur < d.chem.sheets.length)) d.chem.cur = 0;
-        return d.chem;
+        var d = A.doc; if (!d.chem) d.chem = { sheets: [], cur: 0 };
+        if (!d.chem.sheets) d.chem = { sheets: [Object.assign({ name: 'Sheet 1' }, d.chem)], cur: 0 }; // a node graph of an old version: kept in the file
+        var b = d.chem.mol || (d.chem.mol = { sheets: [], cur: 0 });
+        if (!b.sheets.length) b.sheets.push(fresh('Sheet 1'));
+        if (!(b.cur >= 0 && b.cur < b.sheets.length)) b.cur = 0;
+        return b;
     };
-    var graph = function () { var b = book(); return b.sheets[b.cur]; };
-    var nodeById = function (id) { return graph().nodes.filter(function (n) { return n.id === id; })[0]; };
-    var val = function (n, f) { return n.v && n.v[f.id] !== undefined ? n.v[f.id] : f.def; };
-    var linkTo = function (id, pin) { return graph().links.filter(function (l) { return l.to[0] === id && l.to[1] === pin; })[0]; };
+    var sheet = function () { var b = book(); return b.sheets[b.cur]; };
+    var atom = function (id) { return sheet().atoms.filter(function (a) { return a.id === id; })[0]; };
+    var bond = function (a, b) { return sheet().bonds.filter(function (x) { return (x.a === a && x.b === b) || (x.a === b && x.b === a); })[0]; };
 
-    var saveT = null;
-    function push() { undo.push(JSON.stringify(graph())); if (undo.length > 100) undo.shift(); redo = []; }
+    var saveT = null, mine = false, drawn = '';
+    function push() { undo.push(JSON.stringify(sheet())); if (undo.length > 100) undo.shift(); redo = []; }
     function changed() {
-        var d = A.doc; d.dirty = true; A.emit('change');
+        drawn = JSON.stringify(sheet());
+        A.doc.dirty = true; mine = true; A.emit('change'); mine = false;
         clearTimeout(saveT); saveT = setTimeout(function () { A.saveSession(); }, 600);
     }
     function restore(s) { var b = book(), g = JSON.parse(s); g.name = b.sheets[b.cur].name; b.sheets[b.cur] = g; sel = {}; render(); changed(); }
+    function doUndo() { if (!undo.length) return; redo.push(JSON.stringify(sheet())); restore(undo.pop()); }
+    function doRedo() { if (!redo.length) return; undo.push(JSON.stringify(sheet())); restore(redo.pop()); }
     function setSheet(i) {
         var b = book(); if (i === b.cur || !b.sheets[i]) { sheetsUI(); return; }
-        b.cur = i; undo = []; redo = []; sel = {}; closeMenu();
-        var g = graph(); view = g.view ? { x: g.view.x, y: g.view.y, s: g.view.s } : { x: 80, y: 60, s: 1 };
-        render(); changed(); if (!g.view && g.nodes.length) setTimeout(fit, 30);
+        b.cur = i; undo = []; redo = []; sel = {}; closeMenu(); render(); changed(); fit();
     }
     function newSheet() {
         var b = book(), n = b.sheets.length + 1, names = b.sheets.map(function (s) { return s.name; });
         while (names.indexOf('Sheet ' + n) >= 0) n++;
-        b.sheets.push({ name: 'Sheet ' + n, nodes: [], links: [], next: 1 });
-        setSheet(b.sheets.length - 1);
-        A.toast('New sheet: Sheet ' + n);
+        b.sheets.push(fresh('Sheet ' + n)); setSheet(b.sheets.length - 1); A.toast('New sheet: Sheet ' + n);
     }
     function sheetsUI() {
         if (!el) return;
         var b = book(), s = el.querySelector('.Ch_SheetSel');
-        s.innerHTML = b.sheets.map(function (sh, i) { return '<option value="' + i + '"' + (i === b.cur ? ' selected' : '') + '>' + esc(sh.name) + (sh.nodes.length ? '  (' + sh.nodes.length + ')' : '') + '</option>'; }).join('') +
+        s.innerHTML = b.sheets.map(function (sh, i) { var n = M.parts(sh).length; return '<option value="' + i + '">' + esc(sh.name) + (n ? '  (' + n + ')' : '') + '</option>'; }).join('') +
             '<option disabled>──────────</option><option value="new">＋ New sheet</option><option value="rename">Rename sheet…</option>' + (b.sheets.length > 1 ? '<option value="delete">Delete this sheet</option>' : '');
         s.value = String(b.cur);
     }
@@ -98,23 +56,439 @@
         if (v === 'new') newSheet();
         else if (v === 'rename') { var nm = prompt('Sheet name', sh.name); if (nm && nm.trim()) { sh.name = nm.trim(); changed(); } sheetsUI(); }
         else if (v === 'delete') {
-            if (sh.nodes.length && !confirm('Delete “' + sh.name + '” and its ' + sh.nodes.length + ' nodes?')) { sheetsUI(); return; }
-            b.sheets.splice(b.cur, 1); b.cur = Math.max(0, b.cur - 1); var c = b.cur; b.cur = -1; setSheet(c);
-        }
-        else setSheet(+v);
+            if (sh.atoms.length && !confirm('Delete “' + sh.name + '” and its molecules?')) { sheetsUI(); return; }
+            b.sheets.splice(b.cur, 1); var c = Math.max(0, b.cur - 1); b.cur = -1; setSheet(c);
+        } else setSheet(+v);
     }
-    function doUndo() { if (!undo.length) return; redo.push(JSON.stringify(graph())); restore(undo.pop()); }
-    function doRedo() { if (!redo.length) return; undo.push(JSON.stringify(graph())); restore(redo.pop()); }
 
-    function addNode(type, x, y, v) {
-        var g = graph(), n = { id: g.next++, type: type, x: Math.round(x), y: Math.round(y), v: Object.assign({}, v || {}) };
-        g.nodes.push(n); return n;
+    // ---------- drawing (also used for the pictures in the library) ----------
+    var half = function (e) { return e.length > 1 ? 17 : 13; };
+    function bondsSVG(m, hyd, s) {
+        var at = M.byId(m), out = '', mid = {};
+        M.rings(m).forEach(function (r) { // the second line of a double bond goes inside its ring
+            var c = { x: 0, y: 0 }; r.forEach(function (i) { c.x += at[i].x * s / r.length; c.y += at[i].y * s / r.length; });
+            r.forEach(function (i, k) { var j = r[(k + 1) % r.length], key = Math.min(i, j) + '_' + Math.max(i, j); if (!mid[key]) mid[key] = c; });
+        });
+        var line = function (x1, y1, x2, y2, c) { return '<line class="Mo_B' + (c || '') + '" x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '"/>'; };
+        var one = function (ax, ay, bx, by, ea, eb, o, c, center) {
+            var dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, flat = Math.abs(ux);
+            var ta = 12 + (half(ea) - 11) * flat, tb = 12 + (half(eb) - 11) * flat; if (ta + tb > d - 6) ta = tb = Math.max(0, (d - 6) / 2);
+            var off = function (k, cut) { out += line(ax + ux * (ta + cut) - uy * k, ay + uy * (ta + cut) + ux * k, bx - ux * (tb + cut) - uy * k, by - uy * (tb + cut) + ux * k, c); };
+            if (o === 2 && center) { off(0, 0); var side = (center.x - ax) * -uy + (center.y - ay) * ux > 0 ? 1 : -1; off(7 * side, 3); }
+            else if (o === 2) { off(-3.6, 0); off(3.6, 0); } else if (o === 3) { off(0, 0); off(-6.5, 0); off(6.5, 0); } else off(0, 0);
+        };
+        m.bonds.forEach(function (b) { var p = at[b.a], q = at[b.b]; if (p && q) one(p.x * s, p.y * s, q.x * s, q.y * s, p.el, q.el, b.o, M.ionic(p.el, q.el) && b.o === 1 ? ' Ion' : '', mid[Math.min(b.a, b.b) + '_' + Math.max(b.a, b.b)]); });
+        hyd.forEach(function (x) { var p = at[x.p]; one(p.x * s, p.y * s, x.x * s, x.y * s, p.el, 'H', 1, ''); });
+        return out;
     }
-    function connect(from, fp, to, tp) {
-        var g = graph();
-        g.links = g.links.filter(function (l) { return !(l.to[0] === to && l.to[1] === tp); });
-        if (from !== to) g.links.push({ from: [from, fp], to: [to, tp] });
+    function atomsSVG(m, hyd, s) {
+        return hyd.map(function (x) { return '<text class="Mo_A Auto" fill="' + COL.H + '" x="' + (x.x * s).toFixed(1) + '" y="' + (x.y * s).toFixed(1) + '">H</text>'; }).join('') +
+            m.atoms.map(function (a) {
+                var x = a.x * s, y = a.y * s, q = a.q || 0, w = half(a.el) - 3;
+                return '<text class="Mo_A" fill="' + color(a.el) + '" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '">' + a.el + '</text>' +
+                    (q || a.rad ? '<text class="Mo_Q" fill="' + (q ? '#ffd479' : '#f2f2f2') + '" x="' + (x + w) + '" y="' + (y - 9) + '">' + (q ? (Math.abs(q) > 1 ? Math.abs(q) : '') + (q > 0 ? '+' : '−') : '') + (a.rad ? '•' : '') + '</text>' : '');
+            }).join('');
     }
+    function box(pts, pad) { var b = { x1: 1e9, y1: 1e9, x2: -1e9, y2: -1e9 }; pts.forEach(function (p) { b.x1 = Math.min(b.x1, p.x); b.y1 = Math.min(b.y1, p.y); b.x2 = Math.max(b.x2, p.x); b.y2 = Math.max(b.y2, p.y); }); pad = pad || 0; return { x1: b.x1 - pad, y1: b.y1 - pad, x2: b.x2 + pad, y2: b.y2 + pad }; }
+    function picture(m) {
+        var hyd = M.hydrogens(m), b = box(m.atoms.concat(hyd).map(function (p) { return { x: p.x * L, y: p.y * L }; }), 24), w = Math.max(b.x2 - b.x1, 190), t = Math.max(b.y2 - b.y1, 130), cx = (b.x1 + b.x2) / 2, cy = (b.y1 + b.y2) / 2;
+        return '<svg viewBox="' + (cx - w / 2) + ' ' + (cy - t / 2) + ' ' + w + ' ' + t + '" aria-hidden="true">' + bondsSVG(m, hyd, L) + atomsSVG(m, hyd, L) + '</svg>';
+    }
+
+    // every molecule on the sheet, with what it is
+    function molecules() {
+        var s = sheet(), nb = M.neighbors(s), at = M.byId(s);
+        return M.parts(s).map(function (ids) {
+            var m = M.sub(s, ids), info = M.identify(m, s.autoH), open = 0;
+            if (!s.autoH) ids.forEach(function (i) { open += M.open(at[i], nb); });
+            return Object.assign(info, { ids: ids, mol: m, open: open });
+        });
+    }
+    function render() {
+        if (!el) return;
+        var s = sheet(), at = M.byId(s), nb = M.neighbors(s), out = '';
+        Object.keys(sel).forEach(function (i) { if (!at[i]) delete sel[i]; });
+        hs = s.autoH ? M.hydrogens(s, L) : [];
+        s.atoms.forEach(function (a) { if (sel[a.id]) out += '<circle class="Mo_Sel" cx="' + a.x + '" cy="' + a.y + '" r="21"/>'; else if (!s.autoH && M.open(a, nb)) out += '<circle class="Mo_Open" cx="' + a.x + '" cy="' + a.y + '" r="19"/>'; });
+        out += bondsSVG(s, hs, 1);
+        if (extra) out += '<line class="Mo_B New" x1="' + extra.a.x + '" y1="' + extra.a.y + '" x2="' + extra.b.x + '" y2="' + extra.b.y + '"/>' + (extra.el ? '<text class="Mo_A" fill="' + color(extra.el) + '" x="' + extra.b.x + '" y="' + extra.b.y + '">' + extra.el + '</text>' : '<circle class="Mo_Sel" cx="' + extra.b.x + '" cy="' + extra.b.y + '" r="21"/>');
+        out += atomsSVG(s, hs, 1);
+        var mols = molecules();
+        mols.forEach(function (q) {
+            var own = {}; q.ids.forEach(function (i) { own[i] = 1; });
+            var b = box(q.mol.atoms.concat(hs.filter(function (x) { return own[x.p]; }))), x = (b.x1 + b.x2) / 2, y = b.y2 + 42;
+            if (q.name) { out += '<text class="Mo_Name" x="' + x + '" y="' + y + '">' + esc(q.name) + '</text>'; y += 18; }
+            out += '<text class="Mo_Info" x="' + x + '" y="' + y + '">' + esc(q.pretty) + ' · ' + (Math.round(q.mass * 100) / 100) + ' g/mol</text>';
+            if (q.open) out += '<text class="Mo_Info Warn" x="' + x + '" y="' + (y + 18) + '">' + q.open + ' open bond' + (q.open > 1 ? 's' : '') + '</text>';
+        });
+        el.querySelector('.Mo_World').innerHTML = out;
+        el.querySelector('.Ch_Empty').hidden = !!s.atoms.length;
+        el.querySelector('.Ch_Count').textContent = mols.length + ' molecule' + (mols.length === 1 ? '' : 's');
+        var n = Object.keys(sel).length, sc = el.querySelector('.Ch_SelCount'); sc.hidden = !n; sc.textContent = n + ' selected';
+        el.querySelectorAll('[data-g=del],[data-g=dup]').forEach(function (b) { b.disabled = !n; });
+        el.querySelector('[data-g=undo]').disabled = !undo.length; el.querySelector('[data-g=redo]').disabled = !redo.length;
+        el.querySelector('[data-g=autoh]').classList.toggle('On', s.autoH);
+        sheetsUI(); applyView();
+    }
+    function toolsUI() {
+        if (!el) return;
+        el.querySelectorAll('[data-tool-b]').forEach(function (b) { b.classList.toggle('On', b.dataset.toolB === tool); });
+        el.querySelector('.Ch_View').dataset.tool = tool;
+        var list = QUICK.indexOf(cur) < 0 ? QUICK.concat(cur) : QUICK;
+        el.querySelector('.Mo_Els').innerHTML = list.map(function (e) { return '<button data-el="' + e + '" title="' + esc(D.BY[e].name) + '" style="--mc:' + color(e) + '"' + (e === cur && tool === 'build' ? ' class="On"' : '') + '>' + e + '</button>'; }).join('') + '<button class="Mo_More" data-el="" title="Choose from the periodic table">More…</button>';
+        el.querySelector('.Ch_Hint').textContent = tool === 'build' ? 'tap the grid to place ' + cur + ' · drag from an atom to bond · tap an H to swap it for ' + cur + ' · tap a bond for double or triple · drag the grid to pan' :
+            tool === 'move' ? 'drag a molecule to move it · tap an atom first to move just that atom · drag on the grid to select' : 'tap an atom or a bond to erase it';
+    }
+    function setTool(t, e) { tool = t; if (e) cur = e; toolsUI(); }
+
+    // ---------- view ----------
+    function applyView() {
+        var v = el.querySelector('.Ch_View'), gs = 16 * view.s;
+        el.querySelector('.Mo_World').setAttribute('transform', 'translate(' + view.x + ' ' + view.y + ') scale(' + view.s + ')');
+        v.style.backgroundSize = (gs * 8) + 'px ' + (gs * 8) + 'px, ' + (gs * 8) + 'px ' + (gs * 8) + 'px, ' + gs + 'px ' + gs + 'px, ' + gs + 'px ' + gs + 'px';
+        v.style.backgroundPosition = view.x + 'px ' + view.y + 'px';
+        el.querySelector('.Ch_Zoom').textContent = Math.round(view.s * 100) + '%';
+    }
+    var toWorld = function (p) { return { x: (p.x - view.x) / view.s, y: (p.y - view.y) / view.s }; };
+    function local(e) { var r = el.querySelector('.Ch_View').getBoundingClientRect(); return { x: (e.clientX - r.left) / zoomK, y: (e.clientY - r.top) / zoomK }; }
+    function zoomAt(p, k) { var s = Math.max(0.25, Math.min(3, view.s * k)); k = s / view.s; view.x = p.x - (p.x - view.x) * k; view.y = p.y - (p.y - view.y) * k; view.s = s; applyView(); }
+    function fit() {
+        if (!el) return;
+        var s = sheet(), v = el.querySelector('.Ch_View'), W = v.clientWidth, H = v.clientHeight;
+        if (!s.atoms.length) { view = { x: W / 2, y: H / 2, s: 1 }; applyView(); return; }
+        var b = box(s.atoms.concat(hs), 60); b.y2 += 40;
+        view.s = Math.max(0.25, Math.min(1.4, Math.min(W / (b.x2 - b.x1), (H - 40) / (b.y2 - b.y1))));
+        view.x = W / 2 - (b.x1 + b.x2) / 2 * view.s; view.y = (H - 30) / 2 - (b.y1 + b.y2) / 2 * view.s; applyView();
+    }
+
+    // ---------- building ----------
+    var name = function (e) { return (D.BY[e] || {}).name || e; };
+    var room = function (a) { return M.maxBonds(a) - M.used(a, M.neighbors(sheet())); };
+    function full(a) { A.toast(name(a.el) + ' has no free bond left here (it makes ' + M.maxBonds(a) + ')', 'warn'); }
+    function newAtom(e, x, y) { var s = sheet(), a = { id: s.next++, el: e, x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 }; s.atoms.push(a); return a; }
+    function setOrder(b, o) {
+        var s = sheet(), p = atom(b.a), q = atom(b.b), d = o - b.o;
+        if (d > 0 && room(p) < d) { full(p); return false; } if (d > 0 && room(q) < d) { full(q); return false; }
+        push(); s.bonds[s.bonds.indexOf(b)].o = o; render(); changed(); return true;
+    }
+    function cycle(b) { // single, double, triple as far as both atoms allow, then single again
+        var most = Math.min(3, b.o + Math.min(room(atom(b.a)), room(atom(b.b))));
+        if (most === 1) { A.toast('These two atoms can only share a single bond', 'warn'); return; }
+        setOrder(b, b.o < most ? b.o + 1 : 1);
+    }
+    function link(a, b) { // drag from one atom to another
+        var x = bond(a.id, b.id); if (x) { if (x.o < 3) setOrder(x, x.o + 1); return; }
+        if (room(a) < 1) { full(a); return; } if (room(b) < 1) { full(b); return; }
+        push(); sheet().bonds.push({ a: a.id, b: b.id, o: 1 }); render(); changed();
+    }
+    function grow(a, p) { // a new atom bonded to a
+        if (room(a) < 1) { full(a); return; }
+        if (M.maxBonds({ el: cur }) < 1) { A.toast(name(cur) + ' doesn’t bond', 'warn'); return; }
+        push(); var n = newAtom(cur, p.x, p.y); sheet().bonds.push({ a: a.id, b: n.id, o: 1 }); render(); changed();
+    }
+    function swap(a, e) {
+        if (a.el === e) return;
+        var u = M.used(a, M.neighbors(sheet()));
+        if (M.maxBonds({ el: e }) < u) { A.toast(name(e) + ' can’t hold ' + u + ' bonds', 'warn'); return; }
+        push(); a = atom(a.id); a.el = e; delete a.q; delete a.rad; render(); changed();
+    }
+    function charge(a, d) { // d: +1, −1, or 'rad'
+        var t = { el: a.el, q: a.q || 0, rad: a.rad || 0 }, u = M.used(a, M.neighbors(sheet()));
+        if (d === 'rad') t.rad = t.rad ? 0 : 1; else t.q += d;
+        if (Math.abs(t.q) > 4 || M.maxBonds(t) < u) { A.toast('That doesn’t fit the bonds ' + name(a.el) + ' has here', 'warn'); return; }
+        push(); if (t.q) a.q = t.q; else delete a.q; if (t.rad) a.rad = 1; else delete a.rad; render(); changed();
+    }
+    function erase(ids, b) {
+        push(); var s = sheet();
+        if (b) s.bonds.splice(s.bonds.indexOf(b), 1);
+        else { s.atoms = s.atoms.filter(function (a) { return ids.indexOf(a.id) < 0; }); s.bonds = s.bonds.filter(function (x) { return ids.indexOf(x.a) < 0 && ids.indexOf(x.b) < 0; }); }
+        render(); changed();
+    }
+    function delSel() { var ids = Object.keys(sel).map(Number); if (ids.length) { sel = {}; erase(ids); } }
+    var whole = function (id) { return M.parts(sheet()).filter(function (l) { return l.indexOf(id) >= 0; })[0] || []; };
+    function pick(ids) { sel = {}; ids.forEach(function (i) { sel[i] = 1; }); render(); }
+    function extent(ids) { // room a molecule takes, with its hydrogens and its name
+        var o = {}; ids.forEach(function (i) { o[i] = 1; }); var b = box(sheet().atoms.filter(function (a) { return o[a.id]; }).concat(hs.filter(function (x) { return o[x.p]; })), 40);
+        b.y2 += 50; if (b.x2 - b.x1 < 190) { var c = (b.x1 + b.x2) / 2; b.x1 = c - 95; b.x2 = c + 95; } return b;
+    }
+    // puts molecules (bond length 1) in the free space nearest the middle of the view
+    function insert(list) {
+        var s = sheet(), v = el.querySelector('.Ch_View'), made = [], c = toWorld({ x: v.clientWidth / 2, y: v.clientHeight / 2 });
+        var busy = M.parts(s).map(extent), group = [], x = 0, y = 0, tall = 0;
+        list.forEach(function (m) {
+            var map = {}, ids = [];
+            m.atoms.forEach(function (a) { var n = newAtom(a.el, a.x * L, a.y * L); if (a.q) n.q = a.q; if (a.rad) n.rad = a.rad; map[a.id] = n.id; ids.push(n.id); });
+            m.bonds.forEach(function (b) { s.bonds.push({ a: map[b.a], b: map[b.b], o: b.o }); });
+            if (!s.autoH) { var part = M.sub(s, ids); M.hydrogens(part, L).forEach(function (q) { var n = newAtom('H', q.x, q.y); s.bonds.push({ a: q.p, b: n.id, o: 1 }); ids.push(n.id); }); }
+            hs = s.autoH ? M.hydrogens(s, L) : [];
+            var b = extent(ids), w = b.x2 - b.x1; if (x && x + w > 1000) { x = 0; y += tall + 10; tall = 0; } // several: rows, like text
+            shift(ids, x - b.x1, y - b.y1); x += w + 10; tall = Math.max(tall, b.y2 - b.y1); group.push(ids); made = made.concat(ids);
+        });
+        hs = s.autoH ? M.hydrogens(s, L) : [];
+        var gb = box([].concat.apply([], group.map(extent).map(function (b) { return [{ x: b.x1, y: b.y1 }, { x: b.x2, y: b.y2 }]; }))), W = gb.x2 - gb.x1, T = gb.y2 - gb.y1;
+        var x0 = c.x - W / 2, y0 = c.y - T / 2, free = function (x, y) { return !busy.some(function (b) { return b.x1 < x + W && b.x2 > x && b.y1 < y + T && b.y2 > y; }); };
+        for (var r = 0, found = free(x0, y0); !found && r < 400; r++) for (var k = 0; k < 24 && !found; k++) { // the nearest free place, sideways first
+            var g = k * Math.PI / 12, tx = c.x - W / 2 + Math.cos(g) * r * 32, ty = c.y - T / 2 + Math.sin(g) * r * 20; if (free(tx, ty)) { x0 = tx; y0 = ty; found = true; }
+        }
+        shift(made, x0 - gb.x1, y0 - gb.y1);
+        sel = {}; render(); changed();
+        var a = toWorld({ x: 0, y: 0 }), z = toWorld({ x: v.clientWidth, y: v.clientHeight }); if (x0 < a.x || y0 < a.y || x0 + W > z.x || y0 + T > z.y) fit();
+        return made;
+    }
+    function shift(ids, dx, dy) { var o = {}; ids.forEach(function (i) { o[i] = 1; }); sheet().atoms.forEach(function (a) { if (o[a.id]) { a.x += dx; a.y += dy; } }); }
+    function tidy() { // straightens the selected molecules, or all of them
+        var s = sheet(), all = M.parts(s), some = all.filter(function (l) { return l.some(function (i) { return sel[i]; }); }); if (some.length) all = some; if (!s.atoms.length) return;
+        push();
+        all.forEach(function (ids) {
+            var m = M.sub(s, ids), b = box(m.atoms), c = { x: (b.x1 + b.x2) / 2, y: (b.y1 + b.y2) / 2 }; if (m.atoms.length < 2) return;
+            M.layout(m, s.autoH); var n = box(m.atoms); m.atoms.forEach(function (a) { a.x = (a.x - (n.x1 + n.x2) / 2) * L + c.x; a.y = (a.y - (n.y1 + n.y2) / 2) * L + c.y; });
+        });
+        hs = s.autoH ? M.hydrogens(s, L) : []; // tidy ones may have grown: keep them off each other
+        var put = []; M.parts(s).forEach(function (ids) {
+            for (var t = 0, hit = true; hit && t < 60; t++) { hit = false; var b = extent(ids); put.forEach(function (p) { if (hit) return; var q = extent(p); if (b.x1 < q.x2 && b.x2 > q.x1 && b.y1 < q.y2 && b.y2 > q.y1) { shift(ids, q.x2 - b.x1 + 2, 0); hs = s.autoH ? M.hydrogens(s, L) : []; hit = true; } }); }
+            put.push(ids);
+        });
+        render(); changed();
+    }
+    function toggleH() {
+        var s = sheet(); push();
+        if (s.autoH) { M.hydrogens(s, L).forEach(function (q) { var n = newAtom('H', q.x, q.y); s.bonds.push({ a: q.p, b: n.id, o: 1 }); }); s.autoH = false; A.toast('Hydrogens are ordinary atoms now. Open bonds are marked instead of filled'); }
+        else { s.autoH = true; A.toast('Open bonds are filled with hydrogen'); }
+        render(); changed();
+    }
+    function dupSel() {
+        var ids = Object.keys(sel).map(Number); if (!ids.length) return;
+        push(); var s = sheet(), map = {}, b = extent(ids), dx = b.x2 - b.x1;
+        ids.forEach(function (i) { var a = atom(i), n = newAtom(a.el, a.x + dx, a.y); if (a.q) n.q = a.q; if (a.rad) n.rad = a.rad; map[i] = n.id; });
+        s.bonds.slice().forEach(function (x) { if (map[x.a] && map[x.b]) s.bonds.push({ a: map[x.a], b: map[x.b], o: x.o }); });
+        sel = {}; ids.forEach(function (i) { sel[map[i]] = 1; }); render(); changed();
+    }
+
+    // ---------- pointer ----------
+    var ptrs = {}, act = null, lp = null;
+    function hit(p) {
+        var best = null, s = sheet(), r = Math.max(20, 16 / view.s), try1 = function (d, lim, o) { if (d < lim && (!best || d < best.d)) best = Object.assign(o, { d: d }); };
+        s.atoms.forEach(function (a) { try1(Math.hypot(a.x - p.x, a.y - p.y), r, { a: a }); });
+        hs.forEach(function (x) { try1(Math.hypot(x.x - p.x, x.y - p.y), Math.min(r, 22), { h: x, a: atom(x.p) }); });
+        if (best) return best;
+        var at = M.byId(s);
+        s.bonds.forEach(function (b) { var q = at[b.a], w = at[b.b], dx = w.x - q.x, dy = w.y - q.y, t = ((p.x - q.x) * dx + (p.y - q.y) * dy) / (dx * dx + dy * dy || 1); if (t > 0.1 && t < 0.9) try1(Math.hypot(q.x + dx * t - p.x, q.y + dy * t - p.y), Math.max(13, 13 / view.s), { b: b }); });
+        return best || {};
+    }
+    function target(from, p) { // where a dragged bond ends: another atom, or a new one at a neat angle
+        var t = hit(p); if (t.a && !t.h && t.a.id !== from.id) return { b: { x: t.a.x, y: t.a.y }, to: t.a };
+        var a = Math.atan2(p.y - from.y, p.x - from.x), d = Math.hypot(p.x - from.x, p.y - from.y);
+        if (snap) { a = Math.round(a / (Math.PI / 12)) * Math.PI / 12; d = L * Math.max(1, Math.round(d / L)); }
+        return { b: { x: from.x + Math.cos(a) * d, y: from.y + Math.sin(a) * d }, el: cur };
+    }
+    function drop() { clearTimeout(lp); if (act && act.type === 'move' && act.moved) changed(); act = null; extra = null; if (el) el.querySelector('.Ch_Box').style.display = 'none'; }
+    function onDown(e) {
+        if (e.button === 2 || e.target.closest('.Ch_Menu')) return;
+        var v = el.querySelector('.Ch_View'); closeMenu();
+        if (document.activeElement && document.activeElement !== v && el.contains(document.activeElement)) document.activeElement.blur();
+        v.focus({ preventScroll: true });
+        ptrs[e.pointerId] = local(e); try { v.setPointerCapture(e.pointerId); } catch (err) { /* ok */ }
+        var ids = Object.keys(ptrs);
+        if (ids.length === 2) {
+            drop(); render(); var a = ptrs[ids[0]], b = ptrs[ids[1]];
+            act = { type: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y), s0: view.s, c0: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, v0: { x: view.x, y: view.y } }; return;
+        }
+        if (ids.length > 2) return;
+        var p = ptrs[e.pointerId], w = toWorld(p), t = hit(w), add = e.shiftKey || e.ctrlKey || e.metaKey;
+        if (e.button === 1) { act = { type: 'pan', p0: p, v0: { x: view.x, y: view.y } }; e.preventDefault(); return; }
+        if (tool === 'build') act = t.a ? { type: 'bond', p0: p, a: t.a, h: t.h } : t.b ? { type: 'order', p0: p, b: t.b } : { type: 'pan', p0: p, v0: { x: view.x, y: view.y }, tap: w };
+        else if (tool === 'move') act = t.a ? { type: 'move', p0: p, a: t.a, add: add } : { type: 'box', p0: p, add: add };
+        else act = { type: 'erase', p0: p, t: t };
+        var here = act; clearTimeout(lp);
+        if (e.pointerType !== 'mouse') lp = setTimeout(function () { if (act === here && !act.moved) { drop(); render(); openMenu(p); } }, 520);
+    }
+    function onMove(e) {
+        if (!ptrs[e.pointerId]) return;
+        var p = ptrs[e.pointerId] = local(e); if (!act) return;
+        if (act.type === 'pinch') {
+            var ids = Object.keys(ptrs); if (ids.length < 2) return;
+            var a = ptrs[ids[0]], b = ptrs[ids[1]], d = Math.hypot(a.x - b.x, a.y - b.y), c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, s = Math.max(0.25, Math.min(3, act.s0 * d / Math.max(1, act.d0))), k = s / act.s0;
+            view.s = s; view.x = c.x - (act.c0.x - act.v0.x) * k; view.y = c.y - (act.c0.y - act.v0.y) * k; applyView(); return;
+        }
+        var dx = p.x - act.p0.x, dy = p.y - act.p0.y;
+        if (!act.moved && Math.hypot(dx, dy) < 7) return;
+        var first = !act.moved; act.moved = true; clearTimeout(lp);
+        if (act.type === 'pan') { view.x = act.v0.x + dx; view.y = act.v0.y + dy; applyView(); }
+        else if (act.type === 'bond') { var w = toWorld(p), t = target(act.a, w); act.t = Math.hypot(w.x - act.a.x, w.y - act.a.y) > 26 ? t : null; extra = act.t ? { a: act.a, b: t.b, el: t.el } : null; render(); }
+        else if (act.type === 'move') {
+            if (first) { push(); if (!sel[act.a.id]) pick(whole(act.a.id)); act.from = {}; sheet().atoms.forEach(function (q) { if (sel[q.id]) act.from[q.id] = { x: q.x, y: q.y }; }); }
+            sheet().atoms.forEach(function (q) { var o = act.from[q.id]; if (o) { q.x = o.x + dx / view.s; q.y = o.y + dy / view.s; } }); render();
+        } else if (act.type === 'box') {
+            act.p1 = p; el.querySelector('.Ch_Box').style.cssText = 'display:block;left:' + Math.min(act.p0.x, p.x) + 'px;top:' + Math.min(act.p0.y, p.y) + 'px;width:' + Math.abs(dx) + 'px;height:' + Math.abs(dy) + 'px';
+        }
+    }
+    function onUp(e) {
+        if (!ptrs[e.pointerId]) return;
+        delete ptrs[e.pointerId]; clearTimeout(lp);
+        var a = act; if (!a) return;
+        if (a.type === 'pinch') { if (!Object.keys(ptrs).length) act = null; return; }
+        act = null; extra = null; el.querySelector('.Ch_Box').style.display = 'none';
+        if (e.type === 'pointercancel') { if (a.type === 'move' && a.moved) changed(); render(); return; }
+        if (a.type === 'pan') {
+            if (!a.moved && a.tap) { push(); var x = a.tap.x, y = a.tap.y; if (snap) { x = Math.round(x / 16) * 16; y = Math.round(y / 16) * 16; } newAtom(cur, x, y); sel = {}; render(); changed(); }
+        } else if (a.type === 'bond') {
+            if (a.moved) { if (a.t && a.t.to) link(a.a, a.t.to); else if (a.t) grow(a.a, a.t.b); render(); }
+            else if (a.h) { if (cur !== 'H') { var k = 1 / M.HL; grow(a.a, { x: a.a.x + (a.h.x - a.a.x) * k, y: a.a.y + (a.h.y - a.a.y) * k }); } }
+            else if (a.a.el !== cur) swap(a.a, cur); else pick(sel[a.a.id] ? [] : [a.a.id]);
+        } else if (a.type === 'order') { if (!a.moved) cycle(a.b); }
+        else if (a.type === 'move') { if (a.moved) changed(); else if (a.add) { if (sel[a.a.id]) delete sel[a.a.id]; else sel[a.a.id] = 1; render(); } else pick([a.a.id]); }
+        else if (a.type === 'box') {
+            if (!a.add) sel = {};
+            if (a.p1) { var p = toWorld(a.p0), q = toWorld(a.p1); sheet().atoms.forEach(function (o) { if (o.x > Math.min(p.x, q.x) && o.x < Math.max(p.x, q.x) && o.y > Math.min(p.y, q.y) && o.y < Math.max(p.y, q.y)) sel[o.id] = 1; }); }
+            render();
+        } else if (a.type === 'erase' && !a.moved) {
+            if (a.t.h) A.toast('That hydrogen fills an open bond by itself. Turn off Auto H to edit hydrogens', 'warn');
+            else if (a.t.a) erase([a.t.a.id]); else if (a.t.b) erase(null, a.t.b);
+        }
+    }
+
+    // ---------- right-click / long-press menu ----------
+    var menuEl = null;
+    function closeMenu() { if (menuEl) { menuEl.remove(); menuEl = null; } }
+    function openMenu(at) {
+        closeMenu();
+        var v = el.querySelector('.Ch_View'), t = hit(toWorld(at)), rows = [], a = t.a, b = t.b, title = 'Molecules';
+        if (a) {
+            title = name(a.el) + (t.h ? ' (its hydrogen)' : '');
+            rows = [['Change element…', function () { openTable(function (e) { swap(atom(a.id), e.sym); }); }], ['Charge +1', function () { charge(a, 1); }], ['Charge −1', function () { charge(a, -1); }], [a.rad ? 'Pair the electron' : 'Unpaired electron (radical)', function () { charge(a, 'rad'); }],
+                ['Select the whole molecule', function () { setTool('move'); pick(whole(a.id)); }], ['Tidy this molecule', function () { pick(whole(a.id)); tidy(); }], ['Delete atom', function () { erase([a.id]); }], ['Delete molecule', function () { erase(whole(a.id)); }]];
+        } else if (b) {
+            title = 'Bond'; rows = [['Single bond', 1], ['Double bond', 2], ['Triple bond', 3]].filter(function (r) { return r[1] !== b.o; }).map(function (r) { return [r[0], function () { setOrder(b, r[1]); }]; }).concat([['Delete bond', function () { erase(null, b); }]]);
+        } else rows = [['Ready-made molecules…', function () { openLibrary(); }], ['Math and periodic table…', function () { openMath(); }], ['Select all', selAll], ['Tidy all', function () { sel = {}; tidy(); }], ['Frame all', fit]];
+        menuEl = h('div', { class: 'Ch_Menu' }, [h('div', { class: 'Ch_Menu_Head', html: '<b>' + esc(title) + '</b>' }), h('div', { class: 'Ch_Menu_List' }, rows.map(function (r) { return h('button', { text: r[0], onclick: function () { closeMenu(); r[1](); } }); }))]);
+        v.appendChild(menuEl);
+        menuEl.style.left = Math.max(8, Math.min(at.x, v.clientWidth - 248)) + 'px'; menuEl.style.top = Math.max(8, Math.min(at.y, v.clientHeight - menuEl.offsetHeight - 8)) + 'px';
+    }
+    function selAll() { setTool('move'); pick(sheet().atoms.map(function (a) { return a.id; })); }
+
+    // ---------- ready-made molecules ----------
+    // only: show just these (a formula with several shapes); done(x): what to do with the chosen one
+    function openLibrary(only, title, done) {
+        var win, body = h('div', { class: 'Mo_Lib' }), cards = h('div', { class: 'Mo_Cards' }), search = h('input', { type: 'text', class: 'PT_Search', placeholder: 'Search a name or formula' }), tabs = h('div', { class: 'Mo_Lib_Tabs' }), group = 'All';
+        var all = only || M.library(), fill = function () {
+            var q = search.value.trim().toLowerCase().replace(/[₀-₉]/g, function (d) { return SUBS.indexOf(d); });
+            var list = all.filter(function (x) { return (group === 'All' || q || x.group === group) && (!q || x.name.toLowerCase().indexOf(q) >= 0 || x.formula.toLowerCase().indexOf(q) === 0 || x.also.some(function (n) { return n.toLowerCase().indexOf(q) >= 0; })); });
+            cards.innerHTML = list.map(function (x) { return '<button class="Mo_Card" data-i="' + all.indexOf(x) + '">' + picture(x.mol) + '<b>' + esc(x.name) + '</b><span>' + esc(x.pretty) + '</span></button>'; }).join('') || '<div class="Mo_None">Nothing by that name. Type its formula in the box above the grid instead.</div>';
+            tabs.querySelectorAll('button').forEach(function (b) { b.classList.toggle('On', b.textContent === group); });
+        };
+        ['All'].concat(M.groups).forEach(function (g) { tabs.appendChild(h('button', { text: g, onclick: function () { group = g; search.value = ''; fill(); } })); });
+        search.addEventListener('input', fill); search.addEventListener('keydown', function (ev) { if (ev.key !== 'Escape') ev.stopPropagation(); });
+        cards.addEventListener('click', function (ev) { var c = ev.target.closest('[data-i]'); if (!c) return; var x = all[+c.dataset.i]; win.close(); if (done) done(x); else { push(); insert([x.mol]); A.toast('Added ' + x.name); } });
+        if (!only) body.appendChild(h('div', { class: 'Mo_Lib_Top' }, [search, tabs]));
+        body.appendChild(cards); fill();
+        win = overlay('Mo_LibWin', I.molecule + '<span>' + esc(title || 'Ready-made molecules') + '</span>', body);
+    }
+
+    // ---------- a formula or a name → molecules ----------
+    // "H2O", "glucose", "H2O + CO2", "H2O, CO2" or a reaction: each different molecule is placed once
+    function buildText(text, after) {
+        var jobs = [], seen = {}, notes = [], loose = [];
+        String(text || '').split(/[,;\n]/).forEach(function (part, i, all) {
+            if (!part.trim() && all.length > 1) return;
+            var byName = M.findName(part); if (byName) { if (!seen[byName.key]) { seen[byName.key] = 1; jobs.push({ x: [byName], f: byName.pretty }); } return; }
+            var eq = parseChem(part), dH = eq.products.length ? enthalpy(eq) : null, bad = eq.products.length ? balanceNote(eq) : [];
+            if (bad.length) notes.push('not balanced: ' + bad.join(', ')); else if (dH != null) notes.push('ΔH = ' + dH + ' kJ/mol (' + (dH < 0 ? 'gives off heat' : dH > 0 ? 'takes in heat' : 'no heat change') + ')');
+            eq.reactants.concat(eq.products).forEach(function (c) {
+                if (seen[c.f]) return; seen[c.f] = 1;
+                var sup = /(?:\^?(\d)|([²³⁴]))?([+\-⁺⁻−])$/.exec(c.f), sign = sup ? (/[+⁺]/.test(sup[3]) ? 1 : -1) : 0, body = sup ? c.f.slice(0, sup.index) : c.f, n = 1;
+                if (sup) { n = sup[2] ? '⁰¹²³⁴'.indexOf(sup[2]) : /\^\d/.test(sup[0]) ? +sup[1] : 1; if (sup[1] && !/\^/.test(sup[0])) body += sup[1]; }
+                var counts = parseFormula(body).atoms, x = M.findFormula(body, counts, sign * n);
+                if (x.length) { jobs.push({ x: x, f: c.pretty }); return; }
+                if (sign) { var one = Object.keys(counts); if (one.length === 1 && counts[one[0]] === 1) { jobs.push({ m: { atoms: [{ id: 1, el: one[0], x: 0, y: 0, q: sign * n }], bonds: [] }, f: c.pretty }); return; } throw new Error('I don’t have the ion ' + c.pretty + '. Build it without the charge, then right-click or hold an atom to set its charge'); }
+                var k = Object.keys(counts); // a single atom that gets no hydrogens stays an atom
+                var m = k.length === 1 && counts[k[0]] === 1 ? { atoms: [{ id: 1, el: k[0], x: 0, y: 0 }], bonds: [] } : M.fromCounts(counts);
+                if (k.length === 1 && counts[k[0]] === 1 && M.open(m.atoms[0], { 1: [] })) { M.open(m.atoms[0], { 1: [] }); notes.push('a lone ' + k[0] + ' atom fills up with hydrogen; turn off Auto H to keep it bare'); }
+                M.layout(m, true); jobs.push({ m: m, f: c.pretty }); if (k.length > 1 || counts[k[0]] > 2) loose.push(c.pretty);
+            });
+        });
+        if (!jobs.length) throw new Error('Write a formula or a name first, e.g. H₂O, C₆H₆ or glucose');
+        var picked = [], step = function (i) { // formulas with several known shapes ask which one
+            if (!el) return;
+            if (i < jobs.length) { var j = jobs[i]; if (j.m) { picked.push(j); step(i + 1); } else if (j.x.length === 1) { picked.push({ m: j.x[0].mol, f: j.x[0].name }); step(i + 1); } else openLibrary(j.x, j.f + ' has several shapes. Which one?', function (x) { picked.push({ m: x.mol, f: x.name }); step(i + 1); }); return; }
+            push(); insert(picked.map(function (p) { return p.m; }));
+            if (loose.length) notes.unshift('one possible shape for ' + loose.join(', ') + '; change it if you need another');
+            A.toast('Built ' + picked.map(function (p) { return p.f; }).join(', ') + (notes.length ? ' · ' + notes.join(' · ') : ''), bad(notes) ? 'warn' : undefined);
+            if (after) after();
+        }, bad = function (l) { return l.some(function (n) { return /^not balanced/.test(n); }); };
+        return function () { step(0); };
+    }
+    function tryBuild(text, box, before) {
+        try { var go = buildText(text, function () { if (box) box.value = ''; }); if (before) before(); go(); return true; }
+        catch (err) { A.toast(err.message || String(err), 'warn'); if (box) box.focus(); return false; }
+    }
+
+    // ---------- molecules → particles ----------
+    // the selected molecules, or all of them. Real data where there is any; otherwise an estimate from the size of the molecule
+    function exportAll() {
+        var list = molecules(), some = list.filter(function (q) { return q.ids.some(function (i) { return sel[i]; }); }), seen = {}, names = [], rough = [];
+        if (some.length) list = some;
+        if (!list.length) { A.toast('Nothing to export: build a molecule first', 'warn'); return; }
+        var open = list.filter(function (q) { return q.open; }); if (open.length) { A.toast('Fill the open bonds first: ' + open.map(function (q) { return q.pretty; }).join(', ') + '. Auto H does it for you', 'warn'); return; }
+        var label = {}; list.forEach(function (q) {
+            var key = M.key(q.mol, sheet().autoH) + q.pretty; if (seen[key]) return; seen[key] = 1;
+            var nm = q.name ? q.name + ' (' + q.pretty + ')' : q.pretty; while (label[nm]) nm += ' ' + (++label[nm]); label[nm] = 1;
+            var single = q.mol.atoms.length === 1 && Object.keys(q.counts).length === 1 && !q.q, mat;
+            if (single) mat = { id: 1, type: 'element', v: { el: q.mol.atoms[0].el } };
+            else {
+                var known = q.lib && !q.lib.phys && !q.q && A.particleSim.knows(q.lib.formula), p = q.lib && q.lib.phys; if (!known && !p) { p = M.guess(q.counts); rough.push(q.pretty); }
+                var phys = null; if (!known) { phys = { ph: p.ph, rho: p.rho, cp: p.cp, M: q.mass / 1000, kt: p.ph === 3 ? 0.025 : 0.2, c: tint(q.counts) }; if (p.ph === 3) phys.alpha = 0.4;
+                    if (p.ign) Object.assign(phys, p.ph === 3 ? { ign: p.ign, flame: 2200, fuel: 1, heat: 280, boom: 0.45, burnTo: q.counts.S ? 'smoke' : 'co2' } : { ign: p.ign, flame: 1300, fuel: 0.04, heat: 110 }); }
+                mat = { id: 1, type: 'molecule', v: Object.assign({ formula: known ? q.lib.formula : q.pretty, label: nm, color: '' }, phys ? { phys: phys } : {}) };
+            }
+            names = names.concat(A.particleSim.exportGraph({ nodes: [mat, { id: 2, type: 'emitter', v: { speed: 1 } }, { id: 3, type: 'system', v: { name: nm } }], links: [{ from: [1, 'mat'], to: [2, 'mat'] }, { from: [2, 'out'], to: [3, 'in'] }] }));
+        });
+        A.toast('Exported ' + names.join(', ') + '. Find ' + (names.length > 1 ? 'them' : 'it') + ' in the Particles panel (flask icon, left bar) and drag into the drawing' + (rough.length ? ' · density and state of ' + rough.join(', ') + ' are estimates' : ''));
+        var b = el.querySelector('[data-g=export]'); b.classList.add('Done'); setTimeout(function () { b.classList.remove('Done'); }, 1200);
+        return names;
+    }
+    function tint(c) { // a color between those of its atoms, without the hydrogens
+        var t = [0, 0, 0], n = 0; Object.keys(c).forEach(function (e) { if (e === 'H') return; var x = parseInt(color(e).slice(1), 16), w = c[e] * (e === 'C' ? 0.5 : 1); t[0] += (x >> 16 & 255) * w; t[1] += (x >> 8 & 255) * w; t[2] += (x & 255) * w; n += w; });
+        return n ? '#' + t.map(function (v) { return ('0' + Math.round(v / n).toString(16)).slice(-2); }).join('') : '#f2f2f2';
+    }
+
+    // ---------- particle graphs built by Xuan AI ----------
+    // Xuan AI still describes particles as nodes and links. They go straight to the particle engine and are not shown here.
+    var P_IN = { id: 'in', label: 'Particles', t: 'particles' }, P_OUT = { id: 'out', label: 'Particles', t: 'particles' };
+    var num = function (id, label, def, sock) { return { id: id, label: label, kind: 'num', def: def, sock: sock !== false }; };
+    var DEF = {
+        emitter: { ins: [{ id: 'mat', label: 'Material', t: 'material' }], outs: [P_OUT], fields: [
+            { id: 'shape', label: 'Shape', kind: 'sel', def: 'Point', opts: ['Point', 'Line', 'Circle', 'Box', 'Selected shapes'] },
+            num('rate', 'Rate /s', 50), num('speed', 'Speed m/s', 2), num('dir', 'Direction °', 90), num('spread', 'Spread °', 30),
+            { id: 'burst', label: 'Burst once', kind: 'bool', def: false }] },
+        element: { ins: [], outs: [{ id: 'mat', label: 'Material', t: 'material' }], fields: [
+            { id: 'el', label: 'Element', kind: 'elem', def: 'H' }, num('size', 'Size', 2), { id: 'color', label: 'Color', kind: 'color', def: '' }] },
+        molecule: { ins: [{ id: 'a', label: 'Part A', t: 'material' }, { id: 'b', label: 'Part B', t: 'material' }, { id: 'c', label: 'Part C', t: 'material' }, { id: 'd', label: 'Part D', t: 'material' }], outs: [{ id: 'mat', label: 'Material', t: 'material' }], fields: [
+            { id: 'formula', label: 'Formula', kind: 'text', def: 'H₂O' }, num('size', 'Size', 3), { id: 'color', label: 'Color', kind: 'color', def: '#4aa3ff' }] },
+        material: { ins: [], outs: [{ id: 'mat', label: 'Material', t: 'material' }], fields: [
+            { id: 'name', label: 'Name', kind: 'text', def: 'Particle' }, num('density', 'Density', 1), num('size', 'Size', 2),
+            { id: 'color', label: 'Color', kind: 'color', def: '#ffb347' }, { id: 'glow', label: 'Glow', kind: 'bool', def: false }] },
+        gravity: { ins: [P_IN], outs: [P_OUT], fields: [num('g', 'Strength m/s²', 9.81), num('dir', 'Direction °', 270)] },
+        wind: { ins: [P_IN], outs: [P_OUT], fields: [num('x', 'X m/s', 1), num('y', 'Y m/s', 0), num('gust', 'Gusts', 0)] },
+        drag: { ins: [P_IN], outs: [P_OUT], fields: [num('k', 'Amount', 0.1)] },
+        turbulence: { ins: [P_IN], outs: [P_OUT], fields: [num('s', 'Strength', 1), num('scale', 'Scale', 1)] },
+        attractor: { ins: [P_IN], outs: [P_OUT], fields: [num('s', 'Strength', 5), num('x', 'X', 0), num('y', 'Y', 0), num('r', 'Radius', 50)] },
+        vortex: { ins: [P_IN], outs: [P_OUT], fields: [num('s', 'Spin', 3), num('x', 'X', 0), num('y', 'Y', 0)] },
+        collision: { ins: [P_IN], outs: [P_OUT], fields: [num('bounce', 'Bounce', 0.4), num('friction', 'Friction', 0.2),
+            { id: 'shapes', label: 'Hit drawing', kind: 'bool', def: true }, { id: 'self', label: 'Hit each other', kind: 'bool', def: false }] },
+        reaction: { ins: [{ id: 'a', label: 'Reactant A', t: 'particles' }, { id: 'b', label: 'Reactant B', t: 'particles' }, { id: 'prod', label: 'Product', t: 'material' }], outs: [P_OUT], fields: [
+            { id: 'eq', label: 'Equation', kind: 'text', def: 'A + B → AB' }, num('energy', 'ΔH kJ/mol', 0), num('chance', 'Chance', 1)] },
+        temperature: { ins: [P_IN], outs: [P_OUT], fields: [num('t', 'Kelvin', 300), num('expand', 'Expansion', 0)] },
+        lifetime: { ins: [P_IN], outs: [P_OUT], fields: [num('sec', 'Seconds', 3), num('rand', 'Random ±', 0.5)] },
+        colorLife: { ins: [P_IN], outs: [P_OUT], fields: [{ id: 'c0', label: 'Start', kind: 'color', def: '#ffffff' }, { id: 'c1', label: 'End', kind: 'color', def: '#3b82f6' }] },
+        sizeLife: { ins: [P_IN], outs: [P_OUT], fields: [num('s0', 'Start', 2), num('s1', 'End', 0.5)] },
+        glow: { ins: [P_IN], outs: [P_OUT], fields: [num('amount', 'Amount', 1)] },
+        value: { ins: [], outs: [{ id: 'v', label: 'Value', t: 'value' }], fields: [num('v', 'Value', 1, false)] },
+        expression: { ins: [], outs: [{ id: 'v', label: 'Value', t: 'value' }], fields: [{ id: 'expr', label: 'f(t) =', kind: 'text', def: '2·sin(t)', math: true }] },
+        random: { ins: [], outs: [{ id: 'v', label: 'Value', t: 'value' }], fields: [num('min', 'Min', 0, false), num('max', 'Max', 1, false)] },
+        time: { ins: [], outs: [{ id: 'v', label: 't (s)', t: 'value' }], fields: [] },
+        system: { ins: [P_IN], outs: [], fields: [{ id: 'name', label: 'Name', kind: 'text', def: 'Particles' }, num('max', 'Max particles', 5000, false), { id: 'show', label: 'Show in drawing', kind: 'bool', def: true }] }
+    };
+
     function pinType(n, pin, out) {
         var d = DEF[n.type]; if (!d) return null;
         var list = out ? d.outs : d.ins, p = list.filter(function (x) { return x.id === pin; })[0];
@@ -123,349 +497,7 @@
         return null;
     }
 
-    // ---------- drawing ----------
-    function fieldHTML(n, f) {
-        var v = val(n, f), linked = f.sock && linkTo(n.id, 'f:' + f.id), sock = f.sock ? '<span class="Ch_Sk in" data-pin="f:' + f.id + '" style="--pc:' + PIN.value + '"></span>' : '';
-        var inner;
-        if (linked) inner = '<span class="Ch_Fv Linked">linked</span>';
-        else if (f.kind === 'num') inner = '<input class="Ch_In" data-f="' + f.id + '" type="text" inputmode="decimal" value="' + esc(v) + '">';
-        else if (f.kind === 'text') inner = '<input class="Ch_In Wide" data-f="' + f.id + '" type="text" value="' + esc(v) + '">';
-        else if (f.kind === 'sel') inner = '<select class="Ch_In" data-f="' + f.id + '">' + f.opts.map(function (o) { return '<option' + (o === v ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>';
-        else if (f.kind === 'bool') inner = '<input class="Ch_Chk" data-f="' + f.id + '" type="checkbox"' + (v ? ' checked' : '') + '>';
-        else if (f.kind === 'color') { var auto = !v && n.type === 'element'; inner = '<input class="Ch_Col" data-f="' + f.id + '" type="color" value="' + esc(auto ? (D.CATS[(D.BY[val(n, DEF.element.fields[0])] || {}).cat] || {}).color || '#ffffff' : v || '#ffffff') + '">' + (auto ? '<span class="Ch_Auto">auto</span>' : ''); }
-        else if (f.kind === 'elem') { var e = D.BY[v] || D.BY.H; inner = '<button class="Ch_Elem" data-elem="' + f.id + '" style="--ec:' + D.CATS[e.cat].color + '"><b>' + e.sym + '</b><span>' + esc(e.name) + '</span></button>'; }
-        return '<div class="Ch_Field' + (f.kind === 'text' ? ' Text' : '') + '">' + sock + '<span class="Ch_Fl">' + esc(f.label) + '</span>' + inner + '</div>';
-    }
-    function nodeHTML(n) {
-        var d = DEF[n.type], c = CAT[d.cat], title = d.title;
-        if (n.type === 'element') { var e = D.BY[val(n, d.fields[0])]; if (e) title = e.sym + ' · ' + e.name; }
-        if (n.type === 'system') title = val(n, d.fields[0]) || d.title;
-        var rows = '';
-        var len = Math.max(d.ins.length, d.outs.length);
-        for (var i = 0; i < len; i++) {
-            var a = d.ins[i], b = d.outs[i];
-            rows += '<div class="Ch_Row">' +
-                (a ? '<span class="Ch_Pin"><span class="Ch_Sk in" data-pin="' + a.id + '" style="--pc:' + PIN[a.t] + '"></span>' + esc(a.label) + '</span>' : '<span></span>') +
-                (b ? '<span class="Ch_Pin Out">' + esc(b.label) + '<span class="Ch_Sk out" data-pin="' + b.id + '" style="--pc:' + PIN[b.t] + '"></span></span>' : '') + '</div>';
-        }
-        return '<div class="Ch_H" style="--hc:' + c.head + '"><span class="Ch_Dot"></span><span class="Ch_T">' + esc(title) + '</span><span class="Ch_Cat">' + d.cat + '</span></div>' +
-            '<div class="Ch_Rows">' + rows + d.fields.map(function (f) { return fieldHTML(n, f); }).join('') + '</div>';
-    }
-    function render() {
-        if (!el) return;
-        var world = el.querySelector('.Ch_World'), g = graph();
-        world.querySelectorAll('.Ch_N').forEach(function (x) { x.remove(); });
-        g.nodes.forEach(function (n) {
-            if (!DEF[n.type]) return;
-            var div = h('div', { class: 'Ch_N' + (sel[n.id] ? ' Sel' : ''), 'data-id': n.id, html: nodeHTML(n) });
-            div.style.transform = 'translate(' + n.x + 'px,' + n.y + 'px)';
-            world.appendChild(div);
-        });
-        el.querySelector('.Ch_Empty').hidden = !!g.nodes.length;
-        el.querySelector('.Ch_Count').textContent = g.nodes.length + ' node' + (g.nodes.length === 1 ? '' : 's');
-        sheetsUI();
-        bindFields();
-        applyView();
-        requestAnimationFrame(wires);
-    }
-    function sockPos(id, pin, out) {
-        var n = el.querySelector('.Ch_N[data-id="' + id + '"]'); if (!n) return null;
-        var s = n.querySelector('.Ch_Sk.' + (out ? 'out' : 'in') + '[data-pin="' + pin + '"]'); if (!s) return null;
-        var r = s.getBoundingClientRect(), v = el.querySelector('.Ch_View').getBoundingClientRect();
-        return toWorld({ x: (r.left + r.width / 2 - v.left) / zoomK, y: (r.top + r.height / 2 - v.top) / zoomK });
-    }
-    var curve = function (a, b) { var dx = Math.max(40, Math.abs(b.x - a.x) * 0.5); return 'M' + a.x + ' ' + a.y + 'C' + (a.x + dx) + ' ' + a.y + ' ' + (b.x - dx) + ' ' + b.y + ' ' + b.x + ' ' + b.y; };
-    var temp = null;
-    function wires() {
-        if (!el) return;
-        var svg = el.querySelector('.Ch_Wires'), out = '';
-        graph().links.forEach(function (l) {
-            var a = sockPos(l.from[0], l.from[1], true), b = sockPos(l.to[0], l.to[1], false);
-            if (!a || !b) return;
-            var t = pinType(nodeById(l.from[0]), l.from[1], true), hot = sel[l.from[0]] || sel[l.to[0]];
-            out += '<path class="' + (hot ? 'Hot' : '') + '" style="stroke:' + (PIN[t] || '#888') + '" d="' + curve(a, b) + '"/>';
-        });
-        if (temp) out += '<path class="Temp" style="stroke:' + (PIN[temp.t] || '#888') + '" d="' + (temp.out ? curve(temp.a, temp.b) : curve(temp.b, temp.a)) + '"/>';
-        svg.innerHTML = out;
-    }
-    function applyView() {
-        var w = el.querySelector('.Ch_World'), v = el.querySelector('.Ch_View'), gs = 16 * view.s;
-        w.style.transform = 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.s + ')';
-        v.style.backgroundSize = (gs * 8) + 'px ' + (gs * 8) + 'px, ' + (gs * 8) + 'px ' + (gs * 8) + 'px, ' + gs + 'px ' + gs + 'px, ' + gs + 'px ' + gs + 'px';
-        v.style.backgroundPosition = view.x + 'px ' + view.y + 'px';
-        el.querySelector('.Ch_Zoom').textContent = Math.round(view.s * 100) + '%';
-        graph().view = { x: view.x, y: view.y, s: view.s };
-    }
-    var toWorld = function (p) { return { x: (p.x - view.x) / view.s, y: (p.y - view.y) / view.s }; };
-    function local(e) { var r = el.querySelector('.Ch_View').getBoundingClientRect(); return { x: (e.clientX - r.left) / zoomK, y: (e.clientY - r.top) / zoomK }; }
-    function zoomAt(p, k) {
-        var s = Math.max(0.25, Math.min(2.5, view.s * k)); k = s / view.s;
-        view.x = p.x - (p.x - view.x) * k; view.y = p.y - (p.y - view.y) * k; view.s = s; applyView(); wires();
-    }
-    function fit() {
-        if (!el) return;
-        var ns = el.querySelectorAll('.Ch_N'), v = el.querySelector('.Ch_View');
-        if (!ns.length) { view = { x: 80, y: 60, s: 1 }; applyView(); return; }
-        var x1 = 1e9, y1 = 1e9, x2 = -1e9, y2 = -1e9;
-        graph().nodes.forEach(function (n) { var d = el.querySelector('.Ch_N[data-id="' + n.id + '"]'); if (!d) return; x1 = Math.min(x1, n.x); y1 = Math.min(y1, n.y); x2 = Math.max(x2, n.x + d.offsetWidth); y2 = Math.max(y2, n.y + d.offsetHeight); });
-        var W = v.clientWidth - 140, H = v.clientHeight - 80;
-        view.s = Math.max(0.25, Math.min(1.2, Math.min(W / (x2 - x1), H / (y2 - y1))));
-        view.x = 60 + (W - (x2 - x1) * view.s) / 2 - x1 * view.s; view.y = 40 + (H - (y2 - y1) * view.s) / 2 - y1 * view.s;
-        applyView(); wires();
-    }
-
-    // ---------- fields inside nodes ----------
-    function bindFields() {
-        el.querySelectorAll('.Ch_N').forEach(function (div) {
-            var n = nodeById(+div.dataset.id);
-            div.querySelectorAll('[data-f]').forEach(function (inp) {
-                var f = DEF[n.type].fields.filter(function (x) { return x.id === inp.dataset.f; })[0];
-                var commit = function () {
-                    var v = f.kind === 'bool' ? inp.checked : f.kind === 'num' ? parseFloat(String(inp.value).replace('−', '-')) : inp.value;
-                    if (f.kind === 'num' && !isFinite(v)) { inp.value = val(n, f); return; }
-                    if (v === val(n, f)) return;
-                    push(); n.v = n.v || {}; n.v[f.id] = v; changed();
-                    if (f.kind === 'color' || (n.type === 'system' && f.id === 'name')) render();
-                };
-                inp.addEventListener(f.kind === 'bool' || f.kind === 'sel' || f.kind === 'color' ? 'change' : 'change', commit);
-                inp.addEventListener('keydown', function (ev) { ev.stopPropagation(); if (ev.key === 'Enter') inp.blur(); });
-            });
-            div.querySelectorAll('[data-elem]').forEach(function (b) {
-                b.addEventListener('click', function () {
-                    openTable(function (e) { push(); n.v = n.v || {}; n.v.el = e.sym; changed(); render(); });
-                });
-            });
-        });
-    }
-
-    // ---------- pointer: pan, zoom, select, move, wire ----------
-    var ptrs = {}, act = null, lp = null;
-    function onDown(e) {
-        if (e.button === 2) return;
-        var t = e.target, v = el.querySelector('.Ch_View');
-        if (t.closest('input, select, textarea, .Ch_Elem, .Ch_Menu, .Ch_Tools')) return;
-        closeMenu();
-        ptrs[e.pointerId] = local(e);
-        try { v.setPointerCapture(e.pointerId); } catch (err) { /* ok */ }
-        var ids = Object.keys(ptrs);
-        if (ids.length === 2) { // pinch
-            clearTimeout(lp); temp = null; el.querySelector('.Ch_Box').style.display = 'none';
-            var a = ptrs[ids[0]], b = ptrs[ids[1]];
-            act = { type: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y), s0: view.s, c0: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, v0: { x: view.x, y: view.y } };
-            return;
-        }
-        var p = ptrs[e.pointerId], sk = t.closest('.Ch_Sk'), nd = t.closest('.Ch_N');
-        if (e.button === 1) { act = { type: 'pan', p0: p, v0: { x: view.x, y: view.y } }; e.preventDefault(); return; }
-        if (sk && nd) {
-            var id = +nd.dataset.id, pin = sk.dataset.pin, out = sk.classList.contains('out');
-            if (!out) { // pick up the wire already in this input, or start one backwards
-                var l = linkTo(id, pin);
-                if (l) { push(); graph().links.splice(graph().links.indexOf(l), 1); var src = nodeById(l.from[0]); act = { type: 'wire', from: l.from, t: pinType(src, l.from[1], true), out: true, pushed: true }; temp = { a: sockPos(l.from[0], l.from[1], true), b: toWorld(p), t: act.t, out: true }; wires(); return; }
-                act = { type: 'wire', to: [id, pin], t: pinType(nodeById(id), pin, false), out: false }; temp = { a: sockPos(id, pin, false), b: toWorld(p), t: act.t, out: false }; return;
-            }
-            act = { type: 'wire', from: [id, pin], t: pinType(nodeById(id), pin, true), out: true }; temp = { a: sockPos(id, pin, true), b: toWorld(p), t: act.t, out: true }; return;
-        }
-        if (nd) {
-            var nid = +nd.dataset.id;
-            var toggle = e.shiftKey || e.ctrlKey || e.metaKey, was = !!sel[nid];
-            if (toggle) { if (was) delete sel[nid]; else sel[nid] = 1; }
-            else if (!was) { sel = {}; sel[nid] = 1; }
-            markSel();
-            var start = {}; graph().nodes.forEach(function (n) { if (sel[n.id]) start[n.id] = { x: n.x, y: n.y }; });
-            act = { type: 'move', p0: p, start: start, moved: false, id: nid, narrow: !toggle && was };
-            return;
-        }
-        // empty space: drag a box to select (Shift / Ctrl adds); two fingers or the middle mouse button pan; long-press = Add menu
-        act = { type: 'box', p0: p, add: e.shiftKey || e.ctrlKey || e.metaKey, moved: false };
-        clearTimeout(lp);
-        lp = setTimeout(function () { if (act && act.type === 'box' && !act.moved) { act = null; openMenu(p); } }, 520);
-    }
-    function onMove(e) {
-        if (!ptrs[e.pointerId]) return;
-        var p = ptrs[e.pointerId] = local(e);
-        if (!act) return;
-        if (act.type === 'pinch') {
-            var ids = Object.keys(ptrs); if (ids.length < 2) return;
-            var a = ptrs[ids[0]], b = ptrs[ids[1]], d = Math.hypot(a.x - b.x, a.y - b.y), c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-            var s = Math.max(0.25, Math.min(2.5, act.s0 * d / Math.max(1, act.d0))), k = s / act.s0;
-            view.s = s; view.x = c.x - (act.c0.x - act.v0.x) * k; view.y = c.y - (act.c0.y - act.v0.y) * k;
-            applyView(); wires(); return;
-        }
-        var dx = p.x - (act.p0 ? act.p0.x : p.x), dy = p.y - (act.p0 ? act.p0.y : p.y);
-        if (act.type === 'pan') {
-            if (Math.hypot(dx, dy) > 4) { act.moved = true; clearTimeout(lp); }
-            view.x = act.v0.x + dx; view.y = act.v0.y + dy; applyView(); return;
-        }
-        if (act.type === 'move') {
-            if (!act.moved && Math.hypot(dx, dy) < 3) return;
-            if (!act.moved) { push(); act.moved = true; }
-            graph().nodes.forEach(function (n) {
-                var s0 = act.start[n.id]; if (!s0) return;
-                var x = s0.x + dx / view.s, y = s0.y + dy / view.s;
-                if (snap) { x = Math.round(x / 16) * 16; y = Math.round(y / 16) * 16; }
-                n.x = x; n.y = y;
-                var d = el.querySelector('.Ch_N[data-id="' + n.id + '"]'); if (d) d.style.transform = 'translate(' + x + 'px,' + y + 'px)';
-            });
-            wires(); return;
-        }
-        if (act.type === 'wire') { temp.b = toWorld(p); wires(); return; }
-        if (act.type === 'box') {
-            if (!act.moved && Math.hypot(dx, dy) < 5) return;
-            act.moved = true; clearTimeout(lp);
-            var bx = el.querySelector('.Ch_Box'), x0 = Math.min(act.p0.x, p.x), y0 = Math.min(act.p0.y, p.y);
-            bx.style.cssText = 'display:block;left:' + x0 + 'px;top:' + y0 + 'px;width:' + Math.abs(dx) + 'px;height:' + Math.abs(dy) + 'px';
-            act.p1 = p;
-            var wa = toWorld(act.p0), wb = toWorld(p), qx1 = Math.min(wa.x, wb.x), qx2 = Math.max(wa.x, wb.x), qy1 = Math.min(wa.y, wb.y), qy2 = Math.max(wa.y, wb.y);
-            graph().nodes.forEach(function (n) { var d = el.querySelector('.Ch_N[data-id="' + n.id + '"]'); if (d) d.classList.toggle('Sel', (act.add && !!sel[n.id]) || (n.x < qx2 && n.x + d.offsetWidth > qx1 && n.y < qy2 && n.y + d.offsetHeight > qy1)); });
-        }
-    }
-    function onUp(e) {
-        if (!ptrs[e.pointerId]) return;
-        var p = ptrs[e.pointerId]; delete ptrs[e.pointerId];
-        clearTimeout(lp);
-        if (!act) return;
-        if (act.type === 'pinch') { if (!Object.keys(ptrs).length) act = null; return; }
-        if (act.type === 'pan' && act.tap && !act.moved) { sel = {}; markSel(); }
-        if (act.type === 'move' && act.moved) changed();
-        if (act.type === 'move' && !act.moved && act.narrow) { sel = {}; sel[act.id] = 1; markSel(); } // tap one node of a selection: select just it
-        if (act.type === 'wire') {
-            var hit = document.elementFromPoint(e.clientX, e.clientY), sk = hit && hit.closest('.Ch_Sk'), nd = hit && hit.closest('.Ch_N');
-            if (sk && nd) {
-                var id = +nd.dataset.id, pin = sk.dataset.pin, isOut = sk.classList.contains('out'), n = nodeById(id);
-                if (act.out && !isOut && pinType(n, pin, false) === act.t) { if (!act.pushed) push(); connect(act.from[0], act.from[1], id, pin); changed(); act.done = true; }
-                else if (!act.out && isOut && pinType(n, pin, true) === act.t) { push(); connect(id, pin, act.to[0], act.to[1]); changed(); act.done = true; }
-                else if (sk) A.toast('Those sockets don’t match: ' + (act.t || '') + ' wires connect to ' + (act.t || '') + ' sockets', 'warn');
-            }
-            if (act.pushed && !act.done) changed(); // wire pulled off and dropped: it stays removed
-            temp = null; render();
-        }
-        if (act.type === 'box' && !act.p1 && !act.add) { sel = {}; markSel(); } // tap on empty grid clears
-        if (act.type === 'box' && act.p1) {
-            el.querySelector('.Ch_Box').style.display = 'none';
-            if (!act.add) sel = {};
-            var a = toWorld(act.p0), b = toWorld(act.p1), x1 = Math.min(a.x, b.x), x2 = Math.max(a.x, b.x), y1 = Math.min(a.y, b.y), y2 = Math.max(a.y, b.y);
-            graph().nodes.forEach(function (n) { var d = el.querySelector('.Ch_N[data-id="' + n.id + '"]'); if (d && n.x < x2 && n.x + d.offsetWidth > x1 && n.y < y2 && n.y + d.offsetHeight > y1) sel[n.id] = 1; });
-            markSel();
-        }
-        act = null;
-    }
-    function markSel() {
-        el.querySelectorAll('.Ch_N').forEach(function (d) { d.classList.toggle('Sel', !!sel[d.dataset.id]); });
-        var any = Object.keys(sel).length;
-        el.querySelectorAll('[data-g=del],[data-g=dup]').forEach(function (b) { b.disabled = !any; });
-        var sc = el.querySelector('.Ch_SelCount'); sc.hidden = !any; sc.textContent = any + ' selected';
-        wires();
-    }
-    function delSel() {
-        var ids = Object.keys(sel).map(Number); if (!ids.length) return;
-        push(); var g = graph();
-        g.nodes = g.nodes.filter(function (n) { return ids.indexOf(n.id) < 0; });
-        g.links = g.links.filter(function (l) { return ids.indexOf(l.from[0]) < 0 && ids.indexOf(l.to[0]) < 0; });
-        sel = {}; render(); changed();
-    }
-    function dupSel() {
-        var ids = Object.keys(sel).map(Number); if (!ids.length) return;
-        push(); var g = graph(), map = {};
-        ids.forEach(function (id) { var n = nodeById(id); if (!n) return; var c = addNode(n.type, n.x + 32, n.y + 32, n.v); map[id] = c.id; });
-        g.links.slice().forEach(function (l) { if (map[l.from[0]] && map[l.to[0]]) g.links.push({ from: [map[l.from[0]], l.from[1]], to: [map[l.to[0]], l.to[1]] }); });
-        sel = {}; Object.keys(map).forEach(function (k) { sel[map[k]] = 1; });
-        render(); changed();
-    }
-
-    // ---------- Add menu ----------
-    var menuEl = null;
-    function closeMenu() { if (menuEl) { menuEl.remove(); menuEl = null; } }
-    function openMenu(at) {
-        closeMenu();
-        var v = el.querySelector('.Ch_View'), wp = toWorld(at);
-        menuEl = h('div', { class: 'Ch_Menu' });
-        var search = h('input', { type: 'text', placeholder: 'Search nodes…', class: 'Ch_Search' }), list = h('div', { class: 'Ch_Menu_List' });
-        var fill = function () {
-            var q = search.value.trim().toLowerCase(), out = '';
-            ORDER.forEach(function (c) {
-                var items = Object.keys(DEF).filter(function (k) { return DEF[k].cat === c && (!q || DEF[k].title.toLowerCase().indexOf(q) >= 0 || c.toLowerCase().indexOf(q) >= 0); });
-                if (!items.length) return;
-                out += '<div class="Ch_Menu_Cat"><span style="background:' + CAT[c].head + '"></span>' + c + '</div>' + items.map(function (k) { return '<button data-add="' + k + '">' + esc(DEF[k].title) + '</button>'; }).join('');
-            });
-            list.innerHTML = out || '<div class="Ch_Menu_None">No nodes match</div>';
-        };
-        search.addEventListener('input', fill);
-        search.addEventListener('keydown', function (ev) { ev.stopPropagation(); if (ev.key === 'Escape') closeMenu(); if (ev.key === 'Enter') { var b = list.querySelector('[data-add]'); if (b) b.click(); } });
-        list.addEventListener('click', function (ev) {
-            var b = ev.target.closest('[data-add]'); if (!b) return;
-            push(); var n = addNode(b.dataset.add, snap ? Math.round(wp.x / 16) * 16 : wp.x, snap ? Math.round(wp.y / 16) * 16 : wp.y);
-            sel = {}; sel[n.id] = 1; closeMenu(); render(); changed();
-        });
-        menuEl.appendChild(h('div', { class: 'Ch_Menu_Head', html: '<b>Add node</b>' }));
-        menuEl.appendChild(search); menuEl.appendChild(list);
-        fill();
-        v.appendChild(menuEl);
-        var W = v.clientWidth, H = v.clientHeight;
-        menuEl.style.left = Math.max(8, Math.min(at.x, W - 250)) + 'px';
-        menuEl.style.top = Math.max(8, Math.min(at.y, H - Math.min(420, H - 16) - 8)) + 'px';
-        if (!('ontouchstart' in window)) search.focus();
-    }
-
-    // ---------- starter graphs (used by the chat until Claude is connected) ----------
-    var RECIPES = {
-        fire: { name: 'Fire', words: ['fire', 'flame', 'burn', 'torch', 'campfire'], chain: [
-            ['material', { name: 'Flame', color: '#ff7a1a', glow: true, size: 3 }], ['emitter', { shape: 'Circle', rate: 120, speed: 1.5, dir: 90, spread: 25 }],
-            ['turbulence', { s: 1.5 }], ['gravity', { g: 2, dir: 90 }], ['lifetime', { sec: 1.2, rand: 0.4 }], ['colorLife', { c0: '#ffd34d', c1: '#ff3b1a' }], ['sizeLife', { s0: 3, s1: 0.5 }], ['system', { name: 'Fire' }]] },
-        smoke: { name: 'Smoke', words: ['smoke', 'steam', 'fog', 'mist'], chain: [
-            ['material', { name: 'Smoke', color: '#888888', size: 3 }], ['emitter', { shape: 'Circle', rate: 40, speed: 0.8, dir: 90, spread: 20 }],
-            ['wind', { x: 0.6, y: 0, gust: 0.3 }], ['turbulence', { s: 0.8, scale: 2 }], ['lifetime', { sec: 4, rand: 1 }], ['colorLife', { c0: '#9a9a9a', c1: '#222222' }], ['sizeLife', { s0: 2, s1: 8 }], ['system', { name: 'Smoke' }]] },
-        rain: { name: 'Rain', words: ['rain', 'water', 'drip', 'drop', 'h2o', 'spray', 'fountain'], water: true, chain: [
-            ['molecule', { formula: 'H₂O', color: '#4aa3ff', size: 1.5 }], ['emitter', { shape: 'Line', rate: 200, speed: 6, dir: 270, spread: 4 }],
-            ['gravity', {}], ['collision', { bounce: 0.1, friction: 0.4 }], ['lifetime', { sec: 3, rand: 0.5 }], ['system', { name: 'Rain' }]] },
-        snow: { name: 'Snow', words: ['snow', 'ice', 'frost', 'winter'], water: true, chain: [
-            ['molecule', { formula: 'H₂O (ice)', color: '#ffffff', size: 2 }], ['emitter', { shape: 'Line', rate: 60, speed: 0.6, dir: 270, spread: 15 }],
-            ['gravity', { g: 1.2 }], ['wind', { x: 0.4, gust: 0.5 }], ['turbulence', { s: 0.5 }], ['collision', { bounce: 0, friction: 0.9 }], ['lifetime', { sec: 8, rand: 2 }], ['system', { name: 'Snow' }]] },
-        sparks: { name: 'Sparks', words: ['spark', 'sparks', 'weld', 'grind', 'firework'], chain: [
-            ['element', { el: 'Fe', size: 1, color: '#fff4b0' }], ['emitter', { shape: 'Point', rate: 300, speed: 8, dir: 90, spread: 180, burst: true }],
-            ['gravity', {}], ['collision', { bounce: 0.6, friction: 0.1 }], ['lifetime', { sec: 1, rand: 0.4 }], ['colorLife', { c0: '#fff4b0', c1: '#ff6a00' }], ['glow', { amount: 1.5 }], ['system', { name: 'Sparks' }]] },
-        explosion: { name: 'Explosion', words: ['explosion', 'explode', 'blast', 'boom', 'bomb'], chain: [
-            ['material', { name: 'Blast', color: '#ffb347', glow: true, size: 4 }], ['emitter', { shape: 'Point', rate: 800, speed: 15, dir: 90, spread: 360, burst: true }],
-            ['drag', { k: 0.8 }], ['lifetime', { sec: 1.5, rand: 0.5 }], ['colorLife', { c0: '#fff2a8', c1: '#5a1a00' }], ['sizeLife', { s0: 4, s1: 1 }], ['glow', { amount: 2 }], ['system', { name: 'Explosion' }]] },
-        salt: { name: 'Sodium + chlorine → salt', words: ['salt', 'nacl', 'sodium', 'chlorine', 'reaction', 'react'], salt: true }
-    };
-    function layoutChain(chain, x0, y0) {
-        var prev = null, out = [];
-        chain.forEach(function (c, i) {
-            var row = Math.floor(i / 4), colI = i % 4; // 4 nodes per row, rows read left to right
-            var n = addNode(c[0], x0 + colI * 256, y0 + row * 288 + (colI % 2) * 24, c[1]); out.push(n);
-            if (prev) {
-                if (DEF[n.type].ins.some(function (p) { return p.t === 'material'; }) && DEF[prev.type].outs[0] && DEF[prev.type].outs[0].t === 'material') connect(prev.id, 'mat', n.id, 'mat');
-                else if (DEF[prev.type].outs[0] && DEF[prev.type].outs[0].t === 'particles' && DEF[n.type].ins[0]) connect(prev.id, 'out', n.id, 'in');
-            }
-            prev = n;
-        });
-        return out;
-    }
-    function build(key) {
-        var r = RECIPES[key], g = graph(), y0 = 0;
-        g.nodes.forEach(function (n) { y0 = Math.max(y0, n.y + 400); });
-        push();
-        if (r.salt) {
-            var na = addNode('element', 0, y0, { el: 'Na' }), cl = addNode('element', 0, y0 + 220, { el: 'Cl' });
-            var e1 = addNode('emitter', 256, y0, { shape: 'Point', rate: 40, speed: 2, dir: 0, spread: 30 }), e2 = addNode('emitter', 256, y0 + 280, { shape: 'Point', rate: 40, speed: 2, dir: 180, spread: 30 });
-            var salt = addNode('molecule', 256, y0 + 560, { formula: 'NaCl', color: '#f2f2f2', size: 3 });
-            var rx = addNode('reaction', 544, y0 + 140, { eq: '2Na + Cl₂ → 2NaCl', energy: -411, chance: 1 });
-            var col = addNode('collision', 832, y0 + 140, { self: true }), sys = addNode('system', 1088, y0 + 140, { name: 'Salt reaction' });
-            connect(na.id, 'mat', e1.id, 'mat'); connect(cl.id, 'mat', e2.id, 'mat'); connect(e1.id, 'out', rx.id, 'a'); connect(e2.id, 'out', rx.id, 'b');
-            connect(salt.id, 'mat', rx.id, 'prod'); connect(rx.id, 'out', col.id, 'in'); connect(col.id, 'out', sys.id, 'in');
-        } else {
-            var ns = layoutChain(r.chain, r.water ? 256 : 0, y0);
-            if (r.water) {
-                var hN = addNode('element', 0, y0 - 40, { el: 'H' }), oN = addNode('element', 0, y0 + 200, { el: 'O' });
-                connect(hN.id, 'mat', ns[0].id, 'a'); connect(oN.id, 'mat', ns[0].id, 'b');
-            }
-        }
-        sel = {}; render(); changed(); setTimeout(fit, 30);
-        return r.name;
-    }
-
-    // ---------- graphs built by Xuan AI ----------
-    // spec: { sheet: 'new' | 'add' | 'replace', sheet_name, nodes: [{ ref, type, values }], links: [{ from: 'ref.pin', to: 'ref.pin' }] }
+    // spec: { nodes: [{ ref, type, values }], links: [{ from: 'ref.pin', to: 'ref.pin' }] }
     function applyGraph(spec) {
         var fail = function (m) { throw new Error(m + '. No nodes were added.'); }, byRef = {}, list = spec.nodes || [], links = spec.links || [];
         if (list.length > 200) fail('Use at most 200 nodes');
@@ -495,46 +527,19 @@
             if (ta !== tb) fail(l.from + ' (' + ta + ') cannot be wired into ' + l.to + ' (' + tb + ')');
             return [a, b];
         });
-        // columns: each node sits to the right of everything wired into it
-        var col = {}; list.forEach(function (n) { col[n.ref] = 0; });
-        for (var pass = 0, moved = true; moved; pass++) { if (pass > list.length) fail('The links make a loop'); moved = false; ends.forEach(function (e) { if (col[e[1][0]] <= col[e[0][0]]) { col[e[1][0]] = col[e[0][0]] + 1; moved = true; } }); }
-        var b = book(), empty = !graph().nodes.length;
-        if (spec.sheet !== 'add' && spec.sheet !== 'replace' && !empty) newSheet();
-        push();
-        var g = graph(), y0 = 0, fill = {}, ids = {};
-        if (spec.sheet === 'replace') { g.nodes = []; g.links = []; }
-        if (spec.sheet_name && spec.sheet !== 'add') b.sheets[b.cur].name = String(spec.sheet_name).slice(0, 60);
-        g.nodes.forEach(function (n) { y0 = Math.max(y0, n.y + 400); });
-        list.forEach(function (n) {
-            var c = col[n.ref], d = DEF[n.type], y = fill[c] || 0;
-            ids[n.ref] = addNode(n.type, c * 272, y0 + y, byRef[n.ref].v).id;
-            fill[c] = y + 80 + 30 * (Math.max(d.ins.length, d.outs.length) + d.fields.length);
-        });
-        ends.forEach(function (e) { connect(ids[e[0][0]], e[0][1], ids[e[1][0]], e[1][1]); });
-        sel = {}; render(); changed(); setTimeout(function () { if (el) fit(); }, 40);
+        var ids = {}, g = { nodes: list.map(function (n, i) { ids[n.ref] = i + 1; return { id: i + 1, type: n.type, v: byRef[n.ref].v }; }), links: [] };
+        ends.forEach(function (e) { g.links.push({ from: [ids[e[0][0]], e[0][1]], to: [ids[e[1][0]], e[1][1]] }); });
+        var state = {}, walk = function (i) { if (state[i] === 1) fail('The links make a loop'); if (state[i]) return; state[i] = 1; g.links.forEach(function (l) { if (l.from[0] === i) walk(l.to[0]); }); state[i] = 2; };
+        g.nodes.forEach(function (n) { walk(n.id); });
         return { graph: g, ids: ids };
     }
 
-    // ---------- AI chat ----------
-    function chatAdd(who, html) {
-        var log = el.querySelector('.Ch_Log');
-        log.appendChild(h('div', { class: 'Ch_Msg ' + who, html: html }));
-        log.scrollTop = log.scrollHeight;
-    }
+    // ---------- chat, for when Xuan AI is not connected ----------
+    function chatAdd(who, html) { var log = el.querySelector('.Ch_Log'); log.appendChild(h('div', { class: 'Ch_Msg ' + who, html: html })); log.scrollTop = log.scrollHeight; }
     function send(text) {
         text = (text || '').trim(); if (!text) return;
         chatAdd('Me', esc(text));
-        var low = text.toLowerCase(), key = null;
-        Object.keys(RECIPES).some(function (k) { if (RECIPES[k].words.some(function (w) { return low.indexOf(w) >= 0; })) { key = k; return true; } return false; });
-        setTimeout(function () {
-            if (key) {
-                var name = build(key);
-                chatAdd('Bot', 'I added a <b>' + esc(name) + '</b> particle graph. Change any value in the nodes, or wire in more forces from <b>Add</b>.<div class="Ch_Note">Claude isn’t connected to Xuan CAD yet, so this came from a built-in starter. When it is, Claude will build the graph from what you describe.</div>');
-            } else {
-                chatAdd('Bot', 'Claude isn’t connected to Xuan CAD yet, so I can’t build that from a description. For now I can add a starter graph: ' +
-                    Object.keys(RECIPES).map(function (k) { return '<button class="Ch_Chip" data-say="' + esc(RECIPES[k].words[0]) + '">' + esc(RECIPES[k].name) + '</button>'; }).join(' '));
-            }
-        }, 250);
+        chatAdd('Bot', tryBuild(text) ? 'Done. Change any atom or bond on the grid.' : 'Xuan AI isn’t connected, so I only know formulas and the names in the library. Try <b>benzene</b> or <b>C2H6O</b>.');
     }
 
     // ---------- Periodic table ----------
@@ -549,7 +554,7 @@
         back.close = close;
         return back;
     }
-    // the periodic table: used inside the Math window and when picking an element for a node
+    // the periodic table: used inside the Math window and when choosing an element to draw with
     // opts: onCell(e) on every tap, useLabel(e) / onUse(e) for the button on the info card
     function buildTable(opts) {
         var body = h('div', { class: 'PT_Body' }), grid = h('div', { class: 'PT_Grid' }), info = h('div', { class: 'PT_Info' });
@@ -596,16 +601,13 @@
         show(D.BY.H);
         return body;
     }
-    function addElementNode(e) {
-        push(); var v = el.querySelector('.Ch_View'), wp = toWorld({ x: v.clientWidth / 2 - 100, y: v.clientHeight / 2 - 80 });
-        var n = addNode('element', Math.round(wp.x / 16) * 16, Math.round(wp.y / 16) * 16, { el: e.sym }); sel = {}; sel[n.id] = 1; render(); changed();
-    }
-    function openTable(pick) { // pick an element for a node
-        var win, body = buildTable({ useLabel: function (e) { return pick ? 'Use ' + e.sym + ' in node' : 'Add ' + e.sym + ' to graph'; }, onUse: function (e) { if (pick) pick(e); else addElementNode(e); win.close(); } });
-        win = overlay('PT_Win', (I.ptable || '') + '<span>Periodic Table of the Elements</span>' + (pick ? '<span class="Ch_Pick">Tap an element to use it</span>' : ''), body);
+
+    function openTable(pickEl) {
+        var win, body = buildTable({ useLabel: function (e) { return pickEl ? 'Use ' + e.sym : 'Draw with ' + e.sym; }, onUse: function (e) { win.close(); if (pickEl) pickEl(e); else setTool('build', e.sym); } });
+        win = overlay('PT_Win', (I.ptable || '') + '<span>Periodic Table of the Elements</span><span class="Ch_Pick">Tap an element, then the blue button</span>', body);
     }
 
-    // ---------- chemical formulas → nodes ----------
+    // ---------- chemical formulas ----------
     var SUBS = '₀₁₂₃₄₅₆₇₈₉';
     var toSub = function (f) { return f.replace(/(\d+)/g, function (d) { return d.split('').map(function (c) { return SUBS[+c]; }).join(''); }); };
     // standard enthalpies of formation, ΔHf° in kJ/mol (elements in their standard state are 0)
@@ -640,6 +642,7 @@
         if (sides.length > 2) throw new Error('Use one arrow (→) between the reactants and the products');
         var side = function (sd) {
             return sd.split(/\s+\+\s+|\s*\+\s*(?=\d*\s*[A-Z(\[])/).filter(function (x) { return x.trim(); }).map(function (c) {
+                c = c.replace(/^\s*[₀-₉]+/, function (n) { return n.replace(/[₀-₉]/g, function (x) { return SUBS.indexOf(x); }); }); // ₂H₂O means 2 H₂O
                 var m = /^\s*(\d+(?:\.\d+)?)?\s*(.+?)\s*$/.exec(c), coef = m[1] ? +m[1] : 1, f = m[2].replace(/\((aq|s|l|g)\)/gi, '').trim();
                 var p = parseFormula(f), clean = f.replace(/[₀-₉]/g, function (ch) { return SUBS.indexOf(ch); });
                 return { coef: coef, f: clean, pretty: toSub(clean), atoms: p.atoms, order: p.order };
@@ -660,109 +663,21 @@
         var p = sum(eq.products), r = sum(eq.reactants);
         return p == null || r == null ? null : Math.round((p - r) * 10) / 10;
     }
-    // material chain for one compound: element nodes (one per element) → molecule (if more than one element or a multi-atom formula)
-    function materialNodes(c, x, y) {
-        var made = [];
-        if (c.order.length === 1 && c.atoms[c.order[0]] === 1) { var e1 = addNode('element', x + 256, y, { el: c.order[0] }); made.push(e1); return { out: e1, nodes: made, h: 176 }; }
-        var mol = addNode('molecule', x + 256, y, { formula: c.pretty });
-        made.push(mol);
-        var pins = ['a', 'b', 'c', 'd'];
-        c.order.slice(0, 4).forEach(function (sym, i) { var en = addNode('element', x, y + i * 176, { el: sym }); made.push(en); connect(en.id, 'mat', mol.id, pins[i]); });
-        return { out: mol, nodes: made, h: Math.max(1, Math.min(4, c.order.length)) * 176 };
-    }
-    function generate(text) {
-        var eq = parseChem(text), g = graph(), y0 = 0, x0 = 0, made = [];
-        g.nodes.forEach(function (n) { y0 = Math.max(y0, n.y + 420); });
-        if (g.nodes.length) x0 = Math.min.apply(null, g.nodes.map(function (n) { return n.x; }));
-        push();
-        var notes = [];
-        if (!eq.products.length) { // one compound: materials → emitter → particle system
-            var c = eq.reactants[0], mt = materialNodes(c, x0, y0); made = made.concat(mt.nodes);
-            var em = addNode('emitter', x0 + 544, y0, { shape: 'Point', rate: 50, speed: 1, dir: 90, spread: 30 });
-            var sys = addNode('system', x0 + 832, y0, { name: c.pretty });
-            connect(mt.out.id, 'mat', em.id, 'mat'); connect(em.id, 'out', sys.id, 'in'); made.push(em, sys);
-            if (eq.reactants.length > 1) notes.push('only the first compound was used; write an arrow (→) for a reaction');
-        } else { // reaction: reactant A and B emitters → reaction (product material) → collision → particle system
-            var y = y0, ems = [];
-            eq.reactants.slice(0, 2).forEach(function (c, i) {
-                var mt = materialNodes(c, x0, y); made = made.concat(mt.nodes);
-                var em = addNode('emitter', x0 + 544, y, { shape: 'Point', rate: 40, speed: 2, dir: i ? 180 : 0, spread: 30 });
-                connect(mt.out.id, 'mat', em.id, 'mat'); made.push(em); ems.push(em); y += Math.max(mt.h, 304) + 32;
-            });
-            var pm = materialNodes(eq.products[0], x0, y); made = made.concat(pm.nodes);
-            var dH = enthalpy(eq), pretty = eq.reactants.map(function (c) { return (c.coef !== 1 ? c.coef : '') + c.pretty; }).join(' + ') + ' → ' + eq.products.map(function (c) { return (c.coef !== 1 ? c.coef : '') + c.pretty; }).join(' + ');
-            var my = y0 + (y - y0) / 2 - 120;
-            var rx = addNode('reaction', x0 + 832, my, { eq: pretty, energy: dH == null ? 0 : dH, chance: 1 });
-            var col = addNode('collision', x0 + 1120, my, { self: true });
-            var sys2 = addNode('system', x0 + 1376, my, { name: eq.products.map(function (c) { return c.pretty; }).join(' + ') });
-            connect(ems[0].id, 'out', rx.id, 'a'); if (ems[1]) connect(ems[1].id, 'out', rx.id, 'b');
-            connect(pm.out.id, 'mat', rx.id, 'prod'); connect(rx.id, 'out', col.id, 'in'); connect(col.id, 'out', sys2.id, 'in');
-            made.push(rx, col, sys2);
-            if (dH == null) notes.push('ΔH isn’t in my table for every compound, so the Reaction node’s energy is 0; type the real value in');
-            else notes.push('ΔH = ' + dH + ' kJ/mol (' + (dH < 0 ? 'gives off heat' : dH > 0 ? 'takes in heat' : 'no heat change') + ')');
-            var bad = balanceNote(eq); if (bad.length) notes.push('not balanced: ' + bad.join(', '));
-            if (eq.reactants.length > 2) notes.push('a Reaction node takes 2 reactants, so ' + eq.reactants.slice(2).map(function (c) { return c.pretty; }).join(', ') + ' wasn’t wired in');
-            if (eq.products.length > 1) notes.push('the particles become ' + eq.products[0].pretty + ' (the first product)');
-        }
-        sel = {}; made.forEach(function (n) { sel[n.id] = 1; });
-        render(); changed(); setTimeout(fit, 40);
-        return { count: made.length, notes: notes };
-    }
-
-    // just the molecules that were typed, one node each: no emitters, no particle system
-    // "H2O", "H2O + CO2", "H2O, CO2" or a reaction all work; a molecule written twice is placed once, a single atom becomes an Element node
-    function placeMolecules(text) {
-        var list = [], seen = {};
-        String(text || '').split(/[,;\n]/).forEach(function (part, i, all) {
-            if (!part.trim() && all.length > 1) return;
-            var eq = parseChem(part);
-            eq.reactants.concat(eq.products).forEach(function (c) { if (!seen[c.pretty]) { seen[c.pretty] = 1; list.push(c); } });
-        });
-        if (!list.length) throw new Error('Write a formula first, e.g. H₂O or H₂O + CO₂');
-        push();
-        var g = graph(), v = el.querySelector('.Ch_View'), old = g.nodes.slice();
-        var made = list.map(function (c) {
-            return c.order.length === 1 && c.atoms[c.order[0]] === 1 ? addNode('element', 0, 0, { el: c.order[0] }) : addNode('molecule', 0, 0, { formula: c.pretty });
-        });
-        sel = {}; made.forEach(function (n) { sel[n.id] = 1; });
-        render(); // drawn once so the real sizes are known
-        var size = function (n) { var d = el.querySelector('.Ch_N[data-id="' + n.id + '"]'); return { w: d ? d.offsetWidth : 208, h: d ? d.offsetHeight : 280 }; };
-        var cw = 0, ch = 0, cols = Math.min(4, Math.ceil(Math.sqrt(made.length)));
-        made.forEach(function (n) { var z = size(n); cw = Math.max(cw, z.w); ch = Math.max(ch, z.h); });
-        var grid = function (q) { return Math.ceil(q / 16) * 16; }, sx = grid(cw + 32), sy = grid(ch + 32);
-        var W = cols * sx - 32, H = Math.ceil(made.length / cols) * sy - 32, mid = toWorld({ x: v.clientWidth / 2, y: v.clientHeight / 2 });
-        var x0 = grid(mid.x - W / 2), y0 = grid(mid.y - H / 2);
-        // the middle of the view, moved right past any node that is already there
-        for (var again = true; again;) {
-            again = false;
-            old.forEach(function (n) { var z = size(n); if (n.x < x0 + W + 16 && n.x + z.w + 16 > x0 && n.y < y0 + H + 16 && n.y + z.h + 16 > y0) { x0 = grid(n.x + z.w + 32); again = true; } });
-        }
-        made.forEach(function (n, i) { n.x = x0 + (i % cols) * sx; n.y = y0 + Math.floor(i / cols) * sy; });
-        render(); changed();
-        var a = toWorld({ x: 0, y: 0 }), b = toWorld({ x: v.clientWidth, y: v.clientHeight });
-        if (x0 < a.x || y0 < a.y || x0 + W > b.x || y0 + H > b.y) fit(); // never place them out of sight
-        return list.map(function (c) { return c.pretty; });
-    }
 
     // ---------- Math ----------
-    var lastInput = null;
     function insertText(inp, t) {
-        if (!inp || !document.body.contains(inp)) return false;
         var s = inp.selectionStart != null ? inp.selectionStart : inp.value.length, e2 = inp.selectionEnd != null ? inp.selectionEnd : s;
         inp.value = inp.value.slice(0, s) + t + inp.value.slice(e2);
         try { inp.setSelectionRange(s + t.length, s + t.length); } catch (err) { /* ok */ }
         inp.dispatchEvent(new Event('input')); inp.dispatchEvent(new Event('change'));
-        return true;
     }
     var mathArea = 0;
     function openMath(startArea) {
-        var target = lastInput, area = startArea != null ? startArea : mathArea, PT = D.MATH.length, body = h('div', { class: 'MT_Body' }), tabs = h('div', { class: 'MT_Tabs' }), grid = h('div', { class: 'MT_Grid' }), scroll = h('div', { class: 'MT_Scroll' }, [grid]), table = null;
+        var area = startArea != null ? startArea : mathArea, PT = D.MATH.length, body = h('div', { class: 'MT_Body' }), tabs = h('div', { class: 'MT_Tabs' }), grid = h('div', { class: 'MT_Grid' }), scroll = h('div', { class: 'MT_Scroll' }, [grid]), table = null;
         var pad = h('input', { type: 'text', class: 'MT_Pad', placeholder: 'Write an equation or a chemical formula, e.g. 2H₂ + O₂ → 2H₂O' });
-        var gen = h('button', { class: 'Button MT_Gen', html: I.chem + '<span>Generate nodes</span>', title: 'Build the node set for the chemical formula or reaction in the box' });
-        var mol = h('button', { class: 'Button MT_Gen MT_Mol', html: I.molecule + '<span>Add molecule to graph</span>', title: 'Place the typed molecule in the graph, e.g. H₂O. For several, put + or a comma between them' });
-        var copy = h('button', { class: 'Button', text: 'Copy' }), ins = h('button', { class: 'Button Primary', text: target ? 'Insert into field' : 'Send to chat' }), node = h('button', { class: 'Button', text: 'Add as Expression node' });
-        var clear = h('button', { class: 'Button', text: 'Clear' });
-        pad.addEventListener('keydown', function (ev) { ev.stopPropagation(); });
+        var mol = h('button', { class: 'Button MT_Gen MT_Mol', html: I.molecule + '<span>Build molecule</span>', title: 'Build the molecules in the box, e.g. H₂O. For several, put + or a comma between them' });
+        var copy = h('button', { class: 'Button', text: 'Copy' }), ins = h('button', { class: 'Button Primary', text: 'Send to chat' }), clear = h('button', { class: 'Button', text: 'Clear' });
+        pad.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') return; ev.stopPropagation(); if (ev.key === 'Enter') mol.click(); });
         D.MATH.forEach(function (a, i) { tabs.appendChild(h('button', { 'data-a': i, text: a.area })); });
         tabs.appendChild(h('button', { 'data-a': PT, class: 'MT_PTab', html: I.ptable + '<span>Periodic Table</span>' }));
         var chemRow = function () { // quick keys for writing formulas
@@ -775,7 +690,7 @@
             mathArea = area;
             tabs.querySelectorAll('button').forEach(function (b) { b.classList.toggle('On', +b.dataset.a === area); });
             if (area === PT) { // periodic table: tap an element to write its symbol
-                if (!table) table = buildTable({ top: chemRow(), onCell: function (e) { insertText(pad, e.sym); }, useLabel: function (e) { return 'Add ' + e.sym + ' as Element node'; }, onUse: function (e) { addElementNode(e); win.close(); } });
+                if (!table) table = buildTable({ top: chemRow(), onCell: function (e) { insertText(pad, e.sym); }, useLabel: function (e) { return 'Draw with ' + e.sym; }, onUse: function (e) { win.close(); setTool('build', e.sym); } });
                 scroll.innerHTML = ''; scroll.appendChild(table); scroll.classList.add('PT_In'); return;
             }
             if (scroll.firstChild !== grid) { scroll.innerHTML = ''; scroll.appendChild(grid); scroll.classList.remove('PT_In'); }
@@ -797,30 +712,12 @@
         clear.addEventListener('click', function () { pad.value = ''; });
         ins.addEventListener('click', function () {
             var t = pad.value; if (!t) return;
-            if (target && insertText(target, t)) { win.close(); return; }
-            var c = el.querySelector('.Ch_Input'); insertText(c, (c.value && !/\s$/.test(c.value) ? ' ' : '') + t); win.close(); c.focus();
+            var c = el.querySelector('.Ch_AI .Ch_Input'); if (!c) { A.toast('Enter your Pro key in the chat first', 'warn'); return; }
+            if (!ai) el.querySelector('[data-g=ai]').click();
+            insertText(c, (c.value && !/\s$/.test(c.value) ? ' ' : '') + t); win.close(); c.focus();
         });
-        node.addEventListener('click', function () {
-            var t = pad.value || '2·sin(t)'; push();
-            var v = el.querySelector('.Ch_View'), wp = toWorld({ x: v.clientWidth / 2 - 100, y: v.clientHeight / 2 - 50 });
-            var n = addNode('expression', Math.round(wp.x / 16) * 16, Math.round(wp.y / 16) * 16, { expr: t }); sel = {}; sel[n.id] = 1; render(); changed(); win.close();
-        });
-        gen.addEventListener('click', function () {
-            try {
-                var r = generate(pad.value);
-                win.close();
-                A.toast('Made ' + r.count + ' nodes from ' + pad.value.trim() + (r.notes.length ? ' · ' + r.notes.join(' · ') : ''), r.notes.some(function (n) { return /not balanced|isn’t in|wasn’t/.test(n); }) ? 'warn' : undefined);
-            } catch (err) { A.toast(err.message || String(err), 'warn'); pad.focus(); }
-        });
-        mol.addEventListener('click', function () {
-            try {
-                var names = placeMolecules(pad.value);
-                win.close();
-                A.toast('Added ' + names.join(', ') + ' to the graph');
-            } catch (err) { A.toast(err.message || String(err), 'warn'); pad.focus(); }
-        });
-        pad.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) gen.click(); });
-        body.appendChild(h('div', { class: 'MT_Top' }, [pad, clear, copy, mol, gen, node, ins]));
+        mol.addEventListener('click', function () { tryBuild(pad.value, pad, function () { win.close(); }); });
+        body.appendChild(h('div', { class: 'MT_Top' }, [pad, clear, copy, mol, ins]));
         body.appendChild(h('div', { class: 'MT_Main' }, [tabs, scroll]));
         var win = overlay('MT_Win', (I.math || '') + '<span>Math, Formulas &amp; Periodic Table</span>', body);
         fill();
@@ -832,100 +729,95 @@
         if (A.physics && A.physics.active) A.physics.stop();
         if (A.req || A.cmd) A.cancel();
         zoomK = A.measureZoom ? A.measureZoom() : 1;
-        var g = graph(); view = g.view ? { x: g.view.x, y: g.view.y, s: g.view.s } : { x: 80, y: 60, s: 1 };
-        undo = []; redo = []; sel = {};
+        undo = []; redo = []; sel = {}; ptrs = {}; act = null; extra = null;
         if (window.innerWidth / (zoomK || 1) < 760) ai = false;
         el = h('div', { class: 'Chem' + (ai ? '' : ' No_AI') });
         el.innerHTML =
             '<div class="Ch_Bar">' +
-            '<div class="Ch_Crumb">' + I.chem + '<span>Chemistry</span><i>›</i><b>' + esc(A.doc.name || 'Drawing') + '</b><span class="Ch_Tag">Particles</span></div>' +
-            '<div class="Ch_Pill"><button data-g="add" class="Ch_Add" title="Add node (Shift+A)"><b>+</b> Add</button><button data-g="sheet" class="Ch_Add" title="Create a new sheet (a new, empty graph)">' + I.newsheet + ' New sheet</button><select class="Ch_SheetSel" title="Sheets"></select></div>' +
+            '<div class="Ch_Crumb">' + I.chem + '<span>Chemistry</span><i>›</i><b>' + esc(A.doc.name || 'Drawing') + '</b><span class="Ch_Tag">Molecules</span></div>' +
+            '<div class="Ch_Pill"><button data-g="lib" class="Ch_Add" title="Ready-made molecules">' + I.molecule + ' Library</button><button data-g="sheet" class="Ch_Add" title="Create a new, empty sheet">' + I.newsheet + ' New sheet</button><select class="Ch_SheetSel" title="Sheets"></select></div>' +
             '<div class="Ch_Pill"><button data-g="undo" title="Undo (Ctrl+Z)">' + I.undo + '</button><button data-g="redo" title="Redo (Ctrl+Y)">' + I.redo + '</button></div>' +
             '<div class="Ch_Pill"><button data-g="selall" title="Select all (Ctrl+A)">' + I.selall + '</button><button data-g="dup" title="Duplicate (Ctrl+D)" disabled>' + I.copy + '</button><button data-g="del" title="Delete (Del)" disabled>' + (I.erase || I.close) + '</button></div>' +
             '<div class="Ch_Pill"><button data-g="out" title="Zoom out (−)">' + I.zoomout + '</button><span class="Ch_Zoom">100%</span><button data-g="in" title="Zoom in (+)">' + I.zoomin + '</button><button data-g="fit" title="Frame all (F)">' + I.zoomext + '</button></div>' +
-            '<button data-g="snap" class="Ch_Tog' + (snap ? ' On' : '') + '" title="Snap nodes to the grid">' + I.snap + '<span>Snap</span></button>' +
+            '<button data-g="snap" class="Ch_Tog' + (snap ? ' On' : '') + '" title="Snap atoms to the grid and bonds to neat angles">' + I.snap + '<span>Snap</span></button>' +
             '<button data-g="ai" class="Ch_Tog' + (ai ? ' On' : '') + '" title="Show or hide the AI chat">' + I.ai + '<span>AI</span></button>' +
             '<button data-g="math" class="Ch_Tog Ch_MathBtn" title="Math symbols, equations, chemical formulas and the periodic table">' + I.math + '<span>Math</span></button>' +
-            '<span class="Ch_Grow"></span><button data-g="export" class="Ch_Export" title="Send the particles made by each Particle System node to the drawing">' + I.psim + '<span>Export to drawing</span></button><button data-g="close" class="Ch_X" title="Close (Esc)">' + I.close + '</button></div>' +
-            '<div class="Ch_Main"><div class="Ch_View" tabindex="-1"><div class="Ch_World"><svg class="Ch_Wires" width="1" height="1"></svg></div><div class="Ch_Box"></div>' +
-            '<div class="Ch_Empty" hidden>' + I.chem + '<p>Build particles with nodes</p><p class="Dim">Tap <b>+ Add</b>, long-press the grid, or ask the AI on the right.<br>Wire an <b>Element</b> into an <b>Emitter</b>, add forces, and end in a <b>Particle System</b>.</p></div>' +
-            '<div class="Ch_Foot"><span class="Ch_Count"></span><span class="Ch_Count Ch_SelCount" hidden></span><span class="Ch_Hint">drag on the grid to select · tap a node to select it · two fingers (or middle mouse) to pan · pinch or wheel to zoom · drag a socket to connect · long-press to add</span></div>' +
-            '</div>' +
-            '<div class="Ch_AI"><div class="Ch_AI_Head">' + I.ai + '<b>Xuan AI</b><span>Particles</span></div>' +
+            '<span class="Ch_Grow"></span><button data-g="export" class="Ch_Export" title="Put the selected molecules, or all of them, in the Particles panel">' + I.psim + '<span>Export to drawing</span></button><button data-g="close" class="Ch_X" title="Close (Esc)">' + I.close + '</button></div>' +
+            '<div class="Ch_Main"><div class="Mo_Col"><div class="Mo_Bar">' +
+            '<div class="Ch_Pill Mo_Mode"><button data-tool-b="build">Build</button><button data-tool-b="move">Move</button><button data-tool-b="erase">Erase</button></div><div class="Ch_Pill Mo_Els"></div>' +
+            '<button data-g="autoh" class="Ch_Tog" title="Fill open bonds with hydrogen">Auto H</button><button data-g="tidy" class="Ch_Tog" title="Straighten the selected molecules, or all of them">Tidy</button>' +
+            '<form class="Mo_Type"><input type="text" placeholder="Formula or name: H2O, C6H6, glucose" aria-label="Formula or name" autocapitalize="off" autocomplete="off" spellcheck="false"><button class="Button Primary">Build</button></form></div>' +
+            '<div class="Ch_View" tabindex="-1"><svg class="Mo_Svg"><g class="Mo_World"></g></svg><div class="Ch_Box"></div>' +
+            '<div class="Ch_Empty" hidden>' + I.molecule + '<p>Build a molecule</p><p class="Dim">Tap the grid to place an atom, then drag from it to add the next one.<br>Or type a formula above, or open the <b>Library</b>.</p></div>' +
+            '<div class="Ch_Foot"><span class="Ch_Count"></span><span class="Ch_Count Ch_SelCount" hidden></span><span class="Ch_Hint"></span></div>' +
+            '</div></div>' +
+            '<div class="Ch_AI"><div class="Ch_AI_Head">' + I.ai + '<b>Xuan AI</b><span>Chemistry</span></div>' +
             '<div class="Ch_Log"></div>' +
-            '<div class="Ch_Compose"><textarea class="Ch_Input" rows="2" placeholder="Describe particles to make… e.g. “sparks from a grinder”"></textarea><button class="Ch_Send" title="Send">' + I.send + '</button></div></div></div>';
+            '<div class="Ch_Compose"><textarea class="Ch_Input" rows="2" placeholder="A formula or a name, e.g. benzene"></textarea><button class="Ch_Send" title="Send">' + I.send + '</button></div></div></div>';
         document.querySelector('.App').appendChild(el);
         document.body.classList.add('Chem_Open');
         if (A.ai && A.ai.live) A.ai.mount(el.querySelector('.Ch_AI')); // the real agent, the same chat as beside the drawing
-        else chatAdd('Bot', 'Hi! Describe the particles you want and I’ll build the node graph for you.<div class="Ch_Chips">' +
-            ['fire', 'smoke', 'rain', 'snow', 'sparks', 'explosion', 'salt'].map(function (k) { return '<button class="Ch_Chip" data-say="' + RECIPES[k].words[0] + '">' + RECIPES[k].name + '</button>'; }).join('') + '</div>');
-        // events
-        var v = el.querySelector('.Ch_View');
-        v.addEventListener('pointerdown', onDown);
-        v.addEventListener('pointermove', onMove);
-        v.addEventListener('pointerup', onUp);
-        v.addEventListener('pointercancel', onUp);
-        v.addEventListener('contextmenu', function (e) { if (e.target.closest('input, textarea, .Ch_Menu')) return; e.preventDefault(); if (!e.target.closest('.Ch_N')) openMenu(local(e)); });
-        v.addEventListener('wheel', function (e) { if (e.target.closest('.Ch_Menu')) return; e.preventDefault(); zoomAt(local(e), Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
-        el.querySelector('.Ch_Bar').addEventListener('click', function (e) {
-            var b = e.target.closest('[data-g]'); if (!b) return;
-            var a = b.dataset.g, c = { x: v.clientWidth / 2, y: v.clientHeight / 2 };
-            if (a === 'close') close();
-            else if (a === 'export') {
-                if (!A.particleSim) return;
-                var names = A.particleSim.exportGraph(graph());
-                if (!names.length) { A.toast('Nothing to export: wire an Emitter into a Particle System node first', 'warn'); return; }
-                A.toast('Exported ' + names.join(', ') + ' — find ' + (names.length > 1 ? 'them' : 'it') + ' in the Particles panel (flask icon, left bar) and drag into the drawing');
-                b.classList.add('Done'); setTimeout(function () { b.classList.remove('Done'); }, 1200);
-            }
-            else if (a === 'add') openMenu({ x: c.x - 120, y: 16 });
-            else if (a === 'undo') doUndo(); else if (a === 'redo') doRedo();
-            else if (a === 'del') delSel(); else if (a === 'dup') dupSel();
-            else if (a === 'in') zoomAt(c, 1.2); else if (a === 'out') zoomAt(c, 1 / 1.2); else if (a === 'fit') fit();
-            else if (a === 'snap') { snap = !snap; b.classList.toggle('On', snap); }
-            else if (a === 'sheet') newSheet();
-            else if (a === 'selall') { graph().nodes.forEach(function (n) { sel[n.id] = 1; }); markSel(); }
-            else if (a === 'math') openMath();
-            else if (a === 'ai') { ai = !ai; el.classList.toggle('No_AI', !ai); b.classList.toggle('On', ai); setTimeout(wires, 30); }
-        });
-        el.querySelector('.Ch_SheetSel').addEventListener('change', function (e) { sheetMenu(e.target.value); });
-        el.addEventListener('focusin', function (e) { if (e.target.matches('.Ch_N input[type=text], .Ch_Input')) lastInput = e.target; });
-        el.addEventListener('click', function (e) { var c = e.target.closest('.Ch_Chip'); if (c) send(c.dataset.say === 'salt' ? 'Make salt from sodium and chlorine' : 'Make ' + c.dataset.say); });
-        var inp = el.querySelector('.Ch_Input');
-        if (!(A.ai && A.ai.live)) { // the built-in starters; the agent's own box sends by itself
+        else {
+            chatAdd('Bot', 'Which molecule do you want?<div class="Ch_Chips">' + ['water', 'ethanol', 'benzene', 'glucose', 'caffeine'].map(function (k) { return '<button class="Ch_Chip" data-say="' + k + '">' + k + '</button>'; }).join('') + '</div>');
+            var inp = el.querySelector('.Ch_Input');
             inp.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(inp.value); inp.value = ''; } });
             el.querySelector('.Ch_Send').addEventListener('click', function () { send(inp.value); inp.value = ''; });
+            el.querySelector('.Ch_Log').addEventListener('click', function (e) { var c = e.target.closest('[data-say]'); if (c) send(c.dataset.say); });
         }
+        var v = el.querySelector('.Ch_View');
+        v.addEventListener('pointerdown', onDown); v.addEventListener('pointermove', onMove); v.addEventListener('pointerup', onUp); v.addEventListener('pointercancel', onUp);
+        v.addEventListener('contextmenu', function (e) { e.preventDefault(); if (e.target.closest('.Ch_Menu') || e.pointerType === 'touch') return; openMenu(local(e)); });
+        v.addEventListener('wheel', function (e) { if (e.target.closest('.Ch_Menu')) return; e.preventDefault(); zoomAt(local(e), Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+        el.addEventListener('click', function (e) {
+            var b = e.target.closest('[data-g], [data-tool-b], [data-el]'); if (!b || b.closest('.Ch_Over')) return;
+            var a = b.dataset.g, c = { x: v.clientWidth / 2, y: v.clientHeight / 2 };
+            if (b.dataset.toolB) setTool(b.dataset.toolB);
+            else if (b.dataset.el != null) { if (b.dataset.el) setTool('build', b.dataset.el); else openTable(); }
+            else if (a === 'close') { close(); return; }
+            else if (a === 'export') exportAll(); else if (a === 'lib') openLibrary(); else if (a === 'math') openMath();
+            else if (a === 'undo') doUndo(); else if (a === 'redo') doRedo(); else if (a === 'del') delSel(); else if (a === 'dup') dupSel(); else if (a === 'selall') selAll();
+            else if (a === 'in') zoomAt(c, 1.2); else if (a === 'out') zoomAt(c, 1 / 1.2); else if (a === 'fit') fit();
+            else if (a === 'snap') { snap = !snap; b.classList.toggle('On', snap); }
+            else if (a === 'sheet') newSheet(); else if (a === 'autoh') toggleH(); else if (a === 'tidy') tidy();
+            else if (a === 'ai') { ai = !ai; el.classList.toggle('No_AI', !ai); b.classList.toggle('On', ai); }
+            if (!el.querySelector('.Ch_Over')) v.focus({ preventScroll: true });
+        });
+        el.querySelector('.Ch_SheetSel').addEventListener('change', function (e) { sheetMenu(e.target.value); });
+        var type = el.querySelector('.Mo_Type'), box1 = type.querySelector('input');
+        type.addEventListener('submit', function (e) { e.preventDefault(); tryBuild(box1.value, box1); });
         el.addEventListener('keydown', keys);
-        window.addEventListener('resize', wires);
-        render();
-        if (!g.view && g.nodes.length) setTimeout(fit, 30);
-        v.focus();
+        render(); toolsUI(); drawn = JSON.stringify(sheet()); fit(); v.focus();
     }
     function keys(e) {
         e.stopPropagation();
-        if (e.target.closest('input, textarea, select')) return;
-        var k = e.key, c = e.ctrlKey || e.metaKey;
-        if (k === 'Escape') { var o = el.querySelectorAll('.Ch_Over'); if (o.length) o[o.length - 1].close(); else if (menuEl) closeMenu(); else close(); }
-        else if (c && (k === 'z' || k === 'Z')) { e.preventDefault(); if (e.shiftKey) doRedo(); else doUndo(); }
-        else if (c && (k === 'y' || k === 'Y')) { e.preventDefault(); doRedo(); }
-        else if (c && (k === 'd' || k === 'D')) { e.preventDefault(); dupSel(); }
-        else if (c && (k === 'a' || k === 'A')) { e.preventDefault(); graph().nodes.forEach(function (n) { sel[n.id] = 1; }); markSel(); }
+        var k = e.key, c = e.ctrlKey || e.metaKey, o = el.querySelectorAll('.Ch_Over');
+        if (k === 'Escape') { if (o.length) o[o.length - 1].close(); else if (menuEl) closeMenu(); else if (e.target.closest('input, textarea')) e.target.blur(); else close(); return; }
+        if (o.length || e.target.closest('input, textarea, select')) return;
+        var v = el.querySelector('.Ch_View'), m = { x: v.clientWidth / 2, y: v.clientHeight / 2 };
+        if (c && /^z$/i.test(k)) { e.preventDefault(); if (e.shiftKey) doRedo(); else doUndo(); }
+        else if (c && /^y$/i.test(k)) { e.preventDefault(); doRedo(); }
+        else if (c && /^d$/i.test(k)) { e.preventDefault(); dupSel(); }
+        else if (c && /^a$/i.test(k)) { e.preventDefault(); selAll(); }
         else if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); delSel(); }
-        else if (e.shiftKey && (k === 'A' || k === 'a')) { var v = el.querySelector('.Ch_View'); openMenu({ x: v.clientWidth / 2 - 120, y: 40 }); }
         else if (k === 'f' || k === 'F' || k === 'Home') fit();
-        else if (k === '=' || k === '+') { var v1 = el.querySelector('.Ch_View'); zoomAt({ x: v1.clientWidth / 2, y: v1.clientHeight / 2 }, 1.2); }
-        else if (k === '-') { var v2 = el.querySelector('.Ch_View'); zoomAt({ x: v2.clientWidth / 2, y: v2.clientHeight / 2 }, 1 / 1.2); }
+        else if (k === '=' || k === '+') zoomAt(m, 1.2); else if (k === '-') zoomAt(m, 1 / 1.2);
     }
     function close() {
         if (!el) return;
-        clearTimeout(saveT); A.saveSession();
-        window.removeEventListener('resize', wires);
+        clearTimeout(saveT); clearTimeout(lp); A.saveSession();
         if (A.ai && A.ai.live) A.ai.unmount();
-        el.remove(); el = null; menuEl = null; temp = null; act = null; ptrs = {};
+        el.remove(); el = null; menuEl = null; act = null; extra = null; ptrs = {};
         document.body.classList.remove('Chem_Open');
     }
+    A.on('change', function () { // somebody else changed the molecules (Collaboration)
+        if (!el || mine || act) return; var s = JSON.stringify(sheet()); if (s !== drawn) { drawn = s; render(); }
+    });
+    // the molecules on every sheet, for Xuan AI
+    function list() {
+        var c = A.doc.chem && A.doc.chem.mol; if (!c) return [];
+        return c.sheets.map(function (s) { return { sheet: s.name, molecules: M.parts(s).map(function (ids) { var q = M.identify(M.sub(s, ids), s.autoH); return { name: q.name || undefined, formula: q.pretty, g_per_mol: Math.round(q.mass * 100) / 100 }; }) }; });
+    }
 
-    A.define('CHEMISTRY', ['CHEM', 'PARTICLES'], function () { open(); }, { instant: true, label: 'Chemistry window (particles)' });
-    A.chem = { open: open, close: close, openTable: openTable, openMath: openMath, send: send, build: build, generate: generate, placeMolecules: placeMolecules, parse: parseChem, enthalpy: enthalpy, newSheet: newSheet, setSheet: setSheet, DEF: DEF, applyGraph: applyGraph, isOpen: function () { return !!el; } };
+    A.define('CHEMISTRY', ['CHEM', 'PARTICLES', 'MOLECULE'], function () { open(); }, { instant: true, label: 'Chemistry window (molecule builder)' });
+    A.chem = { open: open, close: close, openTable: openTable, openMath: openMath, openLibrary: openLibrary, send: send, build: tryBuild, exportAll: exportAll, list: list, parse: parseChem, enthalpy: enthalpy, newSheet: newSheet, setSheet: setSheet, applyGraph: applyGraph, isOpen: function () { return !!el; } };
 })();

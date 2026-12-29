@@ -286,7 +286,7 @@
             ['FUELPARTS', 'Fuels\u2026', 'fuparts'], ['FUELVOLUME', 'Volume: pour fuel', 'fuvol'], ['FUELMATCH', 'Match', 'fumatch'], ['FUELSETS', 'Ready-made fires\u2026', 'fusets'], '-',
             ['PLAY', 'Play', 'play'], ['PAUSE', 'Pause', 'pause'], ['STOP', 'Stop', 'stop'], '-',
             ['PHYSDYNAMIC', 'Make Dynamic', 'pdynamic'], ['PHYSSTATIC', 'Make Static', 'pstatic'], ['PHYSNONE', 'No Physics', 'pnone'], '-',
-            ['CHEMISTRY', 'Chemistry (Particles)…', 'chem'], ['PARTSIM', 'Start particle simulation', 'psim'], ['PARTSTOP', 'Stop particle simulation', 'stop']
+            ['CHEMISTRY', 'Chemistry (molecule builder)…', 'chem'], ['PARTSIM', 'Start particle simulation', 'psim'], ['PARTSTOP', 'Stop particle simulation', 'stop']
         ],
         Help: [
             { label: 'All commands', icon: 'search', fn: function () { UI.setSide('commands'); } },

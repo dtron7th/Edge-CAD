@@ -44,7 +44,7 @@
     function box(b) { return [R(b.x1), R(b.y1), R(b.x2), R(b.y2)]; }
     T.context = function () { // sent with each message
         var d = A.doc, ext = A.extents(), c = { drawing: d.name, objects: d.ents.length, extents: ext ? box(ext) : null, units_per_meter: A.physics.world().upm || 100,
-            current_layer: d.cur.layer, selected_ids: d.sel.slice(0, 200), window: A.chem.isOpen() ? 'Chemistry (particle node graph)' : 'Drawing', view: null };
+            current_layer: d.cur.layer, selected_ids: d.sel.slice(0, 200), window: A.chem.isOpen() ? 'Chemistry (molecule builder)' : 'Drawing', view: null };
         c.lengths = '1 drawing unit = 1 mm: give and read every tool length in mm (1 in = 25.4, 1 ft = 304.8). The person sees and types ' + (A.units.feet() ? 'feet and inches' : A.units.NAMES[A.units.unit()].toLowerCase()) + ' (' + A.settings.lenType + '), so answer in that. units_per_meter is only the scale of the physics.';
         if (A.cw) { var a = A.s2w(0, A.ch), b = A.s2w(A.cw, 0); c.view = [R(a.x), R(a.y), R(b.x), R(b.y)]; }
         if (A.physics.active) c.physics = A.physics.paused ? 'paused' : 'running';
@@ -289,7 +289,7 @@
         if (PS.active) PS.stop(); if (A.physics.active) A.physics.stop();
         if (q.nodes && q.nodes.length) {
             var g = A.chem.applyGraph(q);
-            var got = PS.exportGraph(g.graph); out.sheet = g.graph.name; out.exported = got;
+            var got = PS.exportGraph(g.graph); out.exported = got; out.note = 'The systems are in the Particles panel. The Chemistry window is a molecule builder and does not show this graph.';
             var specs = PS.compile(g.graph); out.materials = specs.map(function (s) { return { system: s.name, particles: s.species.map(function (k) { return (PS.species(k) || {}).name || k; }) }; });
             if (!got.length) out.warning = 'No particle system was exported: each system needs an emitter wired through to its "in" pin.';
         }
@@ -308,10 +308,9 @@
         return out;
     }
     function getParticles() {
-        var PS = A.particleSim, c = A.doc.chem, sheets = c ? c.sheets || [c] : [];
+        var PS = A.particleSim;
         return {
-            open_sheet: c && c.sheets ? c.cur : 0,
-            sheets: sheets.map(function (s) { return { name: s.name, nodes: (s.nodes || []).map(function (n) { return { id: n.id, type: n.type, values: n.v }; }), links: (s.links || []).map(function (l) { return l.from.join('.') + ' -> ' + l.to.join('.'); }) }; }),
+            molecules: A.chem.list(),
             systems: PS.lib().map(function (p) { return { name: p.name, max: p.max, materials: p.emitters.map(function (e) { return (PS.species(e.sp) || {}).name || e.sp; }), reactions: p.rules.length }; }),
             emitters: A.doc.ents.filter(PS.isEmitter).map(describe)
         };
