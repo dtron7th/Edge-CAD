@@ -1190,6 +1190,7 @@
             setRow('Stick to the axis lines', 'Points close to the red X or green Y axis line land on it', sw('axisLines')),
             setRow('Object snap', 'Snap to endpoints, midpoints, centers... (F3)', sw('osnap')),
             setRow('Lineweight display', 'Show line widths on screen', sw('lwt')),
+            setRow('Move before pasting', 'A pasted object follows the mouse until you left click to put it down. Esc cancels. Off: it lands right away under the mouse.', sw('pasteMove')),
             setRow('Crosshair cursor', 'Show the AutoCAD style crosshair', sw('crosshair')),
             setRow('Smooth zoom & pan', 'Zooming and panning glide to a stop with a smooth damped motion, and a pan you let go keeps gliding. Off: the view moves instantly.', sw('smoothView', function () { A.stopViewMotion(true); }))
         ]);

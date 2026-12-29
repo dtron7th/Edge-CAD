@@ -733,23 +733,34 @@
         sel.forEach(A.remove);
         A.log(sel.length + ' cut to the clipboard');
     }, { label: 'Cut to clipboard' });
-    // at: from the right-click menu, the middle of the copy goes there without asking for a point
+    // The copy hangs on the mouse by its middle until a left click puts it down (settings.pasteMove), or lands at once.
+    // at: where the right-click menu was opened
     def('PASTECLIP', ['PASTE'], async function (at) {
-        var cb = A.clipboard;
+        var cb = A.clipboard, s = A.settings;
         if (!cb) { A.log('The clipboard is empty', 'warn'); return; }
-        if (at) {
-            // moved by whole snap steps, so what was on the grid stays on it (unless a step is so big that it would land away from the mouse)
-            var s = A.settings, step = function (v, g) { return s.snap && g > 0 && g * A.doc.view.scale < 24 ? Math.round(v / g) * g : v; };
-            var dx = step(at.x - cb.w / 2 - cb.base.x, s.snapSpacing), dy = step(at.y - cb.h / 2 - cb.base.y, s.snapEqual ? s.snapSpacing : s.snapY);
+        var mid = P(cb.base.x + cb.w / 2, cb.base.y + cb.h / 2);
+        // moved by whole snap steps, so what was on the grid stays on it
+        var steps = function (q, gx, gy) { return P(Math.round((q.x - mid.x) / gx) * gx, Math.round((q.y - mid.y) / gy) * gy); };
+        var gy = s.snapEqual ? s.snapSpacing : s.snapY;
+        var put = function (d) {
             A.snapshot();
-            A.setSel(addAll(ghosts(cb.ents, G.mat.translate(dx, dy))));
+            A.setSel(addAll(ghosts(cb.ents, G.mat.translate(d.x, d.y))));
             A.log(cb.ents.length + ' pasted');
+        };
+        if (s.pasteMove === false) {
+            var q = at || (A.mouse.inside ? A.mouse.w : A.s2w(A.cw / 2, A.ch / 2));
+            // (unless a step is so big that it would land away from the mouse)
+            put(s.snap && s.snapSpacing > 0 && gy > 0 && Math.max(s.snapSpacing, gy) * A.doc.view.scale < 24 ? steps(q, s.snapSpacing, gy) : G.sub(q, mid));
             return;
         }
-        var p = await A.getPoint('Specify insertion point', { preview: function (q) { return ghosts(cb.ents, G.mat.translate(q.x - cb.base.x, q.y - cb.base.y)); } });
+        var shift = function (p, hit, w) {
+            if (hit && hit.k === 'grid') return s.lenSnap ? steps(w, s.lenSnapStep, s.lenSnapStep) : steps(w, s.snapSpacing, gy);
+            return G.sub(p, mid);
+        };
+        var p = await A.getPoint('Move it into place, then left click', { preview: function (c) { return ghosts(cb.ents, G.mat.translate(shift(c, A.snapHit, A.mouse.w).x, shift(c, A.snapHit, A.mouse.w).y)); } });
         if (!p) return;
-        A.snapshot();
-        addAll(ghosts(cb.ents, G.mat.translate(p.x - cb.base.x, p.y - cb.base.y)));
+        var k = A.lastClick;
+        put(k && k.p === p ? shift(p, k.hit, k.w) : G.sub(p, cb.base)); // typed coordinates are for its lower left corner
     }, { label: 'Paste' });
 
     // ================= VIEW =================
