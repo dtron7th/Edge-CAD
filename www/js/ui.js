@@ -133,7 +133,8 @@
             { label: 'Copy', icon: 'clipcopy', cmd: 'COPYCLIP', key: 'Ctrl+C', disabled: !sel.length },
             { label: 'Paste', icon: 'clippaste', fn: function () { A.run('PASTECLIP', p); }, key: 'Ctrl+V', disabled: !A.clipboard }, '-',
             { label: 'Group', icon: 'group', cmd: 'GROUP', disabled: sel.length < 2 || !!one },
-            { label: 'Ungroup', icon: 'ungroup', cmd: 'UNGROUP', disabled: !sel.some(function (e) { return e.group; }) }
+            { label: 'Ungroup', icon: 'ungroup', cmd: 'UNGROUP', disabled: !sel.some(function (e) { return e.group; }) }, '-',
+            { label: 'Convert to physics model', icon: 'toparts', cmd: 'PHYSCONVERT', key: sel.length && !one ? 'Group first' : '', disabled: !one }
         ]);
         m.classList.add('Context'); // Esc closes it and keeps the selection
         m.addEventListener('contextmenu', function (e) { e.preventDefault(); });
@@ -278,6 +279,7 @@
         Physics: [
             ['JOINTHINGE', 'Hinge', 'jhinge'], ['JOINTMOTOR', 'Motor', 'jmotor'], ['JOINTSPRING', 'Spring', 'jspring'], ['JOINTSLIDER', 'Slider', 'jslider'],
             ['JOINTROPE', 'Rope', 'jrope'], ['JOINTFIXATE', 'Fixate', 'jfixate'], ['JOINTGLUE', 'Glue', 'jglue'], '-',
+            ['PHYSCONVERT', 'Convert to physics model\u2026', 'toparts'], '-',
             ['ELECPARTS', 'Electrical parts\u2026', 'elparts'], ['ELECWIRE', 'Wire', 'elwire'], ['ELECSETS', 'Ready-made electrical models\u2026', 'elsets'], '-',
             ['COMPPARTS', 'Computer parts\u2026', 'cpparts'], ['COMPSETS', 'Ready-made computers\u2026', 'cpsets'], '-',
             ['MAGPARTS', 'Magnetic parts\u2026', 'mgparts'], ['MAGSETS', 'Ready-made magnetic models\u2026', 'mgsets'], ['MAGLINES', 'Magnetic field lines', 'mglines'], '-',

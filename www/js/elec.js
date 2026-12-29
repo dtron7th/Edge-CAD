@@ -1,5 +1,6 @@
 /* Xuan CAD electricity, part 3: parts and wires in the drawing, the Electricity section of the Physics tab, and running it with Play.
    A part is one object: { type: 'elec', kind, p, s (size, 1 = real size), rot, flip, params }.
+   A part made from a drawing (convert.js) also has look: the drawn objects, and fx, fy: how much the preset is stretched to its box.
    A wire is { type: 'elec', kind: 'wire', pts, params: { material, area } }. Things that touch end to end are connected. */
 (function (A, E) {
     'use strict';
@@ -11,13 +12,14 @@
     if (A.settings.elecRead == null) A.settings.elecRead = true;
 
     // ---------- shape: from the model's own millimetres to the drawing ----------
-    var mapper = function (e) { var c = Math.cos(e.rot || 0) * e.s, s = Math.sin(e.rot || 0) * e.s, f = e.flip ? -1 : 1; return function (x, y) { y *= f; return { x: e.p.x + x * c - y * s, y: e.p.y + x * s + y * c }; }; };
+    var mapper = function (e) { var c = Math.cos(e.rot || 0) * e.s, s = Math.sin(e.rot || 0) * e.s, f = (e.flip ? -1 : 1) * (e.fy || 1), g = e.fx || 1; return function (x, y) { x *= g; y *= f; return { x: e.p.x + x * c - y * s, y: e.p.y + x * s + y * c }; }; };
     L.terminals = function (e) {
         if (isWire(e)) return [e.pts[0], e.pts[e.pts.length - 1]];
         var m = M[e.kind], w = mapper(e); if (!m.a) return []; if (m.pins) return m.pins.map(function (q) { return w(q[0], q[1]); }); return [w(m.a[0], m.a[1]), w(m.b[0], m.b[1])];
     };
     L.corners = function (e) { var m = M[e.kind], w = mapper(e), x = m.w / 2, y = m.h / 2; return [w(-x, -y), w(x, -y), w(x, y), w(-x, y)]; };
     L.map = mapper;
+    var reach = function (e) { return M[e.kind].w * e.s * 0.02 * Math.min(1, e.fx || 1, e.fy || 1); }; // how close something must be to touch a terminal
     // the solid outline of a part that takes part in the physics (magnets, metal, coils with a core)
     E.elecLoop = function (e) {
         var m = M[e.kind]; if (isWire(e) || !m || !m.solid) return null;
@@ -30,6 +32,7 @@
         var out = [], poly = function (pts, closed) { for (var i = 1; i < pts.length; i++) out.push(G.segPrim(pts[i - 1], pts[i])); if (closed) out.push(G.segPrim(pts[pts.length - 1], pts[0])); };
         if (isWire(e)) { poly(e.pts); return out; }
         if (!M[e.kind]) return out;
+        if (e.look) { L.lookEnts(e).forEach(function (x) { E.prims(x).forEach(function (p) { out.push(p); }); }); return out; }
         var w = mapper(e), list = function (l) { var o = []; for (var i = 0; i < l.length; i += 2) o.push(w(l[i], l[i + 1])); return o; };
         M[e.kind].art.forEach(function (a) {
             if (a[0] === 'c') { var c = w(a[1], a[2]); out.push(G.arcPrim(c.x, c.y, a[3] * e.s, 0, TAU, true)); }
@@ -50,7 +53,7 @@
         var pts = [], up = [], wires = [], find = function (i) { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
         ents.forEach(function (e) {
             if (e.type !== 'elec' || !A.visible(e)) return;
-            var part = isPart(e), tol = part ? M[e.kind].w * e.s * 0.02 : Math.max(0.05, L.length(e) * 0.3), t = L.terminals(e);
+            var part = isPart(e), tol = part ? reach(e) : Math.max(0.05, L.length(e) * 0.3), t = L.terminals(e);
             if (!part && !(L.length(e) > 0)) return;
             t.forEach(function (p, k) { pts.push({ p: p, e: e, k: k, tol: tol, n: 0 }); up.push(up.length); });
             if (!part) wires.push(e);
@@ -94,7 +97,7 @@
     A.changed = function () {
         var d = A.doc, old = before.get(d); net = null;
         if (old && d.ents.some(isWire)) {
-            var moved = []; d.ents.forEach(function (e) { if (isPart(e) && old[e.id]) L.terminals(e).forEach(function (t, k) { if (G.dist(t, old[e.id][k]) > 1e-6) moved.push({ from: old[e.id][k], to: t, tol: Math.max(0.001, M[e.kind].w * e.s * 0.02) }); }); });
+            var moved = []; d.ents.forEach(function (e) { if (isPart(e) && old[e.id]) L.terminals(e).forEach(function (t, k) { if (G.dist(t, old[e.id][k]) > 1e-6) moved.push({ from: old[e.id][k], to: t, tol: Math.max(0.001, reach(e)) }); }); });
             if (moved.length) d.ents.forEach(function (w) {
                 if (!isWire(w)) return;
                 [0, w.pts.length - 1].forEach(function (i) { var m = moved.filter(function (x) { return G.dist(w.pts[i], x.from) <= x.tol; })[0]; if (m) w.pts[i] = { x: m.to.x, y: m.to.y }; });
@@ -132,7 +135,7 @@
         var ends = where(d);
         d.ents.forEach(function (w) {
             if (!isWire(w)) return;
-            wireEnds[w.id] = [0, w.pts.length - 1].map(function (i) { for (var id in ends) for (var k = 0; k < ends[id].length; k++) { var e = A.byId(+id); if (G.dist(ends[id][k], w.pts[i]) <= M[e.kind].w * e.s * 0.02) return { id: +id, k: k }; } return null; });
+            wireEnds[w.id] = [0, w.pts.length - 1].map(function (i) { for (var id in ends) for (var k = 0; k < ends[id].length; k++) { var e = A.byId(+id); if (G.dist(ends[id][k], w.pts[i]) <= reach(e)) return { id: +id, k: k }; } return null; });
         });
         sim = S.create(list, n.nodes, gaps, { air: (W.air != null ? +W.air : 20) + 273.15, sun: W.sun != null ? +W.sun : 1000 });
     };
@@ -255,7 +258,7 @@
         if (heat && !m.comp) { var h0 = A.w2s(e.p); halo(c, h0.x, h0.y, big * 0.75, heatColor(e.kind === 'bulb' ? Math.min(s.T, 600) : s.T), 0.6); }
         if (m.comp && P.active && A.settings.elecHeat && A.comp.heatOf(e)) { var ch = A.w2s(e.p); halo(c, ch.x, ch.y, big * 0.75, heatColor(A.comp.heatOf(e)), 0.6); }
         var open = e.kind === 'switch' && !(q ? q.closed : L.params(e).closed), lever = -0.5;
-        m.art.forEach(function (a) {
+        if (e.look) L.drawLook(c, e); else m.art.forEach(function (a) {
             var f = last(a), spin = f === 'spin' && s ? s.spin : 0, cs = Math.cos(spin), sn = Math.sin(spin);
             var at = function (x, y) {
                 if (spin) { var X = x * cs - y * sn; y = x * sn + y * cs; x = X; }
@@ -287,11 +290,12 @@
             if (e.kind === 'bulb' && a === m.art[0]) { fill = s && s.failed ? '#4a4640' : glow > 0.02 ? rgb(mix([242, 236, 214], [255, 244, 190], Math.min(1, glow))) : fill; c.globalAlpha = s && s.failed ? 0.8 : 0.35 + 0.6 * Math.min(1, glow); }
             c.fillStyle = fill; c.fill(); c.globalAlpha = 0.8; c.strokeStyle = '#0d1014'; c.stroke(); c.globalAlpha = 1;
         });
-        if (m.pins && m.pins.length > 1 && big > 62) { // names of the terminals
+        var names = m.pins || (e.look ? L.lookPins(e.kind) : null);
+        if (names && names.length > 1 && big > 62) { // names of the terminals
             c.font = '600 ' + Math.max(9, Math.min(12, big / 14)) + 'px "Segoe UI", Roboto, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-            m.pins.forEach(function (n) { var t = sc(n[0], n[1]), o = sc(n[0] * (Math.abs(n[0]) >= m.w * 0.49 ? 0.9 : 1), n[1] * (Math.abs(n[1]) >= m.h * 0.49 && Math.abs(n[0]) < m.w * 0.49 ? 0.86 : 1)), ax = o.x - t.x, ay = o.y - t.y, d = Math.hypot(ax, ay) || 1, X = t.x + ax / d * 7 - ay / d * 9, Y = t.y + ay / d * 7 + ax / d * 9; c.lineWidth = 3; c.strokeStyle = 'rgba(16,19,24,0.85)'; c.strokeText(n[2], X, Y); c.fillStyle = '#dfe6ee'; c.fillText(n[2], X, Y); });
+            names.forEach(function (n) { var t = sc(n[0], n[1]), o = sc(n[0] * (Math.abs(n[0]) >= m.w * 0.49 ? 0.9 : 1), n[1] * (Math.abs(n[1]) >= m.h * 0.49 && Math.abs(n[0]) < m.w * 0.49 ? 0.86 : 1)), ax = o.x - t.x, ay = o.y - t.y, d = Math.hypot(ax, ay) || 1, X = t.x + ax / d * 7 - ay / d * 9, Y = t.y + ay / d * 7 + ax / d * 9; c.lineWidth = 3; c.strokeStyle = 'rgba(16,19,24,0.85)'; c.strokeText(n[2], X, Y); c.fillStyle = '#dfe6ee'; c.fillText(n[2], X, Y); });
         }
-        if (e.kind === 'bench' && big > 40) { var bp = L.params(e), bt = sc(-39, 40); c.save(); c.translate(bt.x, bt.y); c.rotate(-(e.rot || 0)); c.font = '600 ' + Math.round(34 * px) + 'px ui-monospace, Menlo, Consolas, monospace'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = q && q.limited > 0 ? '#ffb020' : '#5dff9b'; c.fillText(+(+bp.volts).toFixed(1) + (bp.mode === 'ac' ? '~' : 'V'), 0, 0); c.restore(); }
+        if (e.kind === 'bench' && big > 40 && !e.look) { var bp = L.params(e), bt = sc(-39, 40); c.save(); c.translate(bt.x, bt.y); c.rotate(-(e.rot || 0)); c.font = '600 ' + Math.round(34 * px) + 'px ui-monospace, Menlo, Consolas, monospace'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = q && q.limited > 0 ? '#ffb020' : '#5dff9b'; c.fillText(+(+bp.volts).toFixed(1) + (bp.mode === 'ac' ? '~' : 'V'), 0, 0); c.restore(); }
         if (e.kind === 'speaker' && q && q.loud > 0.02) { var sp = sc(0, 7); c.lineWidth = 2; for (var wv = 0; wv < 3; wv++) { var ph = ((performance.now() / 700) + wv / 3) % 1; c.strokeStyle = 'rgba(120,190,255,' + (0.8 * (1 - ph) * Math.min(1, q.loud + 0.25)) + ')'; c.beginPath(); c.arc(sp.x, sp.y, big * (0.45 + ph * 0.6), 0, TAU); c.stroke(); } }
         if (e.kind === 'heater' && hotOf(s) > 0) halo(c, A.w2s(e.p).x, A.w2s(e.p).y, big * 0.7, [255, 90, 40], 0.4 * hotOf(s));
         if (e.kind === 'battery' && s) { var b1 = sc(-122, -94), b2 = sc(-122 + 244 * s.soc, -94); c.strokeStyle = s.soc > 0.2 ? '#34c759' : '#ff453a'; c.lineWidth = Math.max(2, 7 * px); c.beginPath(); c.moveTo(b1.x, b1.y); c.lineTo(b2.x, b2.y); c.stroke(); }
@@ -626,11 +630,11 @@
         if (e.kind === 'heater') info('At 120 V', L.si(14400 / p.ohms, 'W'));
         if (e.kind === 'motor') info('Turns', L.shaftName(e) || 'freely');
         if (e.kind === 'solar') { info('Area used', +L.panelArea(e).toPrecision(3) + ' m\u00b2'); info('Current in full sun', L.si(S.solarI(p, L.panelArea(e), 1000), 'A')); }
-        g.push(h('div', { class: 'Empty_Note', text: m.note })); r.group(m.name, g);
+        g.push(h('div', { class: 'Empty_Note', text: m.note })); r.group(m.name, g); if (e.look) L.lookRows(e, r);
         var turn = h('button', { class: 'Button', text: 'Turn 90\u00b0' }), real = h('button', { class: 'Button', text: 'Real size' }), swap = h('button', { class: 'Button', text: 'Flip' });
         var ed = function (f) { return function () { A.snapshot(); f(); A.changed(); A.setSel([e]); }; };
         turn.addEventListener('click', ed(function () { e.rot = (e.rot || 0) + Math.PI / 2; })); real.addEventListener('click', ed(function () { e.s = A.realSize(e.kind); })); swap.addEventListener('click', ed(function () { e.rot = (e.rot || 0) + Math.PI; e.flip = !e.flip; }));
-        r.group('Size and direction', [r.row('Width', r.len(e, function () { return m.w * e.s; }, function (v) { if (v > 0) e.s = v / m.w; })), r.row('Angle', r.num(e, function () { return G.deg(e.rot || 0); }, function (v) { e.rot = G.rad(v); })), h('div', { class: 'Joint_Apply' }, [turn, swap, real])]);
+        r.group('Size and direction', [r.row('Width', r.len(e, function () { return m.w * e.s * (e.fx || 1); }, function (v) { if (v > 0) e.s = v / m.w / (e.fx || 1); })), r.row('Angle', r.num(e, function () { return G.deg(e.rot || 0); }, function (v) { e.rot = G.rad(v); })), h('div', { class: 'Joint_Apply' }, [turn, swap, real])]);
     };
     L.worldRows = function (r) {
         if (!L.any()) return;

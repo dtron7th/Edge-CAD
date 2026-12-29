@@ -260,7 +260,7 @@
         if (k === 'fusion') info('Lawson goal', '3 \u00d7 10\u00b2\u00b9 keV\u00b7s/m\u00b3');
         if (k === 'turbine') { var f = X.steamFrom(e); info('Steam from', f ? L.name(f) : 'nothing yet: add a reactor'); }
         if (k === 'rtg') { var heat = p.grams * 0.567 * Math.exp(-S.lambda('pu238') * p.age * YEAR); info('Heat', L.si(heat, 'W')); info('Power it can give', L.si(heat * p.eff, 'W')); info('Half-life', span(ISO.pu238.half)); }
-        if (k === 'shield') { var s = S.SHIELDS[p.material], t = Math.min(M[e.kind].w, M[e.kind].h) * e.s / m_(); info('Thickness', +(t * 100).toPrecision(3) + ' cm'); info('Halves gamma every', +(69.3 / s.mu).toPrecision(2) + ' cm'); info('Lets through', +(100 * Math.exp(-s.mu * t)).toPrecision(2) + '% (at 1 MeV)'); }
+        if (k === 'shield') { var s = S.SHIELDS[p.material], t = Math.min(M[e.kind].w * (e.fx || 1), M[e.kind].h * (e.fy || 1)) * e.s / m_(); info('Thickness', +(t * 100).toPrecision(3) + ' cm'); info('Halves gamma every', +(69.3 / s.mu).toPrecision(2) + ' cm'); info('Lets through', +(100 * Math.exp(-s.mu * t)).toPrecision(2) + '% (at 1 MeV)'); }
         if (k === 'geiger') { var d = X.doseAt(tip(e)); info('Here', dose(d.total) + '/h'); info('A year here', dose(d.total * 8766)); info('Natural background', '0.1 \u00b5Sv/h'); }
         if (k === 'badge' && x) info('Total so far', dose(x.sum));
     };
