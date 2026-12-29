@@ -1127,14 +1127,24 @@ button.People_Who:hover { background: var(--panel2); }
 .Market_Say { padding: 6px 16px; font-size: 12px; line-height: 1.45; color: var(--text-dim); flex-shrink: 0; }
 .Market_Say .AI_Link { margin-left: 8px; }
 .Market_List { flex: 1; overflow: auto; min-height: 0; padding-bottom: 16px; }
-.Market_Row { display: grid; grid-template-columns: 52px minmax(140px, 2.2fr) minmax(110px, 1.2fr) minmax(110px, 1fr) minmax(90px, 1fr) 72px; gap: 12px; align-items: center; padding: 7px 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.Market_Row { display: grid; grid-template-columns: 64px minmax(140px, 2.2fr) minmax(110px, 1.2fr) minmax(110px, 1fr) minmax(90px, 1fr) 72px; gap: 12px; align-items: center; padding: 7px 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
 .Market_Row:not(.Market_Top):hover { background: var(--panel); }
 .Market_Top { padding-top: 6px; padding-bottom: 6px; font-size: 11px; font-weight: 600; color: var(--text-dim); flex-shrink: 0; }
 .Market_Row > span { min-width: 0; }
 .Market_Row b { display: block; font-weight: 500; overflow-wrap: anywhere; }
 .Market_Row small { display: block; font-size: 11px; line-height: 1.35; color: var(--text-dim); }
 .Market_Row a { color: var(--icon-accent); overflow-wrap: anywhere; }
-.Market_Pic { height: 40px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.Market_Pic { width: 64px; height: 52px; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 6px; color: var(--text); }
+.Market button.Market_Pic:disabled { opacity: 1; cursor: default; }
+.Market_Pic.Photo, .Market_Big.Photo { background: #fff; }
+.Market_Pic img { width: 100%; height: 100%; object-fit: cover; }
+.Market_View { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(0, 0, 0, 0.55); }
+.Market_Card { width: min(560px, 100%); max-height: 100%; display: flex; flex-direction: column; overflow: hidden; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; }
+.Market_Card h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.Market_Card p { padding: 10px 16px 14px; font-size: 12px; line-height: 1.45; color: var(--text-dim); }
+.Market_Card a { color: var(--icon-accent); }
+.Market_Big { height: 420px; min-height: 0; flex-shrink: 1; display: flex; align-items: center; justify-content: center; }
+.Market_Big img { width: 100%; height: 100%; object-fit: contain; }
 .Market_Pic svg { max-width: 52px; max-height: 40px; }
 .Market_Pic .ic { width: 24px; height: 24px; }
 .Market_Id b, .Market_Cost { font-variant-numeric: tabular-nums; }
