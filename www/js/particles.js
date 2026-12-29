@@ -453,7 +453,10 @@
     // gm = gas amount (1 = air at 1 atm, 20 °C), gv = water-vapour part of gm, PC = absolute pressure (atm), wB = which rigid body a wall cell belongs to
     var KT = new Float32Array(256), GF = new Uint8Array(256), PHA = new Uint8Array(256), CC = new Float64Array(256), CPN = new Float64Array(256);
     var qr; // latent heat already turned into released vapour (J)
-    var q, gm, gv, PC, reg, wB, VOL = 1e-6, NAIR = 4e-5, RG = 8.314, HW = 1, BW = 1 /* how fast fuel burns away; heat itself is sped up less, or it would run off and put the fire out */, bodiesL = [], stack = null, rN = [], rI = [], rOpen = [], rGv = [], rGv2 = [];
+    // ox = oxygen in the gas of a cell (1 = fresh air), rOx = in each closed pocket, rOx0 = what it was when the pocket was measured, rGm = gas in it.
+    // hM = the true size of a cell in metres (a drawing unit is 1 mm). Heat uses it. mPer follows the physics world's "Units per meter", which motion uses.
+    var ox, areg = null, rOx = [], rOx0 = [], rGm = [], aOpen = [], airAt = 0, airTold = false, hM = 0.01, noAir = 0, airFire = 0, choked = 0;
+    var q, gm, gv, PC, reg, wB, VOL = 1e-6, NAIR = 4e-5, RG = 8.314, HW = 1, BW = 1 /* how fast fuel burns away */, bodiesL = [], stack = null, rN = [], rI = [], rOpen = [], rGv = [], rGv2 = [], rCells = [];
     var KEYS = [], IDX = {}, SPA = [], MODS = [], RX = null, srcs = [], img = null, off = null, offP = null, raf = 0, last = 0, acc = 0, frameN = 0;
     var view = { emission: true, pressure: true, heat: false }, brush = null, brushMode = 'off', cursor = null;
     PS.active = false; PS.paused = false; PS.time = 0; PS.filled = {};
@@ -539,7 +542,7 @@
     }
     function giveGas(k) {
         var x = k % W, y = (k / W) | 0, nb = [x > 0 ? k - 1 : -1, x + 1 < W ? k + 1 : -1, y > 0 ? k - W : -1, y + 1 < H ? k + W : -1];
-        for (var n = 0; n < 4; n++) { var j = nb[n]; if (j >= 0 && ty[j] !== 1 && GF[ty[j]]) { if (gm[j] < 0) gm[j] = 0; gm[j] += gm[k]; gv[j] += gv[k]; gm[k] = 0; gv[k] = 0; return; } }
+        for (var n = 0; n < 4; n++) { var j = nb[n]; if (j >= 0 && ty[j] !== 1 && GF[ty[j]]) { if (gm[j] < 0) gm[j] = 0; ox[j] = (ox[j] * gm[j] + ox[k] * gm[k]) / Math.max(1e-9, gm[j] + gm[k]); gm[j] += gm[k]; gv[j] += gv[k]; gm[k] = 0; gv[k] = 0; return; } }
     }
     function shove(k) { // move the particle in cell k to a free cell nearby
         var x = k % W, y = (k / W) | 0;
@@ -620,6 +623,7 @@
         var m = o ? MODS[o - 1] : null;
         life[i] = m && m.life ? Math.max(0.05, m.life + (Math.random() * 2 - 1) * m.lifeRand) : s.life ? s.life[0] + Math.random() * (s.life[1] - s.life[0]) : 0;
         sh[i] = Math.random() * 255; vx[i] = 0; vy[i] = 0; q[i] = 0;
+        if (!SPA[si].gas) ox[i] = 1; else if (KEYS[si] === 'oxygen') ox[i] = 4.76; else if (SPA[si].ph === 3 && KEYS[si] !== 'smoke') ox[i] = 0; // flames and smoke are in the air that was there
         if (SPA[si].gas) { gm[i] = 293.15 / Math.max(50, T[i]); gv[i] = KEYS[si] === 'steam' ? gm[i] : 0; } else { gm[i] = 0; gv[i] = 0; } // gas enters at room pressure
         if (s.spawnP) addP(i, s.spawnP);
     }
@@ -636,7 +640,8 @@
         ty = new Uint8Array(N); own = new Uint8Array(N); T = new Float32Array(N); vx = new Float32Array(N); vy = new Float32Array(N); life = new Float32Array(N); sh = new Uint8Array(N); st = new Uint8Array(N);
         q = new Float32Array(N); qr = new Float32Array(N); gm = new Float32Array(N); gv = new Float32Array(N); PC = new Float32Array(N); reg = new Int32Array(N); wB = new Int16Array(N); stack = new Int32Array(N);
         T.fill(A.settings.pAmb || T0); gm.fill(293.15 / (A.settings.pAmb || T0)); PC.fill(1);
-        VOL = mPer * mPer * mPer; NAIR = 101325 * VOL / (RG * 293.15); // one cell is a cube of mPer metres
+        hM = cs / 1000; ox = new Float32Array(N); ox.fill(1); areg = new Int32Array(N); areg.fill(-1); rOx = []; rOx0 = []; rGm = []; aOpen = []; airAt = 0; noAir = airFire = choked = 0;
+        VOL = hM * hM * hM; NAIR = 101325 * VOL / (RG * 293.15); // one cell is a cube
         Aw = Math.ceil(W / AF); Ah = Math.ceil(H / AF); AP = new Float32Array(Aw * Ah); AU = new Float32Array(Aw * Ah); AV = new Float32Array(Aw * Ah); AWall = new Uint8Array(Aw * Ah);
         KEYS = []; IDX = {}; SPA = []; MODS = []; flameMods = {}; // the colors of flames are numbered anew each time
         spIndex('air'); spIndex('wall'); // 0 = air, 1 = drawing walls
@@ -822,6 +827,7 @@
         thermo(dt);
         if (load < 2 || frameN % 2) air(dt);
         regions();
+        if (noAir || airFire) { if (airFire) { choked = 0; airTold = false; } else if (++choked > 40 && !airTold && !PS.match) { airTold = true; if (PS.onChoke) PS.onChoke(); } if (frameN - airAt > 9 || airAt > frameN || !airAt) { airAt = frameN || 1; airPockets(); } } noAir = airFire = 0;
         bodyForces();
     }
     function canEnter(t, j, dy) {
@@ -862,7 +868,7 @@
         var t;
         t = ty[i]; ty[i] = ty[j]; ty[j] = t; t = own[i]; own[i] = own[j]; own[j] = t; t = T[i]; T[i] = T[j]; T[j] = t;
         t = vx[i]; vx[i] = vx[j]; vx[j] = t; t = vy[i]; vy[i] = vy[j]; vy[j] = t; t = life[i]; life[i] = life[j]; life[j] = t; t = sh[i]; sh[i] = sh[j]; sh[j] = t;
-        t = q[i]; q[i] = q[j]; q[j] = t; t = qr[i]; qr[i] = qr[j]; qr[j] = t; t = gm[i]; gm[i] = gm[j]; gm[j] = t; t = gv[i]; gv[i] = gv[j]; gv[j] = t; t = PC[i]; PC[i] = PC[j]; PC[j] = t;
+        t = q[i]; q[i] = q[j]; q[j] = t; t = qr[i]; qr[i] = qr[j]; qr[j] = t; t = gm[i]; gm[i] = gm[j]; gm[j] = t; t = gv[i]; gv[i] = gv[j]; gv[j] = t; t = ox[i]; ox[i] = ox[j]; ox[j] = t; t = PC[i]; PC[i] = PC[j]; PC[j] = t;
         st[j] = stamp;
     }
     // ---------- speed: only look where something is ----------
@@ -878,7 +884,7 @@
         full = false;
     }
     // ---------- heat, phase changes, burning, reactions ----------
-    function capOf(i) { var P = SPA[ty[i]]; return P.gas ? Math.max(1e-7, gm[i] * NAIR * P.cpm) : P.C; }
+    function capOf(i) { var P = SPA[ty[i]]; return P.gas ? Math.max(VOL, gm[i] * NAIR * P.cpm) : P.C; }
     function tBoil(P, p) { var s = P.s; if (!s.boil) return 0; if (!P.Lv) return s.boil; return 1 / (1 / s.boil - RG * Math.log(clamp(p, 0.02, 200)) / (P.Lv * P.M)); } // Clausius–Clapeyron
     function pSat(T) { return Math.exp(2.257e6 * 0.018 / RG * (1 / 373.15 - 1 / Math.max(200, T))); } // water vapour pressure (atm)
     function thermo(dt0) { // heat spreads in every second or third step (with the time of all of them), reactions run in every step
@@ -886,19 +892,23 @@
         warmRanges(); if (bodiesL.length || heatN >= (load > 1 ? 4 : 2)) { spreadHeat(heatDt, heatN); heatN = 0; heatDt = 0; } react(dt0);
     }
     function spreadHeat(dt0, times) {
-        var dt = dt0 * HW, s2 = mPer * mPer, hGas = 10 * s2, hFire = 120 * s2, conv = Math.min(1, 0.03 * HW * times), gconv = Math.min(1, 0.12 * HW * times);
+        var dt = dt0 * HW, s2 = hM * hM, cMin = VOL, hGas = 10 * s2, hFire = 120 * s2, hLiq = 600 * s2, hBoil = 3000 * s2, hRad = 0.8 * 5.67e-8 * s2, conv = Math.min(1, 0.03 * HW * times), gconv = Math.min(1, 0.12 * HW * times);
         for (var y = 0; y < H; y++) for (var x = TA[y], xe = TB[y]; x <= xe; x++) {
-            var i = x + y * W, ti = ty[i], gi = GF[ti], ki = KT[ti], fi = PHA[ti] === 4, Ci = fi ? 1e9 : gi ? Math.max(1e-7, gm[i] * CPN[ti]) : CC[ti];
+            var i = x + y * W, ti = ty[i], gi = GF[ti], ki = KT[ti], fi = PHA[ti] === 4, Ci = fi ? 1e9 : gi ? Math.max(cMin, gm[i] * CPN[ti]) : CC[ti];
             for (var d = 0; d < 2; d++) {
                 var j = d ? (y + 1 < H ? i + W : -1) : (x + 1 < W ? i + 1 : -1); if (j < 0) continue;
                 var dT = T[j] - T[i]; if (dT < 0.01 && dT > -0.01) continue;
-                var tj = ty[j], gj = GF[tj], kj = KT[tj], fj = PHA[tj] === 4, G = 2 * ki * kj / (ki + kj) * mPer; // conduction through the shared face
+                var tj = ty[j], gj = GF[tj], kj = KT[tj], fj = PHA[tj] === 4, G = 2 * ki * kj / (ki + kj) * hM; // conduction through the shared face
                 if (gi !== gj) { var hh = fi || fj ? hFire : hGas; if (hh > G) G = hh; } // gas ↔ surface: convection (flames also radiate)
                 else if (gi) { var h2 = fi || fj ? hFire : hGas * 0.5; if (h2 > G) G = h2; }
-                var Cj = fj ? 1e9 : gj ? Math.max(1e-7, gm[j] * CPN[tj]) : CC[tj], Q = G * dT * dt, Qmax = (dT < 0 ? -dT : dT) * Ci * Cj / (Ci + Cj) * 0.5;
+                else if (PHA[ti] === 2 !== (PHA[tj] === 2)) { var lq = PHA[ti] === 2, hot = lq ? T[j] : T[i], bp = SPA[lq ? ti : tj].s.boil, h3 = bp && hot > bp + 4 ? hBoil : hLiq; if (h3 > G) G = h3; } // a liquid stirs itself against a warm wall, and much more when it boils there
+                else if (d === 0 && ti === tj && PHA[ti] === 2) G = Math.max(G, (SPA[ti].s.visc ? 2000 : 40000) * s2); // warm water rises, and what it pushes aside mixes the pot sideways
+                else if (ti !== tj && (T[i] > 600 || T[j] > 600)) G += hRad * (T[i] * T[i] + T[j] * T[j]) * (T[i] + T[j]); // glowing coals shine on the wall they lie against
+                var Cj = fj ? 1e9 : gj ? Math.max(cMin, gm[j] * CPN[tj]) : CC[tj], Q = G * dT * dt, Qmax = (dT < 0 ? -dT : dT) * Ci * Cj / (Ci + Cj) * 0.5;
                 if (Q > Qmax) Q = Qmax; else if (Q < -Qmax) Q = -Qmax;
-                T[i] += Q / Ci; T[j] -= Q / Cj; if (!fi && gi) Ci = Math.max(1e-7, gm[i] * CPN[ti]);
+                T[i] += Q / Ci; T[j] -= Q / Cj; if (!fi && gi) Ci = Math.max(cMin, gm[i] * CPN[ti]);
             }
+            if (!gi && T[i] > 450) shine(i, x, y, dt, hRad);
             // natural convection: warmer fluid below cooler fluid of the same kind rises
             if (y > 0) {
                 var up = i - W, tu = ty[up];
@@ -914,20 +924,25 @@
             }
         }
     }
+    var DX = [1, -1, 0, 0], DY = [0, 0, 1, -1];
+    function shine(i, x, y, dt, k) { // a hot surface radiates through the gas in front of it to the first thing that is there (one of its four sides each time)
+        var d = (Math.random() * 4) | 0, sx = DX[d], sy = DY[d], n = 0, j = i; while (n++ < 120) { x += sx; y += sy; if (x < 0 || y < 0 || x >= W || y >= H) return; j = x + y * W; if (!GF[ty[j]]) break; } if (n < 2 || n > 120) return;
+        var a = T[i], b = T[j]; if (a <= b) return; var Ci = CC[ty[i]], Cj = CC[ty[j]], Q = Math.min(4 * k * (a * a + b * b) * (a + b) * (a - b) * dt, (a - b) * Ci * Cj / (Ci + Cj) * 0.5); T[i] -= Q / Ci; T[j] += Q / Cj;
+    }
     function react(dt0) {
-        var dt = dt0 * HW, amb = A.settings.pAmb || T0, s2 = mPer * mPer, hGas = 10 * s2;
+        var dt = dt0 * HW, amb = A.settings.pAmb || T0, s2 = hM * hM, hGas = 10 * s2;
         for (var row = 0; row < H; row++) { HA[row] = W; HB[row] = -1; for (var i2 = row * W + TA[row], ie2 = row * W + TB[row]; i2 <= ie2; i2++) {
             var dH = T[i2] - amb; if (dH > 1.5 || dH < -1.5 || gv[i2] > 1e-5) { var hx = i2 - row * W; if (hx < HA[row]) HA[row] = hx; HB[row] = hx; }
             var t = ty[i2]; if (t === 1) { if (reg[i2] === -2) T[i2] += (amb - T[i2]) * Math.min(0.5, 2 * hGas * dt / capOf(i2)); continue; }
             var Ti = T[i2];
             if (t === 0 && gv[i2] <= 1e-6) { // plain air: only cools toward the room if it is open to it
-                var dA = amb - Ti; if ((dA > 0.05 || dA < -0.05) && reg[i2] >= 0 && rOpen[reg[i2]]) T[i2] += dA * Math.min(0.5, 2 * hGas * dt / Math.max(1e-7, gm[i2] * CPN[0]));
+                var dA = amb - Ti; if ((dA > 0.05 || dA < -0.05) && reg[i2] >= 0 && rOpen[reg[i2]]) T[i2] += dA * Math.min(0.5, 2 * hGas * dt0 / Math.max(VOL, gm[i2] * CPN[0])); // gas moves in real time, so it also cools in real time
                 continue;
             }
             var P = SPA[t], s = P.s;
             if (P.gas) {
                 if (t === 0 || P.ph === 3) { // open air cools toward the room; edges are the atmosphere
-                    if (reg[i2] >= 0 && rOpen[reg[i2]]) T[i2] += (amb - Ti) * Math.min(0.5, 2 * hGas * dt / capOf(i2));
+                    if (reg[i2] >= 0 && rOpen[reg[i2]]) T[i2] += (amb - Ti) * Math.min(0.5, 2 * hGas * dt0 / capOf(i2));
                 }
                 if (P.ph === 4 && Ti < (s.T || 1300) * 0.85) T[i2] = Ti = (s.T || 1300) * 0.85; // a flame keeps burning hot (its fuel supplies the heat)
                 // condensation of water vapour where it is supersaturated
@@ -952,6 +967,7 @@
                 if (s.melt && Ti > s.melt) { q[i2] += (Ti - s.melt) * C2; T[i2] = Ti = s.melt; if (q[i2] >= (P.Lf || 1e5) * P.m) { var ex = q[i2] - (P.Lf || 1e5) * P.m; change(i2, s.meltTo); T[i2] = s.melt + ex / Math.max(SPA[ty[i2]].C, 1e-9) * 0 + 0.1; continue; } }
                 else if (Tb && Ti > Tb) {
                     q[i2] += (Ti - Tb) * C2; T[i2] = Ti = Tb;
+                    if (row && ty[i2 - W] === t && q[i2] > qr[i2]) { var bub = (q[i2] - qr[i2]) * 0.8; q[i2] -= bub; q[i2 - W] += bub; } // bubbles take the heat up: they warm cooler liquid there, or leave at the surface
                     // vapour leaves the surface as it forms (smooth boiling, no sudden pressure kicks)
                     if (q[i2] > qr[i2] && P.Lv) {
                         var xs = i2 % W, js = i2 >= W && GF[ty[i2 - W]] ? i2 - W : xs > 0 && GF[ty[i2 - 1]] ? i2 - 1 : xs + 1 < W && GF[ty[i2 + 1]] ? i2 + 1 : -1;
@@ -997,10 +1013,17 @@
                 if (y > 0 && reg[k - W] === -1 && GF[ty[k - W]]) { reg[k - W] = nr; stack[sp2++] = k - W; }
                 if (y + 1 < H && reg[k + W] === -1 && GF[ty[k + W]]) { reg[k + W] = nr; stack[sp2++] = k + W; }
             }
-            rN[nr] = g2; rI[nr] = inv; rOpen[nr] = op || n > N * 0.6; nr++;
+            rN[nr] = g2; rI[nr] = inv; rOpen[nr] = op || n > N * 0.6; rCells[nr] = n; nr++;
         }
         var pr = new Float32Array(nr);
         for (var r = 0; r < nr; r++) pr[r] = rOpen[r] ? 1 : clamp(rN[r] / Math.max(rI[r], 1e-9), 0.001, 1000);
+        // a bubble in a liquid that is open to the air has the pressure of that liquid, however much gas is in it (it just grows)
+        for (var bu = false, r1 = 0; r1 < nr; r1++) if (!rOpen[r1] && rCells[r1] < 60 && pr[r1] > 1.02) bu = true;
+        if (bu) {
+            var free1 = new Uint8Array(N), sb = 0, c1, d1, pass1 = function (c) { return !free1[c] && (GF[ty[c]] || PHA[ty[c]] === 2); }; for (c1 = 0; c1 < N; c1++) if (reg[c1] >= 0 && rOpen[reg[c1]]) { free1[c1] = 1; stack[sb++] = c1; if (sb > N - 8) break; }
+            while (sb) { c1 = stack[--sb]; var xb = c1 % W; if (xb > 0 && pass1(d1 = c1 - 1)) { free1[d1] = 1; stack[sb++] = d1; } if (xb + 1 < W && pass1(d1 = c1 + 1)) { free1[d1] = 1; stack[sb++] = d1; } if (c1 >= W && pass1(d1 = c1 - W)) { free1[d1] = 1; stack[sb++] = d1; } if (c1 + W < N && pass1(d1 = c1 + W)) { free1[d1] = 1; stack[sb++] = d1; } }
+            for (c1 = 0; c1 < N; c1++) if (free1[c1] && reg[c1] >= 0 && !rOpen[reg[c1]] && rCells[reg[c1]] < 60 && pr[reg[c1]] > 1.02) pr[reg[c1]] = 1.02;
+        }
         // every cell of a pocket at that pressure (ideal gas: n = pV/RT); vapour keeps its share
         for (var i2 = 0; i2 < N; i2++) {
             var rr = reg[i2]; if (rr < 0) continue;
@@ -1035,7 +1058,7 @@
             if (y > 0 && ty[i - W] !== 1) fy -= (PC[i - W] + pressureAt(i - W) - 1) * pa;
             if (y + 1 < H && ty[i + W] !== 1) fy += (PC[i + W] + pressureAt(i + W) - 1) * pa;
             // the weight of the column of particles resting on top
-            if (y > 0 && ty[i - W] > 1 && !SPA[ty[i - W]].gas) { var m = 0; for (var j = i - W, c = 0; j >= 0 && c < 400 && ty[j] > 1 && !SPA[ty[j]].gas; j -= W, c++) m += SPA[ty[j]].m; fy -= m * g; }
+            if (y > 0 && ty[i - W] > 1 && !SPA[ty[i - W]].gas) { var m = 0; for (var j = i - W, c = 0; j >= 0 && c < 400 && ty[j] > 1 && !SPA[ty[j]].gas; j -= W, c++) m += SPA[ty[j]].rho * mPer * mPer * mPer; fy -= m * g; }
             if (!fx && !fy) continue;
             var wx = (B.x1 + (x + 0.5) * cs) / upm, wy = (B.y2 - (y + 0.5) * cs) / upm;
             L.F.x += fx; L.F.y += fy; L.Tq += wx * fy - wy * fx; L.n++;
@@ -1057,27 +1080,54 @@
     }
     function change(i, key) {
         var was = SPA[ty[i]], si = spIndex(key), now = SPA[si]; ty[i] = si; var s = S[key];
-        life[i] = s.life ? s.life[0] + Math.random() * (s.life[1] - s.life[0]) : 0;
+        life[i] = s.life ? s.life[0] + Math.random() * (s.life[1] - s.life[0]) : 0; if (now.gas && !was.gas) ox[i] = key === 'oxygen' ? 4.76 : 0;
         var released = was.Lv && q[i] > 0 ? Math.min(1, qr[i] / (was.Lv * was.m)) : 0; q[i] = 0; qr[i] = 0;
         if (now.gas && !was.gas) { gm[i] = was.m * (1 - released) / (now.M * NAIR); gv[i] = key === 'steam' ? gm[i] : 0; } // a liquid or solid turned to gas: the moles not released yet
         else if (!now.gas) { gm[i] = 0; gv[i] = 0; }
     }
+    function boiling(i) { return q[i] > 0; }
     function touches(i, ph) { var x = i % W, y = (i / W) | 0; var nb = [x + 1 < W ? i + 1 : -1, x > 0 ? i - 1 : -1, y + 1 < H ? i + W : -1, y > 0 ? i - W : -1]; for (var k = 0; k < 4; k++) if (nb[k] >= 0 && SPA[ty[nb[k]]].ph === ph) return true; return false; }
     function pressureAt(i) { var x = i % W, y = (i / W) | 0; return AP[((x / AF) | 0) + ((y / AF) | 0) * Aw]; }
     function nearFire(i) { var x = i % W; return (x > 0 && PHA[ty[i - 1]] === 4) || (x + 1 < W && PHA[ty[i + 1]] === 4) || (i >= W && PHA[ty[i - W]] === 4) || (i + W < N && PHA[ty[i + W]] === 4); }
+    // ---------- air for fires: a pocket of gas with no way out only has the oxygen that is in it ----------
+    // Air finds its way between loose grains, so a heap of coal does not seal anything. Walls and liquids do.
+    function airPockets() {
+        var u, r, n = 0, o = [], T1 = function (t) { return GF[t] || PHA[t] === 1; };
+        for (u = 0; u < N; u++) { r = areg[u]; if (r >= 0 && GF[ty[u]] && rOx[r] !== rOx0[r]) ox[u] *= rOx0[r] > 0 ? rOx[r] / rOx0[r] : 0; } // what fires used since last time
+        areg.fill(-1); rOx = []; rGm = []; aOpen = [];
+        for (u = 0; u < N; u++) {
+            if (areg[u] >= 0 || !GF[ty[u]]) continue; var s = 1, g = 0, o2 = 0, op = false; stack[0] = u; areg[u] = n;
+            while (s) {
+                var k = stack[--s], x = k % W, d; if (GF[ty[k]]) { g += gm[k]; o2 += gm[k] * ox[k]; if (reg[k] >= 0 && rOpen[reg[k]]) op = true; }
+                if (x > 0 && areg[d = k - 1] < 0 && T1(ty[d])) { areg[d] = n; stack[s++] = d; } if (x + 1 < W && areg[d = k + 1] < 0 && T1(ty[d])) { areg[d] = n; stack[s++] = d; }
+                if (k >= W && areg[d = k - W] < 0 && T1(ty[d])) { areg[d] = n; stack[s++] = d; } if (k + W < N && areg[d = k + W] < 0 && T1(ty[d])) { areg[d] = n; stack[s++] = d; }
+            }
+            aOpen[n] = op; rGm[n] = g; rOx[n] = op ? 1 : g > 0 ? o2 / g : 0; n++;
+        }
+        rOx0 = rOx.slice(); for (u = 0; u < N; u++) if (areg[u] >= 0 && GF[ty[u]] && KEYS[ty[u]] !== 'oxygen') ox[u] = rOx[areg[u]];
+    }
+    function airFor(j, need, lim) { // j: a gas cell beside the fuel. need: how many cells of fresh air this much burning uses up. Gives back how well it burns, 0 to 1
+        var r = areg[j], in1 = r >= 0, have = in1 ? (aOpen[r] ? 1 : rOx[r]) : ox[j];
+        if (have <= lim + 0.01) { noAir++; return 0; } airFire++; var f = Math.min(1, (have - lim) / 0.2);
+        if (in1) { if (!aOpen[r]) rOx[r] = Math.max(0, have - need * f / Math.max(0.5, rGm[r])); } else ox[j] = Math.max(0, have - need * f); return f;
+    }
+    function smother(i, s, dt) { if (T[i] > 560) T[i] -= (T[i] - 560) * Math.min(0.5, dt / 90); } // no air: the glow dies in a few minutes
     function burnFuel(i, s, dt) { // dt: seconds of burning in this step. It needs air beside it, and goes at the real rate of that fuel
-        var x = i % W, r = (Math.random() * 4) | 0, j = -1, k, near = false; for (k = 0; k < 4; k++) { var d = (r + k) & 3, q2 = d === 0 ? (i >= W ? i - W : -1) : d === 1 ? (x > 0 ? i - 1 : -1) : d === 2 ? (x + 1 < W ? i + 1 : -1) : (i + W < N ? i + W : -1); if (q2 < 0) continue; if (ty[q2] === 0 || KEYS[ty[q2]] === 'oxygen') { j = q2; break; } if (PHA[ty[q2]] === 4) near = true; }
-        if (j < 0 && !near) return; if (T[i] < s.ign + 15) T[i] = s.ign + 15;
-        if (j >= 0 && Math.random() < s.tongue) { spawn(j, spIndex(s.fire), s.flame); if (s.flameC) own[j] = flameOwn(s.flameC); }
-        var gone = SPA[ty[i]].gas ? 0.3 : Math.min(0.12, dt * s.rate / (s.rho * cs / 1000)); // the chance that this grain is used up now
+        var x = i % W, r = (Math.random() * 4) | 0, j = -1, k, k9 = -1, near = false; for (k = 0; k < 4; k++) { var d = (r + k) & 3, q2 = d === 0 ? (i >= W ? i - W : -1) : d === 1 ? (x > 0 ? i - 1 : -1) : d === 2 ? (x + 1 < W ? i + 1 : -1) : (i + W < N ? i + W : -1); if (q2 < 0) continue; if (ty[q2] === 0 || KEYS[ty[q2]] === 'oxygen') { j = q2; break; } if (PHA[ty[q2]] === 4) { near = true; if (k9 < 0) k9 = q2; } else if (k9 < 0 && KEYS[ty[q2]] === 'smoke') k9 = q2; }
+        if (j < 0 && k9 < 0) return; // smoke is air too, as long as there is oxygen left in it
+        var solid = PHA[ty[i]] === 1, use = SPA[ty[i]].gas ? 0.3 : Math.min(0.12, dt * s.rate / (s.rho * cs / 1000)), f = airFor(j >= 0 ? j : k9, use * (s.air || 0), solid ? 0.35 : 0.68); if (!f) { smother(i, s, dt / BW * HW); return; } // glowing coals live on thinner air than flames
+        if (T[i] < s.ign + 15) T[i] = s.ign + 15; if (solid && T[i] < s.flame) T[i] = Math.min(s.flame, T[i] + (s.power || 0.4) / hM * f * dt / BW * HW); // a bed of coals heats itself up
+        if (j >= 0 && Math.random() < s.tongue * f) { spawn(j, spIndex(s.fire), s.flame); if (s.flameC) own[j] = flameOwn(s.flameC); }
+        var gone = use * f; // the chance that this grain is used up now
         var nx = x + ((Math.random() * 3) | 0) - 1, ny = ((i / W) | 0) + ((Math.random() * 3) | 0) - 1; // fire crosses from grain to grain at that fuel's own speed
         if (nx >= 0 && ny >= 0 && nx < W && ny < H) { var nb = nx + ny * W, ns = SPA[ty[nb]].s; if (nb !== i && ns.fu && ns.ign && T[nb] < ns.ign && Math.random() < Math.max(8 * gone, dt * ns.run / (cs / 1000))) T[nb] = ns.ign + 15; }
-        if (Math.random() < gone) { ty[i] = 0; own[i] = 0; gm[i] = 293.15 / Math.max(300, T[i]); gv[i] = 0; q[i] = 0; T[i] = Math.min(T[i], 900); }
+        if (Math.random() < gone) { ty[i] = 0; own[i] = 0; gm[i] = 293.15 / Math.max(300, T[i]); gv[i] = 0; ox[i] = 0; q[i] = 0; T[i] = Math.min(T[i], 900); }
     }
     function burn(i, s) { // needs oxygen: air or O₂ next to the fuel
         var x = i % W, y = (i / W) | 0, cands = [];
         [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) { var xx = x + d[0], yy = y + d[1]; if (xx >= 0 && yy >= 0 && xx < W && yy < H) { var j = xx + yy * W; if (ty[j] === 0 || KEYS[ty[j]] === 'oxygen') cands.push(j); } });
         if (!cands.length && s.fuel < 1) return;
+        if (s.fuel < 1 && !airFor(cands[0], s.fuel * s.rho * 8, 0.6)) return; // about 10 kg of air for each kg of fuel
         var j = cands.length ? cands[(Math.random() * cands.length) | 0] : i;
         if (s.fuel >= 1) { // a fuel gas burns at once (combustion with the oxygen in air)
             change(i, 'fire'); T[i] = s.flame; if (s.boom) addP(i, s.boom);
@@ -1177,6 +1227,7 @@
                     if (m && m.c0) { q0 = col3(m.c0); if (m.c1 && m.c1 !== m.c0) { var a1 = col3(m.c1), f = m.life ? clamp(1 - life[i] / Math.max(0.05, m.life), 0, 1) : 0; q0 = [q0[0] + (a1[0] - q0[0]) * f, q0[1] + (a1[1] - q0[1]) * f, q0[2] + (a1[2] - q0[2]) * f]; } } else if (own[i] && srcCol[own[i]]) q0 = srcCol[own[i]];
                     r0 = q0[0]; g0 = q0[1]; b0 = q0[2];
                     if (P.s.tint) tint = q0; else if (ph === 4) { var fc = hot10(BBT, Tk); r0 = r0 * 0.4 + fc[0] * 0.6; g0 = g0 * 0.4 + fc[1] * 0.6; b0 = b0 * 0.4 + fc[2] * 0.6; } else if (Tk > 900) { var h2 = hot10(BBT, Tk), w = Math.min(0.85, (Tk - 900) / 900); r0 += (h2[0] - r0) * w; g0 += (h2[1] - g0) * w; b0 += (h2[2] - b0) * w; }
+                    if (ph === 2 && Tk > 300 && P.Lv && boiling(i) && Math.random() < 0.22) { r0 += (255 - r0) * 0.55; g0 += (255 - g0) * 0.55; b0 += (255 - b0) * 0.55; } // it boils here
                     k = 0.9 + sh[i] / 1275; r0 *= k; g0 *= k; b0 *= k; al = ph === 4 ? 255 * clamp(life[i] / 0.4 + 0.3, 0.3, 1) : P.alpha * 255;
                     b32[i] = al << 24 | (b0 > 255 ? 255 : b0) << 16 | (g0 > 255 ? 255 : g0) << 8 | (r0 > 255 ? 255 : r0);
                 }
@@ -1249,7 +1300,7 @@
         PS.active = true; PS.paused = false; PS.time = 0; PS.heatTime = 0; acc = 0; last = performance.now();
         document.body.classList.add('Particles_On');
         makeBar(); updateBar(); A.emit('psim');
-        if (srcs.length && BW !== HW) { HW = 1; BW = 1; } wake(); if (srcs.length) A.log('Particle simulation: ' + W + ' × ' + H + ' cells of ' + fmtLen(mPer) + ' · ' + srcs.length + ' emitter' + (srcs.length === 1 ? '' : 's'));
+        if (srcs.length && BW !== HW) { HW = 1; BW = 1; } wake(); if (srcs.length) A.log('Particle simulation: ' + W + ' × ' + H + ' cells of ' + fmtLen(hM) + ' · ' + srcs.length + ' emitter' + (srcs.length === 1 ? '' : 's'));
         var hot = srcs.some(function (s) { return SPA[s.si].ph === 4 || (SPA[s.si].s.T || 0) > 600; }), boils = srcs.some(function (s) { return SPA[s.si].ph === 2 && SPA[s.si].s.boil; });
         if (hot && boils && HW === 1) setTimeout(function () { if (PS.active && HW === 1) A.toast('Real time: a flame takes many minutes to boil water. To see steam sooner, set Heat to ×600 on the particle bar.'); }, 1200);
         raf = requestAnimationFrame(frame);
@@ -1274,6 +1325,8 @@
     PS.census = function () { var o = {}; if (!ty) return o; for (var i = 0; i < N; i++) if (ty[i] > 1) { var k = KEYS[ty[i]]; o[k] = (o[k] || 0) + 1; } return o; };
     PS.grid = function () { return { W: W, H: H, cs: cs, m: mPer, B: B }; };
     PS._step = function (dt) { step(dt); };
+    PS._air = function () { return { noAir: noAir, airFire: airFire, choked: choked, rOx: rOx.slice(0, 6), open: aOpen.slice(0, 6), ox: ox, areg: areg }; };
+    PS._tick = function (h) { rest(); applyBrush(h); step(h); PS.time += h; PS.heatTime += h * HW; frameN++; }; // one step by hand, for tests
     PS._parts = function (dt) { var a = performance.now(); thermo(dt); var b = performance.now(); regions(); var c = performance.now(); air(dt); var d = performance.now(); bodyForces(); return [b - a, c - b, d - c, performance.now() - d]; };
     PS._dbg = function () { return { ty: ty, T: T, vx: vx, vy: vy, cellOf: cellOf, SPA: SPA, KEYS: KEYS }; };
     PS.maxT = function () { var m = 0; if (!T) return 0; for (var i = 0; i < N; i++) if (ty[i] > 1 && T[i] > m) m = T[i]; return m; };
@@ -1282,7 +1335,7 @@
     PS.setHeatView = function (on) { view.heat = !!on; wake(); };
     PS.brushMode = function () { return brushMode; };
     PS.setWarp = function (w) { HW = w; BW = w; updateBar(); };
-    PS.setBurn = function (w) { BW = w; HW = Math.min(10, w); };
+    PS.setBurn = function (w) { BW = w; HW = Math.min(60, w); }; // fire and heat on one clock
     PS.setBrush = function (mode) { hookCanvas(); brushMode = mode; updateBar(); };
 
     // ---------- bar over the drawing ----------

@@ -221,7 +221,7 @@
     Object.keys(FU).forEach(function (k) {
         var f = FU[k], gas = f.state === 'gas', clean = /blue|ghost/.test(f.look);
         PS.define('fu_' + k, { name: f.name, c: f.color, ph: gas ? 3 : f.state === 'liquid' ? 2 : 1, rho: f.d, cp: gas ? 2000 : f.state === 'liquid' ? 2100 : f.state === 'nuclear' ? 130 : 1400, k: 0.03, alpha: gas ? 0.4 : f.state === 'liquid' ? 0.88 : 1, visc: k === 'oil6' ? 0.12 : 0, fu: k,
-            ign: f.burn ? f.auto + 273 : 0, flash: f.flash + 273, light: f.light, run: f.run || 0, rate: f.burn * (f.state === 'solid' ? 3 : 1), flame: f.look === 'ember' ? 1150 : 1350, tongue: f.look === 'ember' ? 0.14 : f.look === 'ghost' ? 0.25 : 0.5, fire: clean || f.look === 'gas' ? 'cleanfire' : 'fire', flameC: f.look === 'blue' ? '#4f8dff' : f.look === 'paleblue' ? '#5b78c8' : f.look === 'ghost' ? '#6f7bb8' : f.look === 'gas' ? '#7f9dff' : null });
+            ign: f.burn ? f.auto + 273 : 0, flash: f.flash + 273, light: f.light, run: f.run || 0, air: f.d * f.e / 3 / 1.204 /* cells of air that one cell of fuel needs */, power: f.burn * 3 * f.e * 1e6 / f.d / 1400 /* K m/s: how fast a lit grain heats itself up */, rate: f.burn * (f.state === 'solid' ? 3 : 1), flame: f.look === 'ember' ? 1150 : 1350, tongue: f.look === 'ember' ? 0.14 : f.look === 'ghost' ? 0.25 : 0.5, fire: clean || f.look === 'gas' ? 'cleanfire' : 'fire', flameC: f.look === 'blue' ? '#4f8dff' : f.look === 'paleblue' ? '#5b78c8' : f.look === 'ghost' ? '#6f7bb8' : f.look === 'gas' ? '#7f9dff' : null });
     });
     var keyOf = function (k) { return FU[k] ? 'fu_' + k : k; }, bare = function (k) { return k.replace(/^fu_/, ''); }, label = function (k) { k = bare(k); return FU[k] ? FU[k].name : (PS.species(k) || {}).name || k; };
     var ser = A.serialize; A.serialize = function (d) { var o = ser(d), g = (d || A.doc).grains; if (g) o.grains = g; return o; };
@@ -265,6 +265,7 @@
         if (mode === 'match') return strike(w); if (mode !== 'fuel' && mode !== 'unfuel') return true;
         if (!PS.covers(w)) { commit(); PS.rebuild(); PS.setBurn(X.clock()); } A.snapshot(); brushNow(); jet.put = performance.now(); jet.stroke = true; return true;
     };
+    PS.onChoke = function () { A.toast('The fire went out: it used up the air, and no fresh air gets in. Leave an opening to the outside, like a chimney.', 'warn'); };
     PS.onPinch = function () { if (!jet.stroke) return; jet.stroke = false; if (performance.now() - jet.put < 350 && !PS.flames()) { A.doc.undo.pop(); PS.reloadGrains(); } else if (!PS.flames()) commit(); }; // a second finger so soon means zoom, not pour
     PS.onUp = function () { if (jet.stroke) { jet.stroke = false; jet.fire = PS.flames(); if (!jet.fire) commit(); } };
     PS.onTick = function () { // twice a second: the amounts, and when all is quiet the drawing keeps what is there

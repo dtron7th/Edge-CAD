@@ -105,6 +105,7 @@ The fuels come from the list "Fuel Database for CAD App". It runs with Play.
 - `www/js/fuel.js` holds the Volume panel, the Match, the flames, the heat map, the fuel generator and the ready-made fires.
 - Volume pours like Powder Game: press and hold, and grains come out there, fall and fill what is drawn (open containers too). They move in the particle simulation (`particles.js`, species `fu_...`); what lies still is kept in `doc.grains`, so it is saved and undone with the drawing.
 - Any closed shape can hold fuel: `e.fuel = { kind, V (m3), depth (mm), lit }`. Burned fuel comes back when the simulation stops.
+- Heat in the particle simulation uses the true cell size (`hM`, a drawing unit is 1 mm); motion uses `mPer`, which follows Units per meter. Fires need air: `airPockets` finds pockets of gas with no way out, and a fire there stops when the oxygen (`ox`, 1 = fresh air) is used up. Any opening counts as enough air; its size and the draft are not worked out.
 - `fuelTime` in the physics world is how many seconds of burning go by in each second of Play.
 
 ## Collaboration (several people in one drawing, chats, voice calls)
