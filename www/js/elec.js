@@ -406,9 +406,13 @@
     var draw = A.draw; A.draw = function () { draw.apply(this, arguments); if (A.canvas && A.doc) L.overlay(A.canvas.getContext('2d')); };
 
     // ---------- placing ----------
-    // real size when that can be seen and touched at this zoom, otherwise a size that can
-    function fit(w) { var px = w * A.doc.view.scale, max = Math.min(A.cw || 800, 1200) * 0.45; return px < 40 ? 84 / px : px > max ? max / px : 1; }
-    var nice = function (s) { if (s === 1) return 1; var t = Math.pow(10, Math.floor(Math.log10(s))), n = s / t; return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * t; };
+    // Models always come in at their real size, so they are right next to a human reference. When that is too small to
+    // see or too big for the screen the view zooms, never the model. small: the least part of the screen (or px) it may take.
+    function showSize(w, h, small, want) {
+        var v = A.viewTarget(), part = Math.max(w / (A.cw || 800), h / (A.ch || 600)), now = part * v.scale, to = now > 0.9 ? 0.75 : now < small ? want : 0;
+        if (!to) return;
+        var k = 0.9 * part / to / 2, x = k * (A.cw || 800), y = k * (A.ch || 600); A.zoomTo({ x1: v.cx - x, y1: v.cy - y, x2: v.cx + x, y2: v.cy + y });
+    }
     L.make = function (kind, x, y, s, params, rot) {
         var o = { type: 'elec', kind: kind, p: { x: x, y: y }, s: s || 1, rot: rot || 0, params: Object.assign({}, M[kind].params, params || {}) };
         if (kind === 'solar' && s !== 1 && !(params && params.area)) o.params.area = 1.7;
@@ -416,10 +420,12 @@
     };
     A.define('ELECPLACE', [], async function (kind) {
         kind = L.lastKind = M[kind] ? kind : L.lastKind || 'battery';
-        var s = nice(fit(Math.max(M[kind].w, M[kind].h))); if (M[kind].mag) s = A.mag.sizeFor(M[kind], s); if (M[kind].nuc) s = A.nuc.sizeFor(M[kind], s);
+        var old = M[kind].mag ? A.mag.drawnAt() : M[kind].nuc ? A.nuc.drawnAt() : 1, s = A.realSize(kind) * old, scr = Math.min(A.cw || 800, A.ch || 600);
+        if (old !== 1) A.toast('The ' + (M[kind].mag ? 'magnets' : 'nuclear parts') + ' in this drawing are drawn at ' + +old.toPrecision(3) + ' times real size, so this one matches them', 'warn');
+        showSize(M[kind].w * s, M[kind].h * s, 20 / scr, 56 / scr);
         var p = await A.getPoint('Specify where the ' + M[kind].name.toLowerCase() + ' goes', { preview: function (c) { return [L.make(kind, c.x, c.y, s)]; } });
         if (!p) return;
-        A.snapshot(); if (M[kind].mag) A.mag.firstScale(s); if (M[kind].nuc) A.nuc.firstScale(s); var e = A.add(L.make(kind, p.x, p.y, s)); setTimeout(function () { if (!A.cmd && A.byId(e.id)) A.setSel([e]); }, 0);
+        A.snapshot(); if (M[kind].mag) A.mag.firstScale(old); if (M[kind].nuc) A.nuc.firstScale(old); var e = A.add(L.make(kind, p.x, p.y, s)); setTimeout(function () { if (!A.cmd && A.byId(e.id)) A.setSel([e]); }, 0);
     }, { label: 'Place electrical part' });
 
     function catchEnd(p) { // a point close to a terminal or a wire goes exactly on it
@@ -449,13 +455,14 @@
     A.define('ELECHEAT', [], function () { A.settings.elecHeat = !A.settings.elecHeat; A.saveSettings(); A.emit('sim'); A.redraw(); }, { instant: true, label: 'Heat view' });
 
     // ---------- ready-made models ----------
-    // drawn on a sheet about 600 wide; k is the size of 1 unit in the drawing
-    function sheet(at, k) {
-        var out = [], id = -1, o = {}, X = function (x, y) { return { x: at.x + x * k, y: at.y + y * k }; };
+    // drawn in real millimetres: every part at its real size, at x, y from the point that is picked
+    function sheet(at) {
+        var out = [], id = -1, o = {}, X = function (x, y) { return { x: at.x + x, y: at.y + y }; };
         o.out = out;
-        o.part = function (kind, x, y, width, params, rot) { var p = X(x, y), e = L.make(kind, p.x, p.y, width * k / M[kind].w, params, rot); e.id = id--; out.push(e); return e; };
+        // size: only for pieces that come in any length, like a metal plate
+        o.part = function (kind, x, y, params, rot, size) { var p = X(x, y), e = L.make(kind, p.x, p.y, size || A.realSize(kind), params, rot); e.id = id--; out.push(e); return e; };
         o.wire = function (list, params) { out.push(A.make({ type: 'elec', kind: 'wire', params: Object.assign({ material: 'copper', area: 4 }, params || {}), pts: list.map(function (q) { return Array.isArray(q) ? X(q[0], q[1]) : { x: q.x, y: q.y }; }) })); };
-        o.rel = function (t) { return [(t.x - at.x) / k, (t.y - at.y) / k]; };
+        o.rel = function (t) { return [t.x - at.x, t.y - at.y]; };
         o.poly = function (pts, extra) { var e = A.make(Object.assign({ type: 'pline', closed: true, pts: pts.map(function (q) { return X(q[0], q[1]); }) }, extra || {})); e.id = id--; out.push(e); return e; };
         // a turning object weighted so that it takes the same effort to turn at any size
         o.wheel = function (pts, x, y, J) {
@@ -468,76 +475,78 @@
         o.pull = function (f) { out.forEach(function (j) { if (j.type === 'joint' && j.kind === 'spring') { var d = G.dist(j.p, j.p2); j.params.length = d * (2 - f); } }); };
         // two terminals joined by a wire that runs straight up or down to height y and across
         o.link = function (a, b, y, params) { var p = o.rel(a), q = o.rel(b); o.wire(y == null ? [a, b] : [a, [p[0], y], [q[0], y], b], params); };
-        o.text = function (x, y, h, s) { out.push(A.make({ type: 'text', p: X(x, y), h: h * k, rot: 0, text: s })); };
+        o.text = function (x, y, h, s) { out.push(A.make({ type: 'text', p: X(x, y), h: h, rot: 0, text: s })); };
         return o;
     }
     var T = function (e, k) { return L.terminals(e)[k]; }, none = { phys: { body: 'none' } };
     function blades(n, r, hub, wide) { var o = [], i, a, st = TAU / n; for (i = 0; i < n; i++) { a = i * st; [[a, hub], [a + st * 0.12, r], [a + st * wide, r], [a + st * 0.72, hub]].forEach(function (q) { o.push([Math.cos(q[0]) * q[1], Math.sin(q[0]) * q[1]]); }); } return o; }
     L.SETS = {
-        light: { name: 'Light circuit', note: 'Battery, fuse, switch and bulb', w: 380, h: 260, icon: 'bulb', build: function (s) {
-            var b = s.part('battery', -120, -60, 120), f = s.part('fuse', -70, 80, 70, { amps: 5 }), w = s.part('switch', 40, 80, 100), l = s.part('bulb', 130, -20, 62);
+        light: { name: 'Light circuit', note: 'Battery, fuse, switch and bulb', icon: 'bulb', build: function (s) {
+            var b = s.part('battery', -230, -60), f = s.part('fuse', -180, 180, { amps: 5 }), w = s.part('switch', 0, 180), l = s.part('bulb', 170, 20);
             var pb = s.rel(T(b, 0)), nb = s.rel(T(b, 1)), pl = s.rel(T(l, 0)), nl = s.rel(T(l, 1));
-            s.wire([T(b, 0), [pb[0], 80], T(f, 0)]); s.wire([T(f, 1), T(w, 0)]); s.wire([T(w, 1), [90, -100], [pl[0], -100], T(l, 0)]);
-            s.wire([T(l, 1), [nl[0], -120], [-40, -120], [-40, 10], [nb[0], 10], T(b, 1)]);
+            s.wire([T(b, 0), [pb[0], 180], T(f, 0)]); s.wire([T(f, 1), T(w, 0)]); s.wire([T(w, 1), [90, 180], [90, -90], [pl[0], -90], T(l, 0)]);
+            s.wire([T(l, 1), [nl[0], -120], [-40, -120], [-40, 90], [nb[0], 90], T(b, 1)]);
         } },
-        power: { name: 'Power plant', note: 'Turbine wheel, generator, line and lamps', w: 640, h: 330, icon: 'generator', build: function (s) {
-            var hub = [-210, -20], wheel = s.wheel(blades(9, 105, 58, 0.45), hub[0], hub[1], 8);
-            s.joint('motor', hub[0], hub[1], wheel, { speed: 120, torque: 120 });
-            var g = s.part('generator', hub[0], hub[1], 92, { gear: 30, turns: 100, coil: 0.009 });
-            var f = s.part('fuse', -90, 110, 60, { amps: 10 }), w = s.part('switch', 10, 110, 90);
-            s.link(T(g, 0), T(f, 0), 110); s.link(T(f, 1), T(w, 0));
-            var bulbs = [110, 190, 270].map(function (x) { return s.part('bulb', x, 10, 56, { volts: 120, watts: 100 }); }), at = function (e, k) { return s.rel(T(e, k))[0]; }, back = at(g, 1);
-            // the hot line comes round the right and under the lamps, the return line runs below it
-            s.wire([T(w, 1), [320, 110], [320, -60], [at(bulbs[0], 0), -60]]);
-            bulbs.forEach(function (b) { s.wire([T(b, 0), [at(b, 0), -60]]); s.wire([T(b, 1), [at(b, 1), -90]]); });
-            s.wire([[at(bulbs[2], 1), -90], [-20, -90], [-20, 60], [back, 60], T(g, 1)]);
+        power: { name: 'Power plant', note: 'Turbine wheel, generator, line and lamps', icon: 'generator', build: function (s) {
+            var wheel = s.wheel(blades(9, 1050, 580, 0.45), 0, 0, 8); // a wheel 2.1 m across
+            s.joint('motor', 0, 0, wheel, { speed: 120, torque: 120 });
+            var g = s.part('generator', 0, 0, { gear: 30, turns: 100, coil: 0.009 });
+            var f = s.part('fuse', 1200, 1200, { amps: 10 }), w = s.part('switch', 1400, 1200);
+            s.link(T(g, 0), T(f, 0), 1200); s.link(T(f, 1), T(w, 0));
+            var bulbs = [1750, 2050, 2350].map(function (x) { return s.part('bulb', x, 850, { volts: 120, watts: 100 }); }), at = function (e, k) { return s.rel(T(e, k))[0]; };
+            // the hot line comes down on the left and under the lamps, the return line runs below it
+            s.wire([T(w, 1), [1580, 1200], [1580, 720], [at(bulbs[2], 0), 720], T(bulbs[2], 0)]);
+            bulbs.slice(0, 2).forEach(function (b) { s.wire([T(b, 0), [at(b, 0), 720]]); s.wire([T(b, 1), [at(b, 1), 640]]); });
+            s.wire([T(bulbs[2], 1), [at(bulbs[2], 1), 640], [at(g, 1), 640], T(g, 1)]);
         } },
-        ship: { name: 'Ship power system', note: 'Engine generator, battery and propeller motor', w: 640, h: 300, icon: 'motor', build: function (s) {
-            s.poly([[-300, 40], [300, 40], [262, -90], [-240, -90], [-290, -40]], none); s.poly([[40, 40], [200, 40], [190, 105], [60, 105]], none);
-            var prop = s.wheel(blades(3, 52, 13, 0.55), -245, -62, 8); s.joint('hinge', -245, -62, prop);
-            var m = s.part('motor', -245, -62, 34, { gear: 10, kt: 0.15, ohms: 0.3, load: 0.4, watts: 900 });
-            var b = s.part('battery', 0, -45, 80, { volts: 24, ohms: 0.02, ah: 200, soc: 60 }), g = s.part('generator', 170, -40, 74, { output: 'dc', turns: 40, field: 0.4, coil: 0.0043, ohms: 0.1, rpm: 3600, engine: 3000 });
-            var w = s.part('switch', -120, 22, 70), l = s.part('bulb', 125, 72, 24, { volts: 24, watts: 40 }), plus = 22, minus = 2;
+        ship: { name: 'Ship power system', note: 'Engine generator, battery and propeller motor', icon: 'motor', build: function (s) {
+            // a boat 6 m long, with a cabin to stand in
+            s.poly([[-3000, 400], [3000, 400], [2620, -900], [-2400, -900], [-2900, -400]], none); s.poly([[400, 400], [2300, 400], [2100, 2400], [600, 2400]], none);
+            var prop = s.wheel(blades(3, 300, 90, 0.55), -2350, -450, 8); s.joint('hinge', -2350, -450, prop);
+            var m = s.part('motor', -2350, -450, { gear: 10, kt: 0.15, ohms: 0.3, load: 0.4, watts: 900 });
+            var b = s.part('battery', -300, -800, { volts: 24, ohms: 0.02, ah: 200, soc: 60 }), g = s.part('generator', 1500, -545, { output: 'dc', turns: 40, field: 0.4, coil: 0.0043, ohms: 0.1, rpm: 3600, engine: 3000 });
+            var w = s.part('switch', -1200, 200), l = s.part('bulb', 1000, 1900, { volts: 24, watts: 40 }), plus = 200, minus = 50;
             var pb = s.rel(T(b, 0)), nb = s.rel(T(b, 1)), pg = s.rel(T(g, 0)), ng = s.rel(T(g, 1)), pm = s.rel(T(m, 0)), nm = s.rel(T(m, 1)), pl = s.rel(T(l, 0)), nl = s.rel(T(l, 1));
             var fat = { area: 16 };
             s.wire([T(w, 0), [pm[0], plus], T(m, 0)], fat); s.wire([T(w, 1), [pb[0], plus], [pl[0], plus], [pg[0], plus], T(g, 0)], fat); s.wire([T(b, 0), [pb[0], plus]], fat); s.wire([T(l, 0), [pl[0], plus]], fat);
             s.wire([T(m, 1), [nm[0], minus], [nb[0], minus], [nl[0], minus], [ng[0], minus], T(g, 1)], fat); s.wire([T(b, 1), [nb[0], minus]], fat); s.wire([T(l, 1), [nl[0], minus]], fat);
         } },
-        adapter: { name: 'Power adapter', note: 'Wall AC to steady 12 V DC, step by step', w: 760, h: 300, icon: 'transformer', build: function (s) {
-            var x = function (e, k) { return s.rel(T(e, k)); }, bot = -110;
-            var p = s.part('bench', -310, 60, 110, { mode: 'ac', volts: 120, hz: 60, amps: 5 }), t = s.part('transformer', -150, 20, 110), r = s.part('rectifier', -20, 20, 80), c = s.part('capacitor', 70, -15, 36, { farads: 0.0047, vmax: 50 }), v = s.part('regulator', 170, 60, 60, { volts: 12, amps: 1.5, watts: 15 }), b = s.part('bulb', 310, 20, 56, { volts: 12, watts: 10 }), g = s.part('ground', 170, bot - 15, 30);
+        adapter: { name: 'Power adapter', note: 'Wall AC to steady 12 V DC, step by step', icon: 'transformer', build: function (s) {
+            var x = function (e, k) { return s.rel(T(e, k)); }, bot = -128;
+            var p = s.part('bench', -270, 60, { mode: 'ac', volts: 120, hz: 60, amps: 5 }), t = s.part('transformer', -40, 0), r = s.part('rectifier', 70, 0), c = s.part('capacitor', 145, -5, { farads: 0.0047, vmax: 50 }), v = s.part('regulator', 215, 25, { volts: 12, amps: 1.5, watts: 15 }), b = s.part('bulb', 310, 25, { volts: 12, watts: 10 }), g = s.part('ground', 215, bot - 22);
             var a = x(p, 0), n = x(p, 1), t0 = x(t, 0), t1 = x(t, 1), t2 = x(t, 2), t3 = x(t, 3), r0 = x(r, 0), r1 = x(r, 1), r2 = x(r, 2), r3 = x(r, 3), c0 = x(c, 0), c1 = x(c, 1), v0 = x(v, 0), v1 = x(v, 1), v2 = x(v, 2), b0 = x(b, 0), b1 = x(b, 1);
-            s.wire([T(p, 0), [a[0], -50], [-230, -50], [-230, t0[1]], T(t, 0)]); s.wire([T(p, 1), [n[0], -30], [-215, -30], [-215, t1[1]], T(t, 1)]);
-            s.wire([T(t, 2), [-78, t2[1]], [-78, r0[1]], T(r, 0)]); s.wire([T(t, 3), [-78, t3[1]], [-78, r1[1]], T(r, 1)]);
-            s.wire([T(r, 2), [44, r2[1]], [44, -80], [c0[0], -80], T(c, 0)]); s.wire([[c0[0], -80], [v0[0], -80], T(v, 0)]);
-            s.wire([T(r, 3), [30, r3[1]], [30, bot], [c1[0], bot], [v1[0], bot], [b1[0], bot], T(b, 1)]); s.wire([T(c, 1), [c1[0], bot]]); s.wire([T(v, 1), [v1[0], bot]]); s.wire([T(v, 2), [v2[0], -70], [b0[0], -70], T(b, 0)]);
+            s.wire([T(p, 0), [a[0], -75], [-125, -75], [-125, t0[1]], T(t, 0)]); s.wire([T(p, 1), [n[0], -55], [-110, -55], [-110, t1[1]], T(t, 1)]);
+            s.wire([T(t, 2), [32, t2[1]], [32, r0[1]], T(r, 0)]); s.wire([T(t, 3), [32, t3[1]], [32, r1[1]], T(r, 1)]);
+            s.wire([T(r, 2), [115, r2[1]], [115, -75], [c0[0], -75], T(c, 0)]); s.wire([[c0[0], -75], [v0[0], -75], T(v, 0)]);
+            s.wire([T(r, 3), [102, r3[1]], [102, bot], [c1[0], bot], [v1[0], bot], [b1[0], bot], T(b, 1)]); s.wire([T(c, 1), [c1[0], bot]]); s.wire([T(v, 1), [v1[0], bot]]); s.wire([T(v, 2), [v2[0], -60], [b0[0], -60], T(b, 0)]);
         } },
-        cabin: { name: 'Off-grid cabin', note: 'Battery and inverter run a lamp and a dimmer', w: 640, h: 300, icon: 'inverter', build: function (s) {
+        cabin: { name: 'Off-grid cabin', note: 'Battery and inverter run a lamp and a dimmer', icon: 'inverter', build: function (s) {
             var x = function (e, k) { return s.rel(T(e, k)); };
-            var b = s.part('battery', -250, -40, 110, { ah: 100 }), k = s.part('breaker', -200, 95, 46, { amps: 40 }, Math.PI / 2), i = s.part('inverter', -60, 30, 130), l = s.part('bulb', 120, 40, 56, { volts: 120, watts: 60 }), d = s.part('pot', 210, 70, 60, { ohms: 200, wiper: 50, watts: 100 }), l2 = s.part('bulb', 280, 20, 50, { volts: 120, watts: 40 });
-            var p = x(b, 0), n = x(b, 1), k0 = x(k, 0), k1 = x(k, 1), i0 = x(i, 0), i1 = x(i, 1), i2 = x(i, 2), i3 = x(i, 3), a = x(l, 0), z = x(l, 1), d0 = x(d, 2), dw = x(d, 1), a2 = x(l2, 0), z2 = x(l2, 1);
-            s.wire([T(b, 0), [p[0], 95], T(k, 0)], { area: 16 }); s.wire([T(k, 1), [-140, 95], [-140, i0[1]], T(i, 0)], { area: 16 }); s.wire([T(b, 1), [n[0], i1[1]], T(i, 1)], { area: 16 });
-            s.wire([T(i, 2), [40, i2[1]], [40, -60], [a[0], -60], T(l, 0)]); s.wire([[a[0], -60], [d0[0], -60], T(d, 2)]); s.wire([T(d, 1), [dw[0], -40], [a2[0], -40], T(l2, 0)]);
-            s.wire([T(i, 3), [25, i3[1]], [25, -90], [z[0], -90], [z2[0], -90], T(l2, 1)]); s.wire([T(l, 1), [z[0], -90]]);
+            var b = s.part('battery', -400, -70, { ah: 100 }), k = s.part('breaker', -340, 180, { amps: 40 }, Math.PI / 2), i = s.part('inverter', -60, 60), l = s.part('bulb', 200, 60, { volts: 120, watts: 60 }), d = s.part('pot', 320, 70, { ohms: 200, wiper: 50, watts: 100 }), l2 = s.part('bulb', 430, 60, { volts: 120, watts: 40 });
+            var p = x(b, 0), n = x(b, 1), i0 = x(i, 0), i1 = x(i, 1), i2 = x(i, 2), i3 = x(i, 3), a = x(l, 0), z = x(l, 1), d0 = x(d, 2), dw = x(d, 1), a2 = x(l2, 0), z2 = x(l2, 1);
+            s.wire([T(b, 0), [p[0], 180], T(k, 0)], { area: 16 }); s.wire([T(k, 1), [-225, 180], [-225, i0[1]], T(i, 0)], { area: 16 }); s.wire([T(b, 1), [n[0], 60], [-205, 60], [-205, i1[1]], T(i, 1)], { area: 16 });
+            s.wire([T(i, 2), [100, i2[1]], [100, -60], [a[0], -60], T(l, 0)]); s.wire([[a[0], -60], [d0[0], -60], T(d, 2)]); s.wire([T(d, 1), [dw[0], -35], [a2[0], -35], T(l2, 0)]);
+            s.wire([T(i, 3), [80, i3[1]], [80, -90], [z[0], -90], [z2[0], -90], T(l2, 1)]); s.wire([T(l, 1), [z[0], -90]]);
         } },
-        solar: { name: 'Solar home', note: 'Panel, battery and two lights', w: 560, h: 330, icon: 'solar', build: function (s) {
-            s.poly([[-60, -130], [250, -130], [250, 60], [95, 150], [-60, 60]], none);
-            var p = s.part('solar', -180, 70, 170, { vmp: 15, area: 0.6 }), b = s.part('battery', -170, -85, 90, { volts: 12, ah: 100, soc: 40 }), w = s.part('switch', 10, 30, 80), l1 = s.part('bulb', 110, -20, 50), l2 = s.part('bulb', 200, -20, 50);
+        solar: { name: 'Solar home', note: 'Panel, battery and two lights', icon: 'solar', build: function (s) {
+            s.poly([[0, 0], [5000, 0], [5000, 2700], [2500, 4300], [0, 2700]], none); // a small house, 5 m wide
+            var p = s.part('solar', -1400, 1900, { vmp: 15, area: 0.6 }), b = s.part('battery', -1400, 100, { volts: 12, ah: 100, soc: 40 }), w = s.part('switch', 400, 1200), l1 = s.part('bulb', 1700, 2250), l2 = s.part('bulb', 3300, 2250);
             var x = function (e, k) { return s.rel(T(e, k))[0]; };
-            s.wire([T(p, 0), [x(p, 0), -10], [x(b, 0), -10], T(b, 0)]); s.wire([T(p, 1), [x(p, 1), -25], [x(b, 1), -25], T(b, 1)]);
-            s.wire([[x(p, 0), -10], [-45, -10], [-45, 30], T(w, 0)]);
-            s.wire([T(w, 1), [235, 30], [235, -85], [x(l1, 0), -85], T(l1, 0)]); s.wire([T(l2, 0), [x(l2, 0), -85]]);
-            s.wire([T(l2, 1), [x(l2, 1), -75], [80, -75], [80, -110], [-90, -110], [-90, -25], [x(b, 1), -25]]); s.wire([T(l1, 1), [x(l1, 1), -75]]);
+            s.wire([T(p, 0), [x(p, 0), 900], [x(b, 0), 900], T(b, 0)]); s.wire([T(p, 1), [x(p, 1), 700], [x(b, 1), 700], T(b, 1)]);
+            s.wire([[x(p, 0), 900], [-300, 900], [-300, 1200], T(w, 0)]);
+            s.wire([T(w, 1), [800, 1200], [800, 2050], [x(l1, 0), 2050], [x(l2, 0), 2050], T(l2, 0)]); s.wire([T(l1, 0), [x(l1, 0), 2050]]);
+            s.wire([T(l2, 1), [x(l2, 1), 1900], [x(l1, 1), 1900], [1000, 1900], [1000, 700], [x(b, 1), 700]]); s.wire([T(l1, 1), [x(l1, 1), 1900]]);
         } }
     };
     A.define('ELECSET', [], async function (key) {
-        var set = L.SETS[key]; if (!set) return; L.setSize = 1;
-        var k = nice(Math.min((A.cw || 800) * 0.6 / (set.w * A.doc.view.scale), (A.ch || 600) * 0.6 / (set.h * A.doc.view.scale)) * 1), build = function (c) { var s = sheet(c, k); set.build(s); return s.out; };
-        while (set.w * k * A.doc.view.scale > (A.cw || 800) * 0.92 || set.h * k * A.doc.view.scale > (A.ch || 600) * 0.9) k *= 0.8;
-        L.setSize = k;
+        var set = L.SETS[key]; if (!set) return;
+        var b = { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity }, make = function (c) { var s = sheet(c); set.build(s); return s.out; };
+        make({ x: 0, y: 0 }).forEach(function (e) { if (e.type === 'joint') return; var q = E.bbox(e); b.x1 = Math.min(b.x1, q.x1); b.y1 = Math.min(b.y1, q.y1); b.x2 = Math.max(b.x2, q.x2); b.y2 = Math.max(b.y2, q.y2); });
+        var build = function (c) { return make({ x: c.x - (b.x1 + b.x2) / 2, y: c.y - (b.y1 + b.y2) / 2 }); }; // its middle goes on the picked point
+        showSize(b.x2 - b.x1, b.y2 - b.y1, 0.35, 0.55);
         var p = await A.getPoint('Specify where the ' + set.name.toLowerCase() + ' goes', { preview: function (c) { return build(c); } });
         if (!p) return;
-        A.snapshot(); if (set.mag) A.mag.setScale(k); if (set.nuc) A.nuc.setUp(set, k); var ids = {}, list = build(p);
+        A.snapshot(); if (set.mag) A.mag.setScale(1); if (set.nuc) A.nuc.setUp(set); var ids = {}, list = build(p);
         var made = list.map(function (e) { var was = e.id; delete e.id; if (e.type === 'joint' && ids[e.a]) e.a = ids[e.a]; var m = A.add(e); if (was) ids[was] = m.id; return m; });
         A.toast(set.name + ' added. Press Play to run it'); setTimeout(function () { if (!A.cmd) A.setSel(made); }, 0);
     }, { label: 'Place ready-made circuit' });
@@ -614,7 +623,7 @@
         g.push(h('div', { class: 'Empty_Note', text: m.note })); r.group(m.name, g);
         var turn = h('button', { class: 'Button', text: 'Turn 90\u00b0' }), real = h('button', { class: 'Button', text: 'Real size' }), swap = h('button', { class: 'Button', text: 'Flip' });
         var ed = function (f) { return function () { A.snapshot(); f(); A.changed(); A.setSel([e]); }; };
-        turn.addEventListener('click', ed(function () { e.rot = (e.rot || 0) + Math.PI / 2; })); real.addEventListener('click', ed(function () { e.s = 1; })); swap.addEventListener('click', ed(function () { e.rot = (e.rot || 0) + Math.PI; e.flip = !e.flip; }));
+        turn.addEventListener('click', ed(function () { e.rot = (e.rot || 0) + Math.PI / 2; })); real.addEventListener('click', ed(function () { e.s = A.realSize(e.kind); })); swap.addEventListener('click', ed(function () { e.rot = (e.rot || 0) + Math.PI; e.flip = !e.flip; }));
         r.group('Size and direction', [r.row('Width', r.len(e, function () { return m.w * e.s; }, function (v) { if (v > 0) e.s = v / m.w; })), r.row('Angle', r.num(e, function () { return G.deg(e.rot || 0); }, function (v) { e.rot = G.rad(v); })), h('div', { class: 'Joint_Apply' }, [turn, swap, real])]);
     };
     L.worldRows = function (r) {

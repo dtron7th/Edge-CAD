@@ -40,8 +40,8 @@
     X.setScale = function (k) { P.world().magScale = k; };
     var isMag = function (e) { return e.type === 'elec' && M[e.kind] && !!M[e.kind].mag; };
     X.any = function () { return A.doc.ents.some(function (e) { return A.visible(e) && (isMag(e) || (e.magn && e.magn.material)); }); };
-    // later parts come in at the same scale as the first one, so their sizes fit together
-    X.sizeFor = function (m, s) { if (!A.doc.ents.some(isMag)) return s; var z = X.scale(), px = Math.max(m.w, m.h) * z * A.doc.view.scale; return px > 9 && px < 1600 ? z : s; };
+    // 1 is real size. Drawings from before models were always real size can hold bigger ones: later parts match those
+    X.drawnAt = function () { return A.doc.ents.some(isMag) ? X.scale() : 1; };
     X.firstScale = function (s) { if (!X.any()) X.setScale(s); };
     var lam = function () { return 1000 * X.scale() / (P.world().upm || 100); }; // simulation metres in one real metre
 
@@ -231,7 +231,7 @@
         // 5. hand it to the moving bodies
         o.list.concat(o.loops, o.wires).forEach(function (k) {
             if (!k.dyn) return; var f = Math.hypot(k.F.x, k.F.y); if (!(f > 1e-9) && !(Math.abs(k.tq) > 1e-9)) return;
-            var most = 700 * k.mass, r = f > most ? most / f : 1; k.body.applyForceToCenter(Vec(k.F.x * r, k.F.y * r), true);
+            var most = Math.min(700, 14 * la) * k.mass /* less at real size, so touching magnets lie still */, r = f > most ? most / f : 1; k.body.applyForceToCenter(Vec(k.F.x * r, k.F.y * r), true);
             // F acts at the body's middle here, so the turning part is taken about that point
             k.body.applyTorque(k.tq * r * la, true);
         });
@@ -393,30 +393,31 @@
     // ---------- ready-made models: drawn in real millimetres ----------
     var T = function (e, k) { return L.terminals(e)[k]; };
     Object.assign(L.SETS, {
-        attract: { mag: true, name: 'Pull and push', note: 'Two magnets snap together, two push apart', w: 800, h: 190, icon: 'barmagnet', build: function (s) {
-            s.part('barmagnet', -330, 0, 100); s.part('barmagnet', -160, 0, 100); s.part('barmagnet', 200, 0, 100); s.part('barmagnet', 315, 0, 100, null, Math.PI); s.part('compass', -245, 90, 50); s.part('compass', 257, 90, 50);
+        attract: { mag: true, name: 'Pull and push', note: 'Two magnets snap together, two push apart', icon: 'barmagnet', build: function (s) {
+            s.part('barmagnet', -330, 0); s.part('barmagnet', -160, 0); s.part('barmagnet', 420, 0); s.part('barmagnet', 535, 0, null, Math.PI); s.part('compass', -245, 90); s.part('compass', 477, 90);
+            [150, 805].forEach(function (x) { s.poly([[x - 6, -14], [x + 6, -14], [x + 6, 40], [x - 6, 40]], { phys: { body: 'static' } }); }); // stops for the two that fly apart
         } },
-        crane: { mag: true, name: 'Magnet crane', note: 'Switch the electromagnet to lift iron', w: 460, h: 330, icon: 'electromagnet', build: function (s) {
-            var m = s.part('electromagnet', 90, 70, 74), b = s.part('battery', -140, -60, 130, { volts: 12, ohms: 0.02 }), w = s.part('switch', -60, 110, 90, { closed: false }), a = s.rel(T(m, 0)), z = s.rel(T(m, 1)), p = s.rel(T(b, 0)), n = s.rel(T(b, 1));
-            s.wire([T(b, 0), [p[0], 110], T(w, 0)], { area: 4 }); s.wire([T(w, 1), [20, 110], [20, a[1]], T(m, 0)], { area: 4 }); s.wire([T(m, 1), [n[0], z[1]], T(b, 1)], { area: 4 }); s.part('ironblock', 90, -40, 50); s.part('ironball', 175, -50, 30);
+        crane: { mag: true, name: 'Magnet crane', note: 'Switch the electromagnet to lift iron', icon: 'electromagnet', build: function (s) {
+            var m = s.part('electromagnet', 90, 70), b = s.part('battery', -260, -100, { volts: 12, ohms: 0.02 }), w = s.part('switch', -110, 150, { closed: false }), a = s.rel(T(m, 0)), z = s.rel(T(m, 1)), p = s.rel(T(b, 0)), n = s.rel(T(b, 1));
+            s.wire([T(b, 0), [p[0], 150], T(w, 0)], { area: 4 }); s.wire([T(w, 1), [10, 150], [10, a[1]], T(m, 0)], { area: 4 }); s.wire([T(m, 1), [n[0], z[1]], T(b, 1)], { area: 4 }); s.part('ironblock', 90, -40); s.part('ironball', 175, -50);
         } },
-        shake: { mag: true, name: 'Magnet generator', note: 'A bouncing magnet lights an LED', w: 420, h: 420, icon: 'pickup', build: function (s) {
-            var c = s.part('pickup', 0, -20, 110, { turns: 800, ohms: 20 }), g = s.part('barmagnet', 0, 60, 100, null, Math.PI / 2), r = s.part('resistor', -120, 60, 70, { ohms: 100, watts: 5 }), l = s.part('led', -160, -30, 18, { vf: 2, amps: 0.05, color: '#4dff88' });
+        shake: { mag: true, name: 'Magnet generator', note: 'A bouncing magnet lights an LED', icon: 'pickup', build: function (s) {
+            var c = s.part('pickup', 0, -20, { turns: 800, ohms: 20 }), g = s.part('barmagnet', 0, 60, null, Math.PI / 2), r = s.part('resistor', -120, 60, { ohms: 100, watts: 5 }), l = s.part('led', -160, -30, { vf: 2, amps: 0.03, color: '#4dff88' });
             var a = s.rel(T(c, 0)), b = s.rel(T(c, 1)), la = s.rel(T(l, 0)), lb = s.rel(T(l, 1));
             s.wire([T(c, 0), [-75, a[1]], [-75, 60], T(r, 1)]); s.wire([T(r, 0), [-185, 60], [-185, -75], [la[0], -75], T(l, 0)]); s.wire([T(l, 1), [lb[0], -90], [-75, -90], [-75, b[1]], T(c, 1)]);
-            var z = Math.sqrt(Math.max(0.05, L.setSize)); s.joint('spring', 0, 180, g, { stiffness: Math.max(0.25, Math.min(3, 1.3 / z)), damping: 0, length: 0 }); s.joint('slider', 0, 60, g, {});
-            s.pull(0.55);
+            s.joint('spring', 0, 180, g, { stiffness: 0.6, damping: 0, length: 0 }); s.joint('slider', 0, 60, g, {});
+            s.pull(0.975); // a soft spring: a stiff one loses its swing sooner
         } },
-        brake: { mag: true, name: 'Magnetic brake', note: 'Copper slows a falling magnet, no touching', w: 380, h: 420, icon: 'metalplate', build: function (s) {
-            s.part('metalplate', -66, 0, 340, null, Math.PI / 2);
-            [-32, 100].forEach(function (x) { var d = s.part('discmagnet', x, 150, 40, null, Math.PI / 2); s.joint('slider', x, 150, d, {}); }); s.poly([[60, -190], [140, -190], [140, -180], [60, -180]], { phys: { body: 'static' } }); s.poly([[-40, -190], [0, -190], [0, -180], [-40, -180]], { phys: { body: 'static' } });
+        brake: { mag: true, name: 'Magnetic brake', note: 'Copper slows a falling magnet, no touching', icon: 'metalplate', build: function (s) {
+            s.part('metalplate', -66, 0, null, Math.PI / 2, 1.7); // 340 mm long
+            [-32, 100].forEach(function (x) { var d = s.part('discmagnet', x, 150, null, Math.PI / 2); s.joint('slider', x, 150, d, {}); }); s.poly([[60, -190], [140, -190], [140, -180], [60, -180]], { phys: { body: 'static' } }); s.poly([[-40, -190], [0, -190], [0, -180], [-40, -180]], { phys: { body: 'static' } });
         } },
-        around: { mag: true, name: 'Compasses around a wire', note: 'Current turns every needle', w: 460, h: 330, icon: 'compass', build: function (s) {
-            var t = s.part('through', 90, 5, 30), b = s.part('battery', -140, -70, 110, { volts: 12, ohms: 0.05 }), w = s.part('switch', -60, 130, 90), r = s.part('resistor', 30, 130, 60, { ohms: 0.4, watts: 900 }), a = s.rel(T(t, 0)), z = s.rel(T(t, 1)), p = s.rel(T(b, 0)), n = s.rel(T(b, 1)), f = { area: 16 };
-            s.wire([T(b, 0), [p[0], 130], T(w, 0)], f); s.wire([T(w, 1), T(r, 0)], f); s.wire([T(r, 1), [a[0], 130], T(t, 0)], f); s.wire([T(t, 1), [z[0], 150], [200, 150], [200, -150], [-60, -150], [-60, 0], [n[0], 0], T(b, 1)], f);
-            for (var i = 0; i < 6; i++) { var an = TAU * i / 6; s.part('compass', 90 + Math.cos(an) * 68, Math.sin(an) * 68, 42); }
+        around: { mag: true, name: 'Compasses around a wire', note: 'Current turns every needle', icon: 'compass', build: function (s) {
+            var t = s.part('through', 90, 5), b = s.part('battery', -260, -90, { volts: 12, ohms: 0.05 }), w = s.part('switch', -130, 150), r = s.part('resistor', 0, 150, { ohms: 0.4, watts: 900 }), a = s.rel(T(t, 0)), z = s.rel(T(t, 1)), p = s.rel(T(b, 0)), n = s.rel(T(b, 1)), f = { area: 16 };
+            s.wire([T(b, 0), [p[0], 150], T(w, 0)], f); s.wire([T(w, 1), T(r, 0)], f); s.wire([T(r, 1), [a[0], 150], T(t, 0)], f); s.wire([T(t, 1), [z[0], 170], [230, 170], [230, -150], [-60, -150], [-60, 50], [n[0], 50], T(b, 1)], f);
+            for (var i = 0; i < 6; i++) { var an = TAU * i / 6; s.part('compass', 90 + Math.cos(an) * 85, 5 + Math.sin(an) * 85); }
         } },
-        circle: { mag: true, name: 'Charge in a field', note: 'A field bends a moving charge into a circle', w: 340, h: 320, icon: 'charge', build: function (s) { s.part('zone', 0, 0, 300); s.part('charge', -25, 0, 20, { speed: 0.4 }, Math.PI / 2); s.part('charge', 25, 0, 20, { charge: -0.1, speed: 0.4 }, Math.PI / 2); } }
+        circle: { mag: true, name: 'Charge in a field', note: 'A field bends a moving charge into a circle', icon: 'charge', build: function (s) { s.part('zone', 0, 0); s.part('charge', -25, 0, { speed: 0.4 }, Math.PI / 2); s.part('charge', 25, 0, { charge: -0.1, speed: 0.4 }, Math.PI / 2); } }
     });
     X.running = function () { return run; };
 })(window.EdgeCAD, window.E);

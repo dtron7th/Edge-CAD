@@ -17,7 +17,7 @@
         fields: [F('rods', 'Rods pulled out', '%', 0, 'About half way out the reaction starts to keep itself going', { slider: true, max: 100 }), F('watts', 'Full heat', 'W', 1000), F('pump', 'Cooling pump', '', null, '', { opts: ONOFF }), F('scram', 'Automatic shutdown', '', null, 'Drops the rods in when it gets too hot', { opts: ONOFF }), F('start', 'At start', '', null, '', { opts: [['hot', 'Already running'], ['cold', 'Cold']] })],
         art: [['r', 1000, 900, 300, 180, STEEL], ['r', -500, 1440, 1000, 380, DARK], ['p', [-1100, -1700, -800, -1950, 800, -1950, 1100, -1700, 1100, 1100, 700, 1500, -700, 1500, -1100, 1100], STEEL], ['p', [-960, -1640, -740, -1810, 740, -1810, 960, -1640, 960, 1040, 640, 1360, -640, 1360, -960, 1040], '#141b22'], ['p', [-960, -1640, -740, -1810, 740, -1810, 960, -1640, 960, 800, -960, 800], 'water', 'water']]
             .concat(map(7, function (i) { return ['r', -760 + i * 235, -1450, 110, 1400, 'fuel']; }), map(6, function (i) { return ['r', -632 + i * 235, -1450, 80, 1450, '#0b0e12', 'rods']; }), [['l', [-960, -1520, 960, -1520], STEEL], ['p', [-110, -2000, 110, -2000, 110, -1950, -110, -1950], DARK]]) };
-    M.fusion = { name: 'Fusion reactor (tokamak)', group: 'Reactors and power', w: 6000, h: 5000, nuc: 'fusion', port: [3000, 0], note: 'Joins hydrogen (deuterium and tritium) into helium. A strong magnetic field holds the hot plasma. A field zone laid over it adds to its field.',
+    M.fusion = { name: 'Fusion reactor (tokamak)', group: 'Reactors and power', real: 3, w: 6000, h: 5000, nuc: 'fusion', port: [3000, 0], note: 'Joins hydrogen (deuterium and tritium) into helium. A strong magnetic field holds the hot plasma. A field zone laid over it adds to its field.',
         params: { field: 5.3, dens: 1, heat: 5e7, vol: 800 }, fields: [F('field', 'Magnetic field', 'T', 0, 'More field holds more pressure and keeps the heat in longer', { max: 20 }), F('dens', 'Plasma density', '10\u00b2\u2070/m\u00b3', 0.01, '', { max: 10 }), F('heat', 'Heating power', 'W', 0), F('vol', 'Plasma volume', 'm\u00b3', 0.1)],
         art: [['r', 2700, -130, 300, 260, STEEL], ['r', -2800, -2350, 5600, 4700, '#39424e'], ['r', -330, -2350, 660, 4700, CU]].concat([1, -1].reduce(function (o, d) {
             var D = function (a, b, c, h, q) { return [d * a, -h, d * b, -h, d * c, -q, d * c, q, d * b, h, d * a, h]; };
@@ -46,9 +46,9 @@
     var isNuc = function (e) { return e.type === 'elec' && M[e.kind] && !!M[e.kind].nuc; }, kindOf = function (e) { return isNuc(e) ? M[e.kind].nuc : null; };
     X.scale = function () { var z = +P.world().nucScale; return z > 0 ? z : 1; };
     X.any = function () { return A.doc.ents.some(function (e) { return A.visible(e) && isNuc(e); }); };
-    X.sizeFor = function (m, s) { if (!A.doc.ents.some(isNuc)) return s; var z = X.scale(), px = Math.max(m.w, m.h) * z * A.doc.view.scale; return px > 12 && px < 1600 ? z : s; };
+    X.drawnAt = function () { return A.doc.ents.some(isNuc) ? X.scale() : 1; }; // 1 is real size, as in mag.js
     X.firstScale = function (s) { if (!A.doc.ents.some(isNuc)) P.world().nucScale = s; };
-    X.setUp = function (set, k) { var W = P.world(); W.nucScale = k * (set.unit || 1); W.nucTime = set.clock || 1; if (set.zone) A.mag.setScale(W.nucScale); A.emit('sim'); };
+    X.setUp = function (set) { var W = P.world(); W.nucScale = 1; W.nucTime = set.clock || 1; if (set.zone) A.mag.setScale(W.nucScale); A.emit('sim'); };
     var CLOCKS = [[1, 'Real time'], [10, '10 times faster'], [60, '1 minute each second'], [3600, '1 hour each second'], [86400, '1 day each second'], [YEAR, '1 year each second']];
     X.clock = function () { return +P.world().nucTime || 1; };
     var m_ = function () { return 1000 * X.scale(); }; // drawing mm in one real metre
@@ -287,32 +287,33 @@
         L.gallery(L.shownButton('nucsets'), 'nucsets', 'Ready-made nuclear models', 'Tap one, tap where it goes, then press Play.', [{ wide: true, items: Object.keys(L.SETS).filter(function (k) { return L.SETS[k].nuc; }).map(function (k) { var s = L.SETS[k]; return { cmd: 'ELECSET', arg: k, name: s.name, note: s.note, pic: A.elecSvg(s.icon, 46) }; }) }]);
     }, { instant: true, label: 'Ready-made nuclear models' });
 
-    // ---------- ready-made models: unit = how many times real size one sheet unit per millimetre is ----------
+    // ---------- ready-made models: drawn in real millimetres ----------
     var T = function (e, k) { return L.terminals(e)[k]; };
-    function lamps(s, t, n, x0, volts, watts, icon) { // a switch and a row of lamps on a turbine
-        var a = s.rel(T(t, 0)), b = s.rel(T(t, 1)), w = s.part('switch', b[0] + 90, a[1] + 60, 80), top = a[1] + 60, on = s.rel(T(w, 1)), l = map(n, function (i) { return s.part('bulb', x0 + i * 75, top - 95, 50, { volts: volts, watts: watts }); }), at = function (e, k) { return s.rel(T(e, k))[0]; }, end = at(l[n - 1], 0) + 45, low = top - 175;
-        s.wire([T(t, 0), [a[0], top], T(w, 0)]); s.wire([T(w, 1), [end, top], [end, low], [at(l[0], 0), low], T(l[0], 0)]);
-        l.slice(1).forEach(function (e) { s.wire([T(e, 0), [at(e, 0), low]]); }); s.wire([T(l[n - 1], 1), [at(l[n - 1], 1), low - 25], [b[0] + 45, low - 25], [b[0] + 45, b[1] + 25], [b[0], b[1] + 25], T(t, 1)]); l.slice(0, -1).forEach(function (e) { s.wire([T(e, 1), [at(e, 1), low - 25]]); }); return on;
+    function lamps(s, t, n, volts, watts) { // a switch and a row of lamps on a turbine
+        var a = s.rel(T(t, 0)), b = s.rel(T(t, 1)), top = a[1] + 900, w = s.part('switch', b[0] + 250, top), l = map(n, function (i) { return s.part('bulb', b[0] + 750 + i * 350, top - 250, { volts: volts, watts: watts }); }), at = function (e, k) { return s.rel(T(e, k))[0]; }, left = b[0] + 550, low = top - 400, last = l[n - 1];
+        s.wire([T(t, 0), [a[0], top], T(w, 0)]); s.wire([T(w, 1), [left, top], [left, low], [at(last, 0), low], T(last, 0)]);
+        s.wire([T(last, 1), [at(last, 1), low - 100], [b[0], low - 100], T(t, 1)]);
+        l.slice(0, -1).forEach(function (e) { s.wire([T(e, 0), [at(e, 0), low]]); s.wire([T(e, 1), [at(e, 1), low - 100]]); });
     }
     Object.assign(L.SETS, {
-        nucplant: { nuc: true, unit: 0.05, name: 'Nuclear power plant', note: 'Reactor, steam turbine and lamps', w: 740, h: 330, icon: 'reactor', build: function (s) {
-            s.part('reactor', -270, 10, 130, { rods: 80 }); var t = s.part('turbine', -40, -30, 160); lamps(s, t, 3, 175, 120, 100); s.part('geiger', -130, 90, 34);
+        nucplant: { nuc: true, name: 'Nuclear power plant', note: 'Reactor, steam turbine and lamps', icon: 'reactor', build: function (s) {
+            s.part('reactor', 0, 0, { rods: 80 }); lamps(s, s.part('turbine', 3900, -1150), 3, 120, 100); s.part('geiger', 2080, -500);
         } },
-        nucloss: { nuc: true, unit: 0.05, clock: 60, name: 'Cooling failure', note: 'The pump is off: watch why reactors need cooling', w: 560, h: 330, icon: 'reactor', build: function (s) {
-            s.part('reactor', -150, 10, 130, { rods: 80, pump: 'off' }); s.part('turbine', 90, 40, 160); s.part('geiger', -10, 130, 34); s.part('badge', 200, -90, 26);
+        nucloss: { nuc: true, clock: 60, name: 'Cooling failure', note: 'The pump is off: watch why reactors need cooling', icon: 'reactor', build: function (s) {
+            s.part('reactor', 0, 0, { rods: 80, pump: 'off' }); s.part('turbine', 3900, -1150); s.part('geiger', 2080, -500); s.part('badge', 3000, 100);
         } },
-        nuctok: { nuc: true, unit: 0.04, name: 'Fusion power plant', note: 'A tokamak heats steam for a turbine', w: 780, h: 330, icon: 'fusion', build: function (s) { s.part('fusion', -255, 0, 240); var t = s.part('turbine', -10, -25, 140); lamps(s, t, 3, 195, 120, 100); } },
-        nucprobe: { nuc: true, unit: 0.2, name: 'Space probe power', note: 'A nuclear battery runs a lamp for decades', w: 420, h: 260, clock: YEAR, icon: 'rtg', build: function (s) {
-            var g = s.part('rtg', -110, 25, 160), w = s.part('switch', 20, -105, 80), b = s.part('bulb', 130, 20, 62, { volts: 28, watts: 100 }), n = s.rel(T(g, 1)), p = s.rel(T(g, 0)), l0 = s.rel(T(b, 0)), l1 = s.rel(T(b, 1));
-            s.wire([T(g, 1), [n[0], -105], T(w, 0)]); s.wire([T(w, 1), [l0[0], -105], T(b, 0)]); s.wire([T(g, 0), [p[0], -130], [l1[0], -130], T(b, 1)]);
+        nuctok: { nuc: true, name: 'Fusion power plant', note: 'A tokamak heats steam for a turbine', icon: 'fusion', build: function (s) { s.part('fusion', 0, 0); lamps(s, s.part('turbine', 12200, -6200), 3, 120, 100); } },
+        nucprobe: { nuc: true, name: 'Space probe power', note: 'A nuclear battery runs a lamp for decades', clock: YEAR, icon: 'rtg', build: function (s) {
+            var g = s.part('rtg', 0, 0), w = s.part('switch', 500, -620), b = s.part('bulb', 800, -350, { volts: 28, watts: 100 }), n = s.rel(T(g, 1)), p = s.rel(T(g, 0)), l0 = s.rel(T(b, 0)), l1 = s.rel(T(b, 1));
+            s.wire([T(g, 1), [n[0], -620], T(w, 0)]); s.wire([T(w, 1), [l0[0], -620], T(b, 0)]); s.wire([T(g, 0), [p[0], -720], [l1[0], -720], T(b, 1)]);
         } },
-        nucwalls: { nuc: true, unit: 0.4, name: 'Shielding test', note: 'The same gamma source behind water, concrete and lead', w: 560, h: 480, icon: 'shieldwall', build: function (s) {
-            s.part('gammasource', 0, 0, 26); [['water', 0], ['concrete', Math.PI / 2], ['lead', Math.PI]].forEach(function (k) { s.part('shieldwall', Math.cos(k[1]) * 110, Math.sin(k[1]) * 110, 40, { material: k[0] }, k[1]); });
-            s.part('geiger', 215, -28, 36); s.part('geiger', 0, 187, 36); s.part('geiger', -215, -28, 36); s.part('geiger', 0, -243, 36);
-            s.text(195, 30, 13, 'Water'); s.text(30, 185, 13, 'Concrete'); s.text(-232, 30, 13, 'Lead'); s.text(30, -245, 13, 'No shield');
+        nucwalls: { nuc: true, name: 'Shielding test', note: 'The same gamma source behind water, concrete and lead', icon: 'shieldwall', build: function (s) {
+            s.part('gammasource', 0, 0); [['water', 0], ['concrete', Math.PI / 2], ['lead', Math.PI]].forEach(function (k) { s.part('shieldwall', Math.cos(k[1]) * 275, Math.sin(k[1]) * 275, { material: k[0] }, k[1]); });
+            s.part('geiger', 537, -70); s.part('geiger', 0, 467); s.part('geiger', -537, -70); s.part('geiger', 0, -607);
+            s.text(488, 75, 32, 'Water'); s.text(75, 462, 32, 'Concrete'); s.text(-580, 75, 32, 'Lead'); s.text(75, -612, 32, 'No shield');
         } },
-        nucbend: { nuc: true, zone: true, unit: 1, name: 'Rays in a magnetic field', note: 'A field bends beta rays, gamma goes straight', w: 640, h: 330, icon: 'betasource', build: function (s) { s.part('zone', -150, 0, 300, { field: 0.06 }); s.part('betasource', -150, 0, 26); s.part('gammasource', 165, 60, 26); s.part('alphasource', 165, -85, 26); } },
-        nucfade: { nuc: true, unit: 1, clock: 3600, name: 'Half-life', note: 'Medical technetium fades: half is gone every 6 seconds here', w: 420, h: 240, icon: 'medsource', build: function (s) { s.part('medsource', -110, 0, 40); s.part('geiger', 90, -60, 90); } }
+        nucbend: { nuc: true, zone: true, name: 'Rays in a magnetic field', note: 'A field bends beta rays, gamma goes straight', icon: 'betasource', build: function (s) { s.part('zone', -150, 0, { field: 0.06 }); s.part('betasource', -150, 0); s.part('gammasource', 165, 60); s.part('alphasource', 165, -85); } },
+        nucfade: { nuc: true, clock: 3600, name: 'Half-life', note: 'Medical technetium fades: half is gone every 6 seconds here', icon: 'medsource', build: function (s) { s.part('medsource', -110, 0); s.part('geiger', 90, -60); } }
     });
     X.running = function () { return run; };
 })(window.EdgeCAD, window.E);

@@ -52,6 +52,7 @@ Test the server with `npm test` in `server/functions`.
 Built from the document "Electricity Physics Engine Specification". It runs with Play, together with the other physics.
 - `www/js/elec-solver.js` is the circuit solver (Modified Nodal Analysis, Backward Euler, SI units), with no drawing in it.
 - `www/js/elec-models.js` holds the parts: how each looks, its real size and its settings. A new part goes there and in the solver.
+- **Every part and ready-made model is placed at its real size (1 unit = 1 mm), true next to a Human Reference.** The view zooms to it; the model is never resized. `real` in a model corrects a drawing that is bigger or smaller than the real thing.
 - Parts with three or four terminals (transformer, regulator, relay...) list their `pins` in the model and are built from legs in `S.LEGS` in the solver.
 - `www/js/elec.js` is wires and connections, the link to turning objects, the readings and the ready-made models.
 
@@ -59,7 +60,7 @@ Built from the document "Electricity Physics Engine Specification". It runs with
 Built from the document "Magnetism Physics Engine Specification". It runs with Play and works together with Electricity.
 - `www/js/mag-solver.js` is the physics (magnets, iron, coils, saturation), with no drawing in it.
 - `www/js/mag.js` holds the magnetic parts, the forces and induction each step, the field lines and map, and the ready-made models.
-- `magScale` in the physics world says how many times real size the magnets are drawn, so a big drawing still behaves like real magnets.
+- `magScale` in the physics world says how many times real size the magnets are drawn. New ones are at 1; older drawings can hold bigger ones, and still behave like real magnets.
 
 ## Nuclear (Physics tab)
 Built from the document "Nuclear Physics Engine Specification". It runs with Play and feeds the electric circuits.
