@@ -337,7 +337,7 @@
             }
             if (g > 0) line(l, rgb([255, 90, 30], 0.35 * g), thick + 9);
             line(l, heat ? rgb(heatColor(s.T)) : g > 0 ? rgb(mix(rgbOf(mat.color), g > 0.5 ? [255, 235, 190] : [255, 80, 30], g)) : mat.color, thick);
-            var r = Math.sqrt(s.ii); if (!biggest || r < biggest * 0.002 || r < 1e-9) return;
+            var r = Math.sqrt(s.ii); if (!biggest || r < biggest * 0.002 || r < 1e-6) return; // no arrows for what reads as nothing
             // arrows that move along with the current
             var step = 34 / A.doc.view.scale, total = G.polyLength(l, false), off = ((q.flow || 0) / A.doc.view.scale) % step, dir = s.ia < 0 ? -1 : 1;
             for (var d = (off + step) % step, n = 0; d < total && n < 200; d += step, n++) {
@@ -380,6 +380,7 @@
         if (e.kind === 'bench') return [V_, A_, L.si(idle ? 0 : r.p, 'W')].concat(q.limited > 0 ? ['current limit'] : []);
         if (e.kind === 'teg' || e.kind === 'heater') return [V_, A_, L.si(idle ? 0 : r.p, 'W'), Math.round(r.T - 273.15) + ' \u00b0C'];
         if (e.kind === 'speaker') return [V_, L.si(idle ? 0 : r.p, 'W'), q.s.hz > 1 ? Math.round(q.s.hz) + ' Hz' : 'no tone'];
+        if (e.kind === 'led' && r.i < q.p.amps * 0.01 && r.v > 0.05 && !r.ac) return q.s.va < 0 ? ['Wrong way round', 'swap its two wires'] : r.v < q.p.vf ? [V_, 'too low to light', 'needs about ' + L.si(q.p.vf, 'V')] : [V_, L.si(r.i, 'A')]; // why it stays dark
         out = [V_, L.si(idle ? 0 : r.i, 'A'), L.si(idle ? 0 : r.p, 'W')];
         if (e.kind === 'battery' || M[e.kind].cell) out.push(+(q.s.soc * 100).toFixed(1) + '%' + (r.used > 0.01 && q.p.type !== 'single' ? ' charging' : ' charge'));
         if (e.kind === 'generator' || e.kind === 'motor') out.push(Math.round(Math.abs(q.s.w) * 60 / TAU) + ' rpm');
