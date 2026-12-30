@@ -108,6 +108,7 @@ The fuels come from the list "Fuel Database for CAD App". It runs with Play.
 - Any closed shape can hold fuel: `e.fuel = { kind, V (m3), depth (mm), lit }`. Burned fuel comes back when the simulation stops.
 - Heat in the particle simulation uses the true cell size (`hM`, a drawing unit is 1 mm); motion uses `mPer`, which follows Units per meter. Fires need air: `airPockets` finds pockets of gas with no way out, and a fire there stops when the oxygen (`ox`, 1 = fresh air) is used up. Any opening counts as enough air; its size and the draft are not worked out.
 - Steam engines: a piston on a slider that turns a pinned wheel through a rod gets a steam valve by itself (`findValves`, `runValves` in `particles.js`; `params.valve` of the slider turns it off). Steam comes in for 40% of the stroke out, expands, and leaves on the way back. The push on a body is limited by the weight it moves, because parts in a drawing are light.
+- Match also starts the physics when the drawing has joints, so steam has something to push. Stop ends the physics and the particle simulation together.
 - `fuelTime` in the physics world is how many seconds of burning go by in each second of Play.
 
 ## Collaboration (several people in one drawing, chats, voice calls)

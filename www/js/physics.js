@@ -578,7 +578,7 @@
     };
     A.define('PLAY', ['SIMPLAY'], function () { P.play(); }, { instant: true, label: 'Play simulation' });
     A.define('PAUSE', ['SIMPAUSE'], function () { P.pause(); }, { instant: true, label: 'Pause simulation' });
-    A.define('STOP', ['SIMSTOP'], function () { P.stop(); }, { instant: true, label: 'Stop simulation' });
+    A.define('STOP', ['SIMSTOP'], function () { P.stop(); if (A.particleSim && A.particleSim.active) A.particleSim.stop(); /* water and fire too, not just the moving parts */ }, { instant: true, label: 'Stop simulation' });
 
     function describe(id) {
         if (id == null) return 'background';

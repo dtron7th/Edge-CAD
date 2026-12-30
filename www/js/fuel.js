@@ -94,7 +94,9 @@
         if (LIT) { arm(false); return; }
         X.pour(false); var tanks = A.doc.ents.some(function (e) { return isTank(e) && A.visible(e); }), loose = !!A.doc.grains || (PS.active && Object.keys(totals()).length);
         if (!tanks && !loose) { A.toast('There is no fuel to light yet. Pour some with Volume', 'warn'); return; }
-        if (tanks) { if (!P.active) P.play(); else if (P.paused) P.pause(); if (!P.active) return; } if (loose) begin(); arm(true); if (loose) PS.setBrush('match'); A.toast('Tap fuel to light it. Tap Match again to put the match away');
+        var jointed = A.doc.ents.some(function (e) { return e.type === 'joint'; }); engineNote = ''; // pistons and wheels must run too, or steam from the fire pushes on nothing
+        if (tanks || jointed) { if (!P.active) P.play(); else if (P.paused) P.pause(); if (!P.active && tanks) return; } if (loose) begin(); arm(true); if (loose) PS.setBrush('match');
+        A.toast('Tap fuel to light it. Tap Match again to put the match away' + (engineNote ? '. ' + engineNote : ''), engineNote ? 'warn' : undefined);
     }, { instant: true, label: 'Match: light a fire' });
     var down = P.pointerDown;
     P.pointerDown = function (w) {
@@ -266,7 +268,8 @@
         if (!PS.covers(w)) { commit(); PS.rebuild(); PS.setBurn(X.clock()); } A.snapshot(); brushNow(); jet.put = performance.now(); jet.stroke = true; return true;
     };
     PS.onChoke = function (p) { jet.shut = p ? { x: p.x, y: p.y, at: PS.airNear(p, 6) } : null; A.toast('The fire went out: it used up the air, and no fresh air gets in. Leave an opening to the outside, like a chimney.', 'warn'); };
-    PS.onEngine = function (more) { if (more != null) { var u1 = A.units.imperial() ? 25.4 : 10; more = Math.ceil(more / u1) * u1; } A.toast(more == null ? 'The rod is too short for this wheel to go all the way round. Make it longer, or put its pin closer to the middle of the wheel.' : 'The wheel can\u2019t go all the way round: the piston hits the end of the cylinder. Make the cylinder ' + E.len(more, 0) + (A.units.feet() ? '' : ' ' + A.units.unit()) + ' longer there, or put the rod\u2019s pin closer to the middle of the wheel.', 'warn'); };
+    var engineNote = '';
+    PS.onEngine = function (more) { if (more != null) { var u1 = A.units.imperial() ? 25.4 : 10; more = Math.ceil(more / u1) * u1; } engineNote = more == null ? 'The rod is too short for this wheel to go all the way round. Make it longer, or put its pin closer to the middle of the wheel.' : 'The wheel can\u2019t go all the way round: the piston hits the end of the cylinder. Make the cylinder ' + E.len(more, 0) + (A.units.feet() ? '' : ' ' + A.units.unit()) + ' longer there, or put the rod\u2019s pin closer to the middle of the wheel.'; A.toast(engineNote, 'warn'); };
     PS.onPinch = function () { if (!jet.stroke) return; jet.stroke = false; if (performance.now() - jet.put < 350 && !PS.flames()) { A.doc.undo.pop(); PS.reloadGrains(); } else if (!PS.flames()) commit(); }; // a second finger so soon means zoom, not pour
     PS.onUp = function () { if (jet.stroke) { jet.stroke = false; jet.fire = PS.flames(); if (!jet.fire) commit(); } };
     PS.onTick = function () { // twice a second: the amounts, and when all is quiet the drawing keeps what is there
@@ -274,7 +277,7 @@
         if (!P.active && PS.resting() && !jet.done) { jet.done = true; commit(); if (!jet.on && !LIT) { PS.stop(); } } else if (!PS.resting()) jet.done = false;
     };
     A.on('grains', function () { seen = { g: null }; if (PS.active) PS.reloadGrains(); }); A.on('doc', function () { if (jet.on) X.pour(false); if (PS.active && PS.solo()) PS.stop(); seen = { g: null }; jet.tot = {}; });
-    A.on('psim', function () { if (!PS.active) jet.shut = null; if (!PS.active && jet.on) X.pour(false); });
+    A.on('psim', function () { if (!PS.active) jet.shut = null; if (!PS.active && jet.on) X.pour(false); if (!PS.active && LIT && !run) arm(false); });
     function report() { if (!jet.bar) return; var s = set(), k = keyOf(s.pour || s.kind), t = jet.tot[k], b = jet.bar.querySelector('.Pour_Sum'); b.textContent = t ? (FU[bare(k)] ? amount(bare(k), t.V) : (A.units.imperial() ? num(t.V / 0.003785411784) + ' gal' : num(t.V * 1000) + ' L')) + ' in the drawing' : 'Press and hold to pour'; }
     function showBar() {
         var h = A.ui.h, s = set(), kind = h('select', { title: 'What pours out' }, S.GROUPS.map(function (g, i) { return h('optgroup', { label: g }, Object.keys(FU).filter(function (k) { return FU[k].group === i; }).map(function (k) { return h('option', { value: k, text: FU[k].name, selected: k === (s.pour || s.kind) }); })); }).concat([h('optgroup', { label: 'Other' }, OTHER.map(function (o) { return h('option', { value: o[0], text: o[1], selected: o[0] === s.pour }); }))]).concat(PS.lib().length ? [h('optgroup', { label: 'Particles in this drawing' }, PS.lib().map(function (p) { return h('option', { value: p.emitters[0].sp, text: p.name, selected: p.emitters[0].sp === s.pour }); }))] : []));
