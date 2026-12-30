@@ -264,9 +264,9 @@
         A.setSel([e]); A.log('Placed particle emitter: ' + it.name);
         return e;
     };
-    var cellM = function () { // metres per sim cell for the current drawing (same grid the sim will use)
+    var cellM = function () { // true size of a sim cell in metres (a drawing unit is 1 mm, as hM in the sim; not the physics world's units per meter)
         var b = simBounds(), res = RES[A.settings.pRes || 'med'];
-        return Math.max(b.x2 - b.x1, b.y2 - b.y1) / res / (A.physics ? A.physics.world().upm || 100 : 100);
+        return Math.max(b.x2 - b.x1, b.y2 - b.y1) / res / 1000;
     };
     PS.countFor = function (e) {
         var q = e.particle, m = cellM();
@@ -331,8 +331,8 @@
             if (a && b) q.amount = +(q.amount * a[2] / b[2]).toPrecision(6); else if (v === 'n') q.amount = PS.countFor(e); else if (a == null && b) { var m = cellM(); q.amount = +(q.amount * m * m * m / b[2]).toPrecision(6); }
             q.unit = v; A.changed(); A.setSel([e]);
         })));
-        var n = PS.countFor(e), cap = it ? it.max : 5000, m = cellM();
-        g.push(r.row('Particles', h('input', { type: 'text', readonly: true, value: '≈ ' + n.toLocaleString() + (n > cap ? ' (max ' + cap.toLocaleString() + ')' : ''), title: 'Each particle is one ' + fmtLen(m) + ' cube of material' })));
+        var m = cellM(), n = PS.countFor(e), room = q.area ? Math.round(PS.areaCapacity(e) / (m * m * m)) : 0, cap = room || (it ? it.max : 5000);
+        g.push(r.row('Particles', h('input', { type: 'text', readonly: true, value: '≈ ' + (room ? Math.min(n, room) : n).toLocaleString() + (room && n >= room ? ' (fills the area)' : n > cap ? ' (max ' + cap.toLocaleString() + ')' : ''), title: 'Each particle is one ' + fmtLen(m) + ' cube of material' })));
         g.push(r.row('Particle size', h('input', { type: 'text', readonly: true, value: fmtLen(m) + ' cube' })));
         var tu = defTempU(), T = TEMPU[tu];
         g.push(r.row('Start temp (' + T[0] + ')', r.num(e, function () { return q.temp != null ? T[1](q.temp) : T[1](it && it.emitters[0] && S[it.emitters[0].sp] && S[it.emitters[0].sp].T || A.settings.pAmb || T0); }, function (v) { q.temp = T[2](v); })));
@@ -356,7 +356,7 @@
         var get = h('button', { class: 'Button Primary Get_Area', html: (window.ICONS.eyedropper || '') + '<span>' + (q.area ? 'Get a new area' : 'Get area') + '</span>' });
         get.addEventListener('click', function () { A.run('PARTAREA', { id: e.id }); });
         a.push(h('div', { class: 'Joint_Apply' }, [get]));
-        a.push(h('div', { class: 'Prop_Note', text: q.area ? 'The particles fill the green area from the bottom up when the simulation starts.' : 'Get area: tap a closed shape (or press Enter and drag a rectangle). It turns green and the particles fill it. Without an area they pour from the point.' }));
+        a.push(h('div', { class: 'Prop_Note', text: q.area ? 'The particles fill the green area from the bottom up when the simulation starts. More than it holds is left out.' : 'Get area: tap a closed shape (or press Enter and drag a rectangle). It turns green and the particles fill it. Without an area they pour from the point.' }));
         r.group('Fill area', a);
     };
     function fmtLen(m) {
@@ -704,7 +704,8 @@
             if (!PS.isEmitter(e)) return;
             var it = PS.item(e.particle.pid); if (!it) return;
             ensureDefs(it);
-            var total = Math.min(PS.countFor(e), it.max || 5000), n = it.emitters.length;
+            var total = PS.countFor(e), n = it.emitters.length;
+            if (!e.particle.area || e.particle.area.length < 3) total = Math.min(total, it.max || 5000); // an area holds what fits in it
             it.emitters.forEach(function (em, k) {
                 MODS.push(em.mods || {}); var o = MODS.length;
                 var si0 = spIndex(em.sp), loop = e.particle.loop != null ? !!e.particle.loop : (SPA[si0].ph === 4 && !em.burst);

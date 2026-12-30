@@ -300,7 +300,7 @@
             out.emitters = places.map(function (p) { p.part.pid = PS.lib().filter(function (x) { return x.name === p.system; })[0].id; p.e.particle = p.part; var e = A.make(p.e); e.id = d.nextId++; d.ents.push(e);
                 if (p.full) { p.part.unit = 'mL'; p.part.amount = +(PS.areaCapacity(e) * 1e6).toPrecision(4) || 1; }
                 var n = PS.countFor(e), max = PS.item(p.part.pid).max, r = { id: e.id, system: p.system, amount: p.part.amount + ' ' + (p.part.unit === 'n' ? 'particles' : p.part.unit), particles: n };
-                if (n > max) r.warning = 'That is ' + n + ' particles but this system allows ' + max + ': use a smaller amount or raise max on its system node (up to about 20000).';
+                if (n > max && !p.part.area) r.warning = 'That is ' + n + ' particles but this system allows ' + max + ': use a smaller amount or raise max on its system node (up to about 20000).';
                 return r; });
             A.changed(); reveal(out.emitters.map(function (x) { return x.id; }));
         }
