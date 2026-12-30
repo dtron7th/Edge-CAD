@@ -4,6 +4,7 @@ const { SYSTEM } = require('./prompt');
 const { clientTools, serverTools } = require('./tools');
 const { createBilling } = require('./billing');
 const { createKeys } = require('./keys');
+const { isSozin, sozinAccount } = require('./accounts');
 
 const HOUR = 3600e3, DAY = 24 * HOUR;
 const WINDOW = { hour: 5 * HOUR, week: 7 * DAY };
@@ -48,7 +49,7 @@ function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecr
     const LIMIT = { hour: usd('HOURLY_USD', 0.75), week: usd('WEEKLY_USD', 4) }, TOTAL = usd('DAILY_TOTAL_USD', 50);
     const billing = createBilling({ db, fetch, stripeKey, hookSecret, now, Fail, log }), keys = createKeys({ db });
     const dayRef = () => db.collection('edgeTotals').doc(new Date(now()).toISOString().slice(0, 10));
-    const useRef = (user) => db.collection('edgeUsage').doc(usageId(user.email));
+    const useRef = (user) => db.collection('edgeUsage').doc(user.email ? usageId(user.email) : user.uid); // Sozin-X accounts have no email
 
     function fresh(d) { // windows whose time is up start again from zero
         const t = now(), o = { hourUsd: 0, hourReset: 0, weekUsd: 0, weekReset: 0, busyUntil: 0, busyId: '', ...(d || {}) };
@@ -93,6 +94,12 @@ function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecr
     async function signedIn(req) {
         const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
         if (!m) throw new Fail(401, 'signin', 'Sign in to use Xuan AI.');
+        if (isSozin(m[1])) {
+            let u;
+            try { u = await sozinAccount(fetch, m[1]); } catch (e) { log.error('Sozin-X login', e.message); throw new Fail(503, 'accounts', 'Your Sozin-X login could not be checked just now. Try again in a minute.'); }
+            if (!u) throw new Fail(401, 'session', 'You were logged out. Log in again with the Sozin-X Login app.');
+            return u;
+        }
         let t;
         try { t = await auth.verifyIdToken(m[1]); } catch (e) { throw new Fail(401, 'signin', 'Please sign in again.'); }
         if (!t.email) throw new Fail(401, 'signin', 'Sign in with an email address to use Xuan AI.');
@@ -235,7 +242,7 @@ function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecr
                 await db.collection('edgeReports').add({ uid: u.uid, at: new Date(now()).toISOString(), reason: String(b.reason || '').slice(0, 1000), answer: String(b.answer || '').slice(0, 8000) });
                 res.json({ ok: true });
             }
-            else if (path === 'POST /delete') { const u = await signedIn(req); await billing.close(u.uid); await keys.drop(u.uid); await auth.deleteUser(u.uid); res.json({ ok: true }); }
+            else if (path === 'POST /delete') { const u = await signedIn(req); await billing.close(u.uid); await keys.drop(u.uid); if (!u.sozin) await auth.deleteUser(u.uid); res.json({ ok: true }); }
             else throw new Fail(404, 'missing', 'Not found.');
         } catch (e) {
             if (!(e instanceof Fail)) log.error(e);

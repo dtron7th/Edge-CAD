@@ -179,3 +179,25 @@ test('Pro key: a new key switches the old one off, and deleting the account ends
     assert.equal((await s.call('POST', '/delete', {})).code, 200); assert.equal((await use(b)).code, 401);
     assert.ok(!Object.keys(s.db.data).some((k) => /edgeKeys|edgeAccounts/.test(k)));
 });
+
+// ---------- Sozin-X Login ----------
+test('a Sozin-X login buys Pro, gets a key and uses Xuan AI, without an email', async () => {
+    const id = '11111111-2222-4333-8444-555555555555', tok = 'a'.repeat(64), st = fakeStripe(); let mode = 'ok';
+    const s = setup({ plan: false }), inner = createHandler({ stripeKey: () => 'sk_test_1', hookSecret: () => 'whsec_x', db: s.db, env: {}, now: () => s.t, wait: async () => {}, log: { error() {} }, apiKey: () => 'x', auth: { verifyIdToken: async () => { throw new Error('no'); }, deleteUser: async () => { throw new Error('not a Firebase account'); } },
+        fetch: async (url, o) => {
+            if (url.startsWith('https://api.stripe.com/')) return st.fetch(url, o);
+            if (url.endsWith('/account')) { if (mode === 'down') throw new Error('down'); return mode === 'ok' && o.headers.authorization === 'Bearer ' + tok ? new Response(JSON.stringify({ account: { id, name: 'Daryle' } })) : new Response('{}', { status: 401 }); }
+            return new Response(body(GOOD), { status: 200 });
+        } });
+    s.handler = inner;
+    assert.equal((await s.call('POST', '/key', {}, tok)).code, 402);
+    assert.match((await s.call('POST', '/subscribe', {}, tok)).body.url, /checkout/);
+    const c = Object.values(st.customers)[0]; assert.equal(c.email, undefined); assert.equal(c.name, 'Daryle'); assert.equal(c['metadata[uid]'], 'sozin-' + id);
+    const sub = st.pay(st.sessions[0], s.t + MONTH); assert.equal((await s.call('POST', '/sync', {}, tok)).body.plan.pro, true);
+    const { key } = (await s.call('POST', '/key', {}, tok)).body, as = { headers: { authorization: 'Key ' + key } };
+    assert.equal((await s.call('POST', '/chat', hi, '', null, as)).code, 200);
+    assert.ok((await s.call('GET', '/usage', null, tok)).body.usage.hour.percent > 0); // the key and the login share one count
+    assert.equal((await s.call('GET', '/usage', null, 'b'.repeat(64))).body.error.code, 'session');
+    mode = 'down'; assert.equal((await s.call('GET', '/usage', null, tok)).code, 503); mode = 'ok';
+    assert.equal((await s.call('POST', '/delete', {}, tok)).code, 200); assert.equal(sub.status, 'canceled'); assert.equal((await s.call('GET', '/usage', null, '', null, as)).code, 401);
+});

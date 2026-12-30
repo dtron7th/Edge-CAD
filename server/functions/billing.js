@@ -57,7 +57,7 @@ function createBilling({ db, fetch, stripeKey, hookSecret, now, Fail, log }) {
             if (isPro(p)) throw new Fail(409, 'already', 'You already have Xuan CAD Pro.');
             if (p && ['past_due', 'unpaid'].includes(p.status)) return portal(user, site); // fix the card on the plan they have, not a second plan
             if (!p) {
-                const c = await stripe('POST', '/customers', { email: user.email, metadata: { uid: user.uid } }, 'customer-' + user.uid + (gone || ''));
+                const c = await stripe('POST', '/customers', { email: user.email || undefined, name: user.name || undefined, metadata: { uid: user.uid } }, 'customer-' + user.uid + (gone || ''));
                 p = { customer: c.id, live: live(), status: 'none', subscription: '', until: 0, ending: false };
                 await ref(user.uid).set(p);
             }
