@@ -160,8 +160,9 @@
             if (e.type === 'joint') return;
             var g = e.group && A.group(e.group);
             if (g) {
-                if (!byGroup[g.id]) { byGroup[g.id] = { kind: P.groupKind(g), props: P.groupProps(g), ents: [], group: g }; units.push(byGroup[g.id]); }
-                byGroup[g.id].ents.push(e);
+                var key = A.arrays ? A.arrays.bodyKey(e, g) : g.id; // each copy in an array is a body of its own
+                if (!byGroup[key]) { byGroup[key] = { kind: P.groupKind(g), props: P.groupProps(g), ents: [], group: g }; units.push(byGroup[key]); }
+                byGroup[key].ents.push(e);
                 return;
             }
             var k = P.kind(e);
@@ -424,8 +425,8 @@
                 var e = A.byId(id);
                 if (!e || !A.visible(e)) return;
                 // a joint on a grouped shape holds the whole group
-                var targets = e.group && A.group(e.group) ? A.groupMembers(e.group).filter(function (m) { return A.visible(m) && m.type !== 'joint'; }) : [e];
-                var key = e.group || ('e' + e.id);
+                var targets = e.group && A.group(e.group) ? A.groupMembers(e.group).filter(function (m) { return A.visible(m) && m.type !== 'joint' && (!A.arrays || A.arrays.bodyKey(m, A.group(e.group)) === A.arrays.bodyKey(e, A.group(e.group))); }) : [e];
+                var key = e.group ? (A.arrays && A.group(e.group) ? A.arrays.bodyKey(e, A.group(e.group)) : e.group) : ('e' + e.id);
                 rings[key] = rings[key] || { targets: targets, cols: [] };
                 if (rings[key].cols.indexOf(col) < 0) rings[key].cols.push(col);
             });
@@ -699,7 +700,8 @@
         var nv = function (label, k, min) { return r.row(label, r.num(g, function () { return +P.groupProps(g)[k]; }, function (v) { if (v >= min) { g.phys = Object.assign({}, P.groupProps(g)); g.phys[k] = v; } })); };
         body.push(r.row('Body', r.sel([['auto', P.groupAuto(g) === 'dynamic' ? 'Auto (dynamic)' : 'Auto (static)'], ['dynamic', 'Dynamic (falls)'], ['static', 'Static (fixed)'], ['none', 'No physics']], pr.body, function (v) { setp('body', v); })));
         if (P.groupKind(g) !== 'none') body.push(nv('Density', 'density', 0.001), nv('Friction', 'friction', 0), nv('Bounciness', 'bounce', 0));
-        body.push(h('div', { class: 'Empty_Note', text: 'All the shapes in this group move together as one solid body.' }));
+        if (g.array) body.push(r.row('When it runs', r.sel([['each', 'Each copy moves by itself'], ['one', 'One solid piece']], g.array.body === 'one' ? 'one' : 'each', function (v) { A.snapshot(); g.array.body = v; A.changed(); })));
+        else body.push(h('div', { class: 'Empty_Note', text: 'All the shapes in this group move together as one solid body.' }));
         r.group('Group physics', body);
         // add a joint to the group
         var kindSel = r.sel(Object.keys(P.TYPES).map(function (k) { return [k, P.TYPES[k].label]; }), P.groupJointKind, function (v) { P.groupJointKind = v; });

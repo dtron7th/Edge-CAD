@@ -14,7 +14,7 @@
         list.forEach(function (e) {
             var old = e.id;
             if (e.group) {
-                if (!map[e.group]) { var g = A.newGroup(); map[e.group] = g.id; }
+                if (!map[e.group]) { var g = A.newGroup(); if (A.arrays) A.arrays.copied(e, g); map[e.group] = g.id; }
                 e.group = map[e.group];
             }
             delete e.id; A.add(e); if (old != null) ids[old] = e.id;
@@ -506,47 +506,6 @@
         }
     });
 
-    def('ARRAYRECT', ['AR', 'ARRAY'], async function () {
-        var sel = await A.getSelection();
-        if (!sel) return;
-        var b = A.extents(sel), w = (b.x2 - b.x1) || 10, h = (b.y2 - b.y1) || 10;
-        var cols = await A.getNumber('Enter the number of columns', { plain: true, def: A.arrCols || 4 }); if (!cols) return;
-        var rows = await A.getNumber('Enter the number of rows', { plain: true, def: A.arrRows || 3 }); if (!rows) return;
-        cols = Math.max(1, Math.round(cols)); rows = Math.max(1, Math.round(rows));
-        var preview = function (dx, dy) {
-            var out = [];
-            for (var i = 0; i < cols; i++) for (var j = 0; j < rows; j++) if (i || j) out = out.concat(ghosts(sel, G.mat.translate(i * dx, j * dy)));
-            return out.length > 2000 ? out.slice(0, 2000) : out;
-        };
-        var dx = await A.getNumber('Specify the distance between columns', { def: A.arrDx || +(w * 1.5).toFixed(4), base: P(b.x1, b.y1), preview: function (q) { return preview(q.x - b.x1, A.arrDy || h * 1.5); } });
-        if (dx == null) return;
-        var dy = await A.getNumber('Specify the distance between rows', { def: A.arrDy || +(h * 1.5).toFixed(4), base: P(b.x1, b.y1), preview: function (q) { return preview(dx, q.y - b.y1); } });
-        if (dy == null) return;
-        A.arrCols = cols; A.arrRows = rows; A.arrDx = dx; A.arrDy = dy;
-        A.snapshot();
-        addAll(preview(dx, dy));
-        A.log('Array created: ' + cols + ' columns x ' + rows + ' rows');
-    });
-    def('ARRAYPOLAR', ['ARPO'], async function () {
-        var sel = await A.getSelection();
-        if (!sel) return;
-        var c = await A.getPoint('Specify center point of array');
-        if (!c) return;
-        var n = await A.getNumber('Enter number of items', { plain: true, def: A.polN || 6 }); if (!n) return;
-        n = Math.max(2, Math.round(n));
-        var fill = await A.getNumber('Specify the angle to fill (+ = counter-clockwise)', { plain: true, def: A.polFill || 360 }); if (fill == null) return;
-        var rotItems = await A.getKeyword('Rotate items as they are copied?', ['Yes', 'No'], 'Yes'); if (!rotItems) return;
-        A.polN = n; A.polFill = fill;
-        var step = Math.abs(fill) >= 360 ? TAU / n : G.rad(fill) / (n - 1);
-        var b = A.extents(sel), bc = P((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2);
-        A.snapshot();
-        for (var i = 1; i < n; i++) {
-            var m = rotItems.kw === 'Yes' ? G.mat.rotate(c, step * i) : (function () { var q = G.rot(bc, c, step * i); return G.mat.translate(q.x - bc.x, q.y - bc.y); })();
-            addAll(ghosts(sel, m));
-        }
-        A.log('Polar array: ' + n + ' items');
-    });
-
     def('ERASE', ['E', 'DELETE'], async function () {
         var sel = await A.getSelection();
         if (!sel) return;
@@ -644,7 +603,7 @@
         if (sel.length < 2) { A.log('Select at least two objects to make a group', 'warn'); return; }
         A.snapshot();
         var g = A.newGroup();
-        sel.forEach(function (e) { e.group = g.id; });
+        sel.forEach(function (e) { e.group = g.id; delete e.ar; });
         A.changed();
         A.setSel(sel);
         A.log('Group "' + g.name + '" created with ' + sel.length + ' objects');
@@ -654,7 +613,7 @@
         if (!sel) return;
         var names = {};
         A.snapshot();
-        sel.forEach(function (e) { var g = A.group(e.group); if (g) names[g.name] = 1; delete e.group; });
+        sel.forEach(function (e) { var g = A.group(e.group); if (g) names[g.name] = 1; delete e.group; delete e.ar; });
         A.changed();
         A.log('Ungrouped: ' + Object.keys(names).join(', '));
     }, { label: 'UNGROUP' });
@@ -720,7 +679,7 @@
         var sel = await A.getSelection();
         if (!sel) return;
         var b = A.extents(sel);
-        A.clipboard = { ents: sel.map(E.clone), base: P(b.x1, b.y1), w: b.x2 - b.x1, h: b.y2 - b.y1 };
+        A.clipboard = { ents: sel.map(E.clone), arrays: A.arrays.defsOf(sel), base: P(b.x1, b.y1), w: b.x2 - b.x1, h: b.y2 - b.y1 };
         A.setSel(sel);
         A.log(sel.length + ' copied to the clipboard');
     }, { label: 'Copy to clipboard' });
@@ -728,7 +687,7 @@
         var sel = await A.getSelection();
         if (!sel) return;
         var b = A.extents(sel);
-        A.clipboard = { ents: sel.map(E.clone), base: P(b.x1, b.y1), w: b.x2 - b.x1, h: b.y2 - b.y1 };
+        A.clipboard = { ents: sel.map(E.clone), arrays: A.arrays.defsOf(sel), base: P(b.x1, b.y1), w: b.x2 - b.x1, h: b.y2 - b.y1 };
         A.snapshot();
         sel.forEach(A.remove);
         A.log(sel.length + ' cut to the clipboard');

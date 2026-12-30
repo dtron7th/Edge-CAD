@@ -698,7 +698,7 @@
         if (App.mag) App.mag.under(c); // field map and field lines
         d.ents.forEach(function (e) {
             var L = App.layer(e.layer);
-            if (L.on === false || held[e.id]) return; // held ones are drawn in green below
+            if (L.on === false || held[e.id] || (App.unseen && App.mouse.inside && App.unseen[e.id])) return; // held ones are drawn in green below
             c.globalAlpha = L.locked ? 0.45 : 1;
             App.drawEntity(c, sim ? PH.shown(e) : e);
         });
@@ -716,7 +716,7 @@
             }
         }
         // selection
-        var sel = d.ents.filter(function (e) { return selIds[e.id]; });
+        var sel = d.ents.filter(function (e) { return selIds[e.id] && !(App.unseen && App.mouse.inside && App.unseen[e.id]); });
         sel.forEach(function (e) {
             // a tool is working on it: the line itself just turns green, no thicker
             if (held[e.id]) { if (App.layer(e.layer).on !== false) { c.globalAlpha = 1; App.drawEntity(c, sim ? PH.shown(e) : e, { color: toolCol }); } return; }
@@ -740,7 +740,7 @@
         // grips (noun-verb selection only)
         if ((!App.req || App.req.kind === 'gripdest') && !sim) {
             var gs = App.settings.gripSize * (App.mouse.touch ? 1.4 : 1);
-            App.selected().forEach(function (e) {
+            if (App.arrays && App.arrays.drawGrips(c, gs)) { /* an array shows its own grips */ } else App.selected().forEach(function (e) {
                 if (!App.pickable(e)) return;
                 E.grips(e).forEach(function (g) {
                     var s = App.w2s(g.p), hot = App.hotGrip && App.hotGrip.e === e && App.hotGrip.g.k === g.k && App.hotGrip.g.i === g.i;
@@ -1039,7 +1039,8 @@
         return best;
     };
     App.gripAt = function (sx, sy) {
-        var gs = App.settings.gripSize * (App.mouse.touch ? 2.6 : 1.2), sel = App.selected();
+        var gs = App.settings.gripSize * (App.mouse.touch ? 2.6 : 1.2), sel = App.selected(), ag = App.arrays && App.arrays.gripAt(sx, sy, gs);
+        if (ag !== null && ag !== undefined) return ag || null;
         for (var i = 0; i < sel.length; i++) {
             if (!App.pickable(sel[i])) continue;
             var gr = E.grips(sel[i]);
@@ -1147,6 +1148,7 @@
         App.echo(t);
         var kw = matchKeyword(t, r.opts.keywords);
         if (kw && r.kind !== 'string') { App.finishReq({ kw: kw }); return; }
+        if (t && r.opts.typed) { var tv = r.opts.typed(t); if (tv != null) { App.finishReq({ typed: tv }); return; } }
         switch (r.kind) {
             case 'point':
             case 'gripdest':
@@ -1347,7 +1349,7 @@
             if (di.pan && di.moved) { release(); return; }
             // wheel button: it only pans; a click without moving never picks a point or an object
             if (di.mid) { if (di.moved) release(); App.redraw(); return; }
-            if (di.grip && !di.moved) return;
+            if (di.grip && !di.moved) { App.emit('griptap', { x: e.clientX, y: e.clientY }); return; }
             if (App.win) {
                 var w = App.win; App.win = null;
                 var list = App.expandGroups(App.windowSelect(w.a, w.b, App.req && App.req.opts.filter));
@@ -1400,7 +1402,7 @@
     App.gripEdit = function (gh) {
         App.hotGrip = gh;
         App.redraw();
-        App.run('GRIP', gh);
+        App.run(gh.array ? 'ARRAYGRIP' : 'GRIP', gh);
     };
 
     // ---------- commands ----------
