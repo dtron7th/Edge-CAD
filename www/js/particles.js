@@ -600,7 +600,7 @@
                     L = { body: body, ents: [], F: { x: 0, y: 0 }, Tq: 0, n: 0 }; byBody.set(body, L); bodiesL.push(L);
                     // seal friction: a piston in a cylinder is damped by its rings (stops the gas-spring bounce)
                     var slid = A.doc.ents.some(function (j) { return j.type === 'joint' && j.kind === 'slider' && (j.a === e.id || j.b === e.id || (e.group && A.byId(j.a) && A.byId(j.a).group === e.group)); });
-                    if (slid && body.setLinearDamping) body.setLinearDamping(Math.max(body.getLinearDamping ? body.getLinearDamping() : 0, 6));
+                    if (slid) L.slid = true; if (slid && body.setLinearDamping) body.setLinearDamping(Math.max(body.getLinearDamping ? body.getLinearDamping() : 0, 6));
                 }
                 L.ents.push(e); return;
             }
@@ -608,9 +608,22 @@
         });
         if (!edgesOpen()) { for (var x = 0; x < W; x++) for (var y = 0; y < H; y++) if (x === 0 || y === 0 || x === W - 1 || y === H - 1) { ty[x + y * W] = 1; gm[x + y * W] = 0; } }
         else if (A.physics && A.physics.world().ground) { for (var x2 = 0; x2 < W; x2++) { ty[x2 + (H - 1) * W] = 1; gm[x2 + (H - 1) * W] = 0; } } // the ground
-        moveBodyWalls(); fitting = false;
-        findValves();
+        bodiesL.forEach(solid);
+        moveBodyWalls(); findValves(); fitting = false;
         coarseWalls();
+    }
+    // lines that are glued into a closed box (a piston drawn with four lines) are one solid part, like a closed outline. A rod on it is thin: steam goes round it
+    function solid(L) {
+        if (!L.slid) return; var near = function (a, b) { return Math.hypot(a.x - b.x, a.y - b.y) < 1; }, segs = [], shut = false;
+        L.ents.forEach(function (e) { if (E.loop(e)) { shut = true; return; } var pts = e.type === 'line' ? [e.a, e.b] : e.type === 'pline' ? e.pts : null; if (pts && pts.length > 1) segs.push({ e: e, pts: pts, a: pts[0], b: pts[pts.length - 1] }); });
+        var left = segs.slice(), n = -1, meets = function (q, me) { return left.some(function (o) { return o !== me && (near(o.a, q) || near(o.b, q)); }); };
+        while (n !== left.length) { n = left.length; left = left.filter(function (g) { return meets(g.a, g) && meets(g.b, g); }); }
+        L.fills = []; while (left.length) {
+            var g = left.shift(), pts = g.pts.slice(), more = true;
+            while (more && !near(pts[0], pts[pts.length - 1])) { more = false; for (var i = 0; i < left.length; i++) { var o = left[i], end = pts[pts.length - 1]; if (near(o.a, end) || near(o.b, end)) { pts = pts.concat((near(o.a, end) ? o.pts : o.pts.slice().reverse()).slice(1)); left.splice(i, 1); more = true; break; } } }
+            if (pts.length > 3 && near(pts[0], pts[pts.length - 1])) { L.fills.push({ id: g.e.id, type: 'pline', closed: true, pts: pts.slice(0, -1) }); shut = true; }
+        }
+        if (shut) L.ents = L.ents.filter(function (e) { return e.type !== 'line' || L.fills.some(function (f) { return f.pts.some(function (q) { return near(q, e.a); }) && f.pts.some(function (q) { return near(q, e.b); }); }); });
     }
     // ---------- the steam valve of an engine ----------
     // A piston on a slider that turns a wheel through a rod (hinges at both ends, the wheel pinned to the background) is a steam engine.
@@ -625,18 +638,40 @@
             var wheel = null, arm = null; others(L.body).forEach(function (rod) { others(rod).forEach(function (w) { if (w !== L.body && links.some(function (l) { return (l[0] === w && fixed(l[1])) || (l[1] === w && fixed(l[0])); })) { wheel = w; arm = rod; } }); }); if (!wheel) return;
             var dx = j.p2.x - j.p.x, dy = j.p2.y - j.p.y, across = Math.abs(dx) > Math.abs(dy); if (Math.min(Math.abs(dx), Math.abs(dy)) > 0.12 * Math.max(Math.abs(dx), Math.abs(dy))) return; // only cylinders that lie or stand straight
             var x1 = W, x2 = -1, y1 = H, y2 = -1; for (var i = 0; i < N; i++) if (wB[i] === k + 1) { var x = i % W, y = (i / W) | 0; if (x < x1) x1 = x; if (x > x2) x2 = x; if (y < y1) y1 = y; if (y > y2) y2 = y; } if (x2 < 0) return;
-            [1, -1].forEach(function (s) { // the end of the cylinder on each side: most rows stop at the same wall, the rest is the opening of the pipe
+            L.pair = []; [1, -1].forEach(function (s) { // the end of the cylinder on each side: most rows stop at the same wall, the rest is the opening of the pipe
                 if (L.valve) return; var a1 = (across ? y1 : x1) + 1, a2 = (across ? y2 : x2) - 1, from = across ? (s > 0 ? x2 : x1) : (s > 0 ? y2 : y1), top = across ? W : H, ends = [], hist = {}, best = 0, head = -1, a, c, at = function (a0, c0) { return across ? c0 + a0 * W : a0 + c0 * W; };
                 for (a = a1; a <= a2; a++) { for (c = from + s; c >= 0 && c < top && !(ty[at(a, c)] === 1 && wB[at(a, c)] === 0); c += s); ends[a] = c; if (c > 0 && c < top - 1) { hist[c] = (hist[c] || 0) + 1; if (hist[c] > best) { best = hist[c]; head = c; } } }
-                if (best < Math.max(2, (a2 - a1 + 1) * 0.3)) return; var port = []; for (a = a1; a <= a2; a++) if ((ends[a] - head) * s > 0) port.push(at(a, head)); else if ((ends[a] - head) * s < -1) return; if (!port.length || port.length > (a2 - a1 + 1) * 0.7) return;
+                if (best < Math.max(2, (a2 - a1 + 1) * 0.3)) return; var port = []; for (a = a1; a <= a2; a++) if ((ends[a] - head) * s > 0) port.push(at(a, head)); else if ((ends[a] - head) * s < -1) return; if (port.length > (a2 - a1 + 1) * 0.7) return; var way = across ? s : s * W, twin = !port.length; if (twin) { var sp = sidePort(at, a1, a2, head, from, s, across); if (!sp) return; port = sp.port; way = sp.way; }
                 var pin = function (b1, b2) { var l = links.filter(function (q2) { return (q2[0] === b1 && (b2 ? q2[1] === b2 : fixed(q2[1]))) || (q2[1] === b1 && (b2 ? q2[0] === b2 : fixed(q2[0]))); })[0]; return P.shown(l[2]).p; }, c1 = pin(wheel, null), c2 = pin(wheel, arm), c3 = pin(L.body, arm);
                 // room: how far the piston must go to the end wall for a full turn, and how far it can
                 var crank = Math.hypot(c2.x - c1.x, c2.y - c1.y), len = Math.hypot(c3.x - c2.x, c3.y - c2.y), ahead = across ? (c3.x - c1.x) * s : -(c3.y - c1.y) * s, off1 = across ? c3.y - c1.y : c3.x - c1.x, reach = ahead > 0 ? Math.sqrt(Math.max(0, (len + crank) * (len + crank) - off1 * off1)) : -Math.sqrt(Math.max(0, (len - crank) * (len - crank) - off1 * off1));
                 var short1 = reach - ahead - ((head - from) * s - 1) * cs, tight = len < crank + Math.abs(off1);
-                if (PS.onEngine && (short1 > cs * 0.6 || tight) && !tooShort) { tooShort = true; PS.onEngine(tight ? null : short1 + cs, tight ? null : { body: L.body, dx: across ? -s * (short1 + cs * 1.5) : 0, dy: across ? 0 : s * (short1 + cs * 1.5) }); }
-                L.valve = { L: L, wheel: wheel, s: s, across: across, a1: a1, a2: a2, head: head, port: port, at: at, out: false, shut: false, still: 0, turn: 0, gap0: -short1 / cs, stroke: Math.max(1, 2 * crank / cs) }; valves.push(L.valve);
+                if (PS.onEngine && (short1 > cs * 0.6 || tight) && !tooShort && !(A.linkage && A.linkage.asking)) { tooShort = true; PS.onEngine(tight ? null : short1 + cs, tight ? null : { body: L.body, dx: across ? -s * (short1 + cs * 1.5) : 0, dy: across ? 0 : s * (short1 + cs * 1.5) }); }
+                var vv = { way: way, L: L, wheel: wheel, s: s, across: across, a1: a1, a2: a2, head: head, port: port, at: at, out: false, shut: false, still: 0, turn: 0, gap0: -short1 / cs, stroke: Math.max(1, 2 * crank / cs) }; if (twin) { L.pair.push(vv); return; } L.valve = vv; valves.push(vv);
             });
+            // steam on both sides of the piston: a port near each end of the cylinder, and a steam chest over them
+            if (!L.valve && L.pair.length === 2) { var m1 = L.pair[0], m2 = L.pair[1]; m2.mate = m1; m1.mateOf = m2; m1.look = 40; m1.both = m2.both = true; L.valve = m1; valves.push(m1, m2); 
+                var gear = [wheel]; for (var g0 = 0; g0 < gear.length; g0++) others(gear[g0]).forEach(function (b2) { if (b2 !== L.body && gear.indexOf(b2) < 0) gear.push(b2); }); // rods, rocker and slide valve hang in the air: only the piston is pushed
+                bodiesL.forEach(function (M) { if (gear.indexOf(M.body) >= 0) M.ghost = true; }); chest(L, m1.port.concat(m2.port), m1.way); }
         });
+    }
+    function sidePort(at, a1, a2, head, from, s, across) { // an opening in the long wall of the cylinder, between the piston and the end
+        var out = null; [-1, 1].forEach(function (d) {
+            if (out) return; var hist = {}, best = 0, wall = -1, c, a, lim = across ? H : W, start = d < 0 ? a1 : a2, first = {};
+            for (c = head - s; (c - from) * s > 0; c -= s) { for (a = start; a >= 0 && a < lim && Math.abs(a - start) < 6 && ty[at(a, c)] !== 1; a += d); if (Math.abs(a - start) < 6 && a >= 0 && a < lim) { first[c] = a; hist[a] = (hist[a] || 0) + 1; if (hist[a] > best) { best = hist[a]; wall = a; } } }
+            if (!best) return; var port = []; for (c = head - s; (c - from) * s > 0; c -= s) if (ty[at(wall, c)] !== 1 && first[c] !== wall) port.push(at(wall, c));
+            if (port.length) out = { port: port, way: across ? d * W : d };
+        }); return out;
+    }
+    function chest(L, ports, way) { // what the ports open into. The slide valve in it is only for show: the steam goes by the place of the piston, so it must not shut the chest off
+        var seen = new Uint8Array(N), todo = [], hit = {}, wet = false, open = false, w = IDX.water; ports.forEach(function (i) { seen[i] = 1; }); ports.forEach(function (i) { var o = i + way; if (!seen[o]) { seen[o] = 1; todo.push(o); } });
+        while (todo.length) {
+            var i = todo.pop(), x = i % W, y = (i / W) | 0; if (ty[i] === 1 && wB[i] <= 0) continue; if (wB[i] > 0) { var M = bodiesL[wB[i] - 1]; if (M === L) continue; hit[wB[i] - 1] = 1; }
+            if (w > 1 && ty[i] === w) wet = true; if (x === 0 || y === 0 || x === W - 1 || y === H - 1) { open = true; continue; }
+            [i - 1, i + 1, i - W, i + W].forEach(function (n) { if (!seen[n]) { seen[n] = 1; todo.push(n); } });
+        }
+        Object.keys(hit).forEach(function (k) { if (bodiesL[k].slid) bodiesL[k].ghost = true; }); for (var j = 0; j < N; j++) if (wB[j] > 0 && bodiesL[wB[j] - 1].ghost) { ty[j] = 0; wB[j] = 0; gm[j] = 1; gv[j] = 0; }
+        return open ? 'open' : wet ? '' : 'shut';
     }
     function eachInside(v, fn) { // the cells between the piston and the end of the cylinder
         for (var a = v.a1; a <= v.a2; a++) for (var c = v.head - v.s; c >= 0 && c < (v.across ? W : H); c -= v.s) { var i = v.at(a, c); if (wB[i] > 0) break; if (ty[i] !== 1) fn(i); }
@@ -648,14 +683,15 @@
     function runValves(dt) {
         valves.forEach(function (v) {
             var b = v.L.body, q1 = b.getLinearVelocity(), speed = -(v.across ? q1.x : -q1.y) * v.s, w = v.wheel.getAngularVelocity(), wet = 0, was = v.out; v.speed = speed; // speed: away from the end of the cylinder
-            if (!v.steam) { v.port.forEach(function (i) { var r = reg[i]; if (r >= 0 && !rOpen[r] && (rGv[r] > 0.05 * rN[r] || (PC[i] > 1.5 && boiler()))) wet++; }); if (!wet) return; v.steam = true; if (b.setLinearDamping) b.setLinearDamping(0.4); } // other engines (gas, explosions) are left alone
+            if (!v.steam) { v.port.forEach(function (i) { if (v.both) i += v.way; var r = reg[i]; if (r >= 0 && !rOpen[r] && (rGv[r] > 0.05 * rN[r] || (PC[i] > 1.5 && boiler()))) wet++; }); if (!wet) { if (v.both) { v.out = v.shut = true; plug(v); if (v.look && !PS.paused && --v.look === 1 && boiler()) PS.onChest && PS.onChest(chest(v.L, v.port.concat(v.mateOf.port), v.way)); } return; } v.steam = true; if (b.setLinearDamping) b.setLinearDamping(0.4); } // other engines (gas, explosions) are left alone
             var gap = -1; for (var c5 = v.head - v.s; c5 >= 0 && c5 < (v.across ? W : H); c5 -= v.s) { gap++; if (wB[v.at((v.a1 + v.a2) >> 1, c5)] > 0) break; }
             // like the valve gear of a real engine it goes by where the piston is: at the far end the steam is let out, or its pressure would hold the piston there for ever. Near the pipe fresh steam comes in
             var pos = (gap - v.gap0) / v.stroke, turned = v.wheel.getAngle(); if (pos > 0.94) v.out = true; else if (pos < 0.06 || gap <= 1) v.out = false; else if (speed < -0.4) v.out = true; else if (speed > 0.4 || !v.out) v.out = false;
+            v.want = v.out; if (v.mate) v.out = v.want = !v.mate.want; // the two ends take turns
             if (v.mark == null || Math.abs(turned - v.mark) > 0.4) { if (v.mark != null) v.turn = turned > v.mark ? 1 : -1; v.mark = turned; v.still = 0; } else v.still += dt; // rocking on the spot is standing still
-            v.ready = 0; v.port.forEach(function (i) { var o = i + (v.across ? v.s : v.s * W); if (ty[o] !== 1) v.ready = Math.max(v.ready, PC[o]); }); // the pressure waiting behind the valve
+            v.ready = 0; v.port.forEach(function (i) { var o = i + v.way; if (ty[o] !== 1) v.ready = Math.max(v.ready, PC[o]); }); // the pressure waiting behind the valve
             // a boiler with no pressure left would suck the piston in: shut it off and let air into the cylinder until there is pressure again
-            if (v.ready > 0) { if (v.ready < 1.03) v.low = true; else if (v.low && v.ready > 1.3) { v.low = false; v.out = pos > 0.94; } } if (v.low) v.out = true;
+            if (v.ready > 0) { if (v.ready < 1.03) v.low = true; else if (v.low && v.ready > 1.3) { v.low = false; if (!v.both) v.out = pos > 0.94; } } if (v.low) v.out = true;
             var before = v.shut; v.shut = v.out || (Math.abs(w) > 2 && pos > 0.4); // the pipe is shut after 40% of the stroke: the steam in the cylinder goes on pushing while it expands
             if (before && !v.shut) { v.port.forEach(function (i) { if (wB[i] === -5) { ty[i] = 0; wB[i] = 0; gm[i] = 1; gv[i] = 0; ox[i] = 0; T[i] = 373; q[i] = 0; } }); newGrid = true; }
             if (v.out !== was) {
@@ -663,14 +699,15 @@
                     for (var p = 0; p < n && PC[o] > 1.05 && free.length < FREE; p++) free.push({ x: B.x1 + (ox1 + (Math.random() - 0.5) * 3) * cs, y: B.y2 - (oy1 - Math.random() * 3) * cs, vx: (Math.random() - 0.5) * 16 * cs, vy: (22 + Math.random() * 26) * cs, t: 0, L: 1 + Math.random() * 1.6, s: cs * 1.3, c: c0, a: 0.6, g: 0, gas: true, w: Math.random() * TAU }); }
                 newGrid = true;
             }
-            if (v.shut) v.port.forEach(function (i) { if (ty[i] !== 1) { if (GF[ty[i]] && gm[i] > 0) giveGas(i); if (ty[i] > 1) shove(i); ty[i] = 1; wB[i] = -5; gm[i] = gv[i] = q[i] = 0; newGrid = true; } });
+            if (v.shut) plug(v);
             if (v.out) eachInside(v, function (i) { if (PHA[ty[i]] === 2 && ty[i] > 1) { ty[i] = 0; gm[i] = 1; gv[i] = q[i] = 0; } }); // water in the cylinder is drained with it
         });
     }
+    function plug(v) { v.port.forEach(function (i) { if (ty[i] !== 1) { if (GF[ty[i]] && gm[i] > 0) giveGas(i); if (ty[i] > 1) shove(i); ty[i] = 1; wB[i] = -5; gm[i] = gv[i] = q[i] = 0; newGrid = true; } }); }
     function moveBodyWalls() {
         if (!bodiesL.length) return;
         for (var i = 0; i < N; i++) if (wB[i] > 0) { ty[i] = 0; wB[i] = 0; gm[i] = -1; gv[i] = 0; }
-        bodiesL.forEach(function (L, k) { L.ents.forEach(function (e) { var sh2 = A.physics.shown(e); entLines(sh2, k + 1); entFill(sh2, k + 1); }); });
+        bodiesL.forEach(function (L, k) { if (L.ghost) return; L.ents.concat(L.fills || []).forEach(function (e) { var sh2 = A.physics.shown(e); entLines(sh2, k + 1); entFill(sh2, k + 1); }); });
         for (var f = 0; f < N; f++) if (gm[f] < 0) gm[f] = 0;
         // piston rings: close a gap of one or two cells between a moving part and a wall it slides along
         for (var i2 = 0; i2 < N; i2++) {
@@ -1147,7 +1184,7 @@
             if (!L.S || !pl) return;
             var b = L.body, c = b.getWorldCenter(), F = { x: L.S.x, y: L.S.y, t: L.S.t }, sz = Math.hypot(F.x, F.y), most = 250 * (L.pull || (L.pull = train(L.body)));
             if (L.valve && L.valve.steam) { // the governor: less steam when the wheel is fast enough. And a hand on the wheel when it stands still at the end of a stroke
-                var v = L.valve, w = v.wheel.getAngularVelocity(); most *= 0.35 * clamp(1.4 - Math.abs(w) / 7, 0, 1);
+                var v = L.valve; if (v.both && v.out && L.pair[1].steam) v = L.pair[1]; var w = v.wheel.getAngularVelocity(); most *= 0.35 * clamp(1.4 - Math.abs(w) / 7, 0, 1);
                 if (v.still > 0.8 && !v.low && (sz > 1 || (v.out && v.ready > 1.04))) v.wheel.applyTorque((v.turn || 1) * v.wheel.getInertia() * Math.min(14, 3 + v.still * 3), true);
             }
             if (sz > most) { var k = most / sz; F.x *= k; F.y *= k; F.t *= k; } // a drawing's parts weigh little: more push than this would only tear the pins out

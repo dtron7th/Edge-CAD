@@ -104,6 +104,10 @@ Built from the document "Exotic, Hypermatter & Antimatter Physics Specification"
 - `tier` in a model says whether it is real or theoretical, and shows as Status in Properties. Stable strange matter and negative mass are theory.
 - Hypermatter plays in slow motion (`exoTime` in the physics world: real seconds for each second of Play). Trap storage and fuel follow the nuclear clock.
 
+## Engines with steam on both sides, and linkages that can't turn
+- `findValves` in `particles.js` also finds a cylinder with a steam port near each end (`sidePort`) under a steam chest. The two ends take turns: one gets steam while the other lets it out. The slide valve, rods, rocker and wheel don't block or feel the gas (`ghost`), only the piston does. A piston drawn with glued lines counts as solid (`solid`).
+- `www/js/linkage.js`: `check` finds a rocker on a loose pivot disc and a crank pin the rocker can't follow (four-bar rule), and offers to mend both when Play is pressed (one undo step). `guided` pistons, led by a slider and crank with a free stroke, skip contacts with the cylinder. A steam chest that is closed or open to the air gives a message.
+
 ## 2D Layers and Drag (Physics tab)
 `www/js/phlayers.js`. Parts on the same 2D layer collide, parts on different layers pass over each other. The ground stops every layer, joints work across layers.
 - A shape's layer is `e.phys.layer` (none = 1, 0 = touches every layer); every shape of a group has the same one. `doc.phLayers` lists the layers. Both are saved and undone with the drawing. The physics engine gets them as collision filters (`X.filter`).

@@ -147,6 +147,7 @@
         var sliderAxis = new Map();
         world.on('pre-solve', function (contact) {
             if (!sliderAxis.size) return;
+            var g1 = contact.getFixtureA().getBody(), g2 = contact.getFixtureB().getBody(); if ((g1._guided && !g2.isDynamic()) || (g2._guided && !g1.isDynamic())) { contact.setEnabled(false); return; } // a piston led by its slider and crank (linkage.js)
             var ba = contact.getFixtureA().getBody(), bb = contact.getFixtureB().getBody(), ax = sliderAxis.get(ba) || sliderAxis.get(bb);
             if (!ax) return;
             var wm = contact.getWorldManifold(null); if (!wm || !wm.normal) return;
