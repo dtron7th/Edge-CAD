@@ -540,15 +540,28 @@
             var e2 = 2 * err, both = e2 > -dy && e2 < dx; if (e2 > -dy) { err -= dy; x += sx; } if (both) wallCell(x, y, id); /* a slanted wall has no gaps at its corners */ if (e2 < dx) { err += dx; y += sy; }
         }
     }
+    var fitting = false; // walls and parts are being put in place: the air where they stand is just gone, it is not squeezed into what is next to them
     function giveGas(k) {
+        if (fitting) { gm[k] = 0; gv[k] = 0; return; }
         var x = k % W, y = (k / W) | 0, nb = [x > 0 ? k - 1 : -1, x + 1 < W ? k + 1 : -1, y > 0 ? k - W : -1, y + 1 < H ? k + W : -1];
         for (var n = 0; n < 4; n++) { var j = nb[n]; if (j >= 0 && ty[j] !== 1 && GF[ty[j]]) { if (gm[j] < 0) gm[j] = 0; ox[j] = (ox[j] * gm[j] + ox[k] * gm[k]) / Math.max(1e-9, gm[j] + gm[k]); gm[j] += gm[k]; gv[j] += gv[k]; gm[k] = 0; gv[k] = 0; return; } }
+        // water or walls all around: the gas goes to the nearest gas it can reach through the water, so a boiler never loses steam
+        var todo = [k], seen = {}, at = 0; seen[k] = 1; while (at < todo.length && at < 1500) {
+            var c = todo[at++], cx = c % W, cy = (c / W) | 0, nx = [cx > 0 ? c - 1 : -1, cx + 1 < W ? c + 1 : -1, cy > 0 ? c - W : -1, cy + 1 < H ? c + W : -1];
+            for (var m = 0; m < 4; m++) { var g = nx[m]; if (g < 0 || seen[g] || (ty[g] === 1 && wB[g] <= 0)) continue; seen[g] = 1; if (ty[g] !== 1 && GF[ty[g]]) { if (gm[g] < 0) gm[g] = 0; gm[g] += gm[k]; gv[g] += gv[k]; gm[k] = 0; gv[k] = 0; return; } todo.push(g); }
+        }
     }
+    function openWay(x0, y0, x1, y1) { var n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)); for (var i = 1; i < n; i++) { var c = Math.round(x0 + (x1 - x0) * i / n) + Math.round(y0 + (y1 - y0) * i / n) * W; if (ty[c] === 1 && wB[c] <= 0) return false; } return true; }
     function shove(k) { // move the particle in cell k to a free cell nearby
         var x = k % W, y = (k / W) | 0;
         for (var r = 1; r <= 3; r++) for (var dy = -r; dy <= r; dy++) for (var dx = -r; dx <= r; dx++) {
             var xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
-            var j = xx + yy * W; if (ty[j] === 0) { swap(k, j); return; }
+            var j = xx + yy * W; if (ty[j] === 0 && openWay(x, y, xx, yy)) { if (gm[j] > 0) { var g1 = gm[j], g2 = gv[j]; swap(k, j); gm[k] = g1; gv[k] = g2; giveGas(k); } else swap(k, j); return; }
+        }
+        // deep in water: it comes out at the nearest free place it can reach, so a boiler does not lose water
+        var todo = [k], seen = {}, at = 0; seen[k] = 1; while (at < todo.length && at < 6000) {
+            var c = todo[at++], cx = c % W, cy = (c / W) | 0, nx = [cx > 0 ? c - 1 : -1, cx + 1 < W ? c + 1 : -1, cy > 0 ? c - W : -1, cy + 1 < H ? c + W : -1];
+            for (var n = 0; n < 4; n++) { var f = nx[n]; if (f < 0 || seen[f] || (ty[f] === 1 && wB[f] <= 0)) continue; seen[f] = 1; if (ty[f] === 0) { var a1 = gm[f], a2 = gv[f]; swap(k, f); if (a1 > 0) { gm[k] = a1; gv[k] = a2; giveGas(k); } return; } todo.push(f); }
         }
         ty[k] = 0; own[k] = 0; // nowhere to go
     }
@@ -574,6 +587,7 @@
     }
     var skipEnt = function (e) { return e.type === 'point' || e.type === 'joint' || e.type === 'text' || e.type === 'dim' || e.type === 'hatch' || e.type === 'elec'; };
     function rasterWalls() { // the drawing's shapes are walls; shapes on moving rigid bodies are re-drawn every step
+        fitting = true;
         for (var i = 0; i < N; i++) if (ty[i] === 1) { ty[i] = 0; gm[i] = 1; wB[i] = 0; }
         bodiesL = [];
         var PH = A.physics, byBody = new Map();
@@ -594,7 +608,7 @@
         });
         if (!edgesOpen()) { for (var x = 0; x < W; x++) for (var y = 0; y < H; y++) if (x === 0 || y === 0 || x === W - 1 || y === H - 1) { ty[x + y * W] = 1; gm[x + y * W] = 0; } }
         else if (A.physics && A.physics.world().ground) { for (var x2 = 0; x2 < W; x2++) { ty[x2 + (H - 1) * W] = 1; gm[x2 + (H - 1) * W] = 0; } } // the ground
-        moveBodyWalls();
+        moveBodyWalls(); fitting = false;
         findValves();
         coarseWalls();
     }
@@ -619,7 +633,7 @@
                 // room: how far the piston must go to the end wall for a full turn, and how far it can
                 var crank = Math.hypot(c2.x - c1.x, c2.y - c1.y), len = Math.hypot(c3.x - c2.x, c3.y - c2.y), ahead = across ? (c3.x - c1.x) * s : -(c3.y - c1.y) * s, off1 = across ? c3.y - c1.y : c3.x - c1.x, reach = ahead > 0 ? Math.sqrt(Math.max(0, (len + crank) * (len + crank) - off1 * off1)) : -Math.sqrt(Math.max(0, (len - crank) * (len - crank) - off1 * off1));
                 var short1 = reach - ahead - ((head - from) * s - 1) * cs, tight = len < crank + Math.abs(off1);
-                if (PS.onEngine && (short1 > cs * 0.6 || tight) && !tooShort) { tooShort = true; PS.onEngine(tight ? null : short1 + cs); }
+                if (PS.onEngine && (short1 > cs * 0.6 || tight) && !tooShort) { tooShort = true; PS.onEngine(tight ? null : short1 + cs, tight ? null : { body: L.body, dx: across ? -s * (short1 + cs * 1.5) : 0, dy: across ? 0 : s * (short1 + cs * 1.5) }); }
                 L.valve = { L: L, wheel: wheel, s: s, across: across, a1: a1, a2: a2, head: head, port: port, at: at, out: false, shut: false, still: 0, turn: 0, gap0: -short1 / cs, stroke: Math.max(1, 2 * crank / cs) }; valves.push(L.valve);
             });
         });
@@ -627,14 +641,22 @@
     function eachInside(v, fn) { // the cells between the piston and the end of the cylinder
         for (var a = v.a1; a <= v.a2; a++) for (var c = v.head - v.s; c >= 0 && c < (v.across ? W : H); c -= v.s) { var i = v.at(a, c); if (wB[i] > 0) break; if (ty[i] !== 1) fn(i); }
     }
+    var wetAt = -99, wetYes = false;
+    function boiler() { // is there water in this drawing? Then pressure in the boiler is enough to start the engine, also while it is still mostly hot air
+        if (Math.abs(frameN - wetAt) < 30) return wetYes; wetAt = frameN; var w = IDX.water; wetYes = false; if (w > 1) for (var i = 0; i < N; i++) if (ty[i] === w) { wetYes = true; break; } return wetYes;
+    }
     function runValves(dt) {
         valves.forEach(function (v) {
             var b = v.L.body, q1 = b.getLinearVelocity(), speed = -(v.across ? q1.x : -q1.y) * v.s, w = v.wheel.getAngularVelocity(), wet = 0, was = v.out; v.speed = speed; // speed: away from the end of the cylinder
-            if (!v.steam) { v.port.forEach(function (i) { var r = reg[i]; if (r >= 0 && !rOpen[r] && rGv[r] > 0.05 * rN[r]) wet++; }); if (!wet) return; v.steam = true; if (b.setLinearDamping) b.setLinearDamping(0.4); } // other engines (gas, explosions) are left alone
-            if (speed < -0.4) v.out = true; else if (speed > 0.4 || !v.out) v.out = false;
-            if (Math.abs(w) > 0.3) { v.turn = w > 0 ? 1 : -1; v.still = 0; } else v.still += dt;
+            if (!v.steam) { v.port.forEach(function (i) { var r = reg[i]; if (r >= 0 && !rOpen[r] && (rGv[r] > 0.05 * rN[r] || (PC[i] > 1.5 && boiler()))) wet++; }); if (!wet) return; v.steam = true; if (b.setLinearDamping) b.setLinearDamping(0.4); } // other engines (gas, explosions) are left alone
             var gap = -1; for (var c5 = v.head - v.s; c5 >= 0 && c5 < (v.across ? W : H); c5 -= v.s) { gap++; if (wB[v.at((v.a1 + v.a2) >> 1, c5)] > 0) break; }
-            var before = v.shut; v.shut = v.out || (Math.abs(w) > 2 && (gap - v.gap0) / v.stroke > 0.4); // the pipe is shut after 40% of the stroke: the steam in the cylinder goes on pushing while it expands
+            // like the valve gear of a real engine it goes by where the piston is: at the far end the steam is let out, or its pressure would hold the piston there for ever. Near the pipe fresh steam comes in
+            var pos = (gap - v.gap0) / v.stroke, turned = v.wheel.getAngle(); if (pos > 0.94) v.out = true; else if (pos < 0.06 || gap <= 1) v.out = false; else if (speed < -0.4) v.out = true; else if (speed > 0.4 || !v.out) v.out = false;
+            if (v.mark == null || Math.abs(turned - v.mark) > 0.4) { if (v.mark != null) v.turn = turned > v.mark ? 1 : -1; v.mark = turned; v.still = 0; } else v.still += dt; // rocking on the spot is standing still
+            v.ready = 0; v.port.forEach(function (i) { var o = i + (v.across ? v.s : v.s * W); if (ty[o] !== 1) v.ready = Math.max(v.ready, PC[o]); }); // the pressure waiting behind the valve
+            // a boiler with no pressure left would suck the piston in: shut it off and let air into the cylinder until there is pressure again
+            if (v.ready > 0) { if (v.ready < 1.03) v.low = true; else if (v.low && v.ready > 1.3) { v.low = false; v.out = pos > 0.94; } } if (v.low) v.out = true;
+            var before = v.shut; v.shut = v.out || (Math.abs(w) > 2 && pos > 0.4); // the pipe is shut after 40% of the stroke: the steam in the cylinder goes on pushing while it expands
             if (before && !v.shut) { v.port.forEach(function (i) { if (wB[i] === -5) { ty[i] = 0; wB[i] = 0; gm[i] = 1; gv[i] = 0; ox[i] = 0; T[i] = 373; q[i] = 0; } }); newGrid = true; }
             if (v.out !== was) {
                 if (v.out) { var o = v.at((v.a1 + v.a2) >> 1, v.head - v.s * 2), n = load > 1 ? 10 : 24, c0 = SPA[spIndex('steam')].col, ox1 = v.across ? o % W : v.a2, oy1 = v.across ? v.a1 - 2 : (o / W) | 0; // a puff of used steam
@@ -1126,7 +1148,7 @@
             var b = L.body, c = b.getWorldCenter(), F = { x: L.S.x, y: L.S.y, t: L.S.t }, sz = Math.hypot(F.x, F.y), most = 250 * (L.pull || (L.pull = train(L.body)));
             if (L.valve && L.valve.steam) { // the governor: less steam when the wheel is fast enough. And a hand on the wheel when it stands still at the end of a stroke
                 var v = L.valve, w = v.wheel.getAngularVelocity(); most *= 0.35 * clamp(1.4 - Math.abs(w) / 7, 0, 1);
-                if (v.still > 0.8 && sz > 1) v.wheel.applyTorque((v.turn || 1) * v.wheel.getInertia() * 3, true);
+                if (v.still > 0.8 && !v.low && (sz > 1 || (v.out && v.ready > 1.04))) v.wheel.applyTorque((v.turn || 1) * v.wheel.getInertia() * Math.min(14, 3 + v.still * 3), true);
             }
             if (sz > most) { var k = most / sz; F.x *= k; F.y *= k; F.t *= k; } // a drawing's parts weigh little: more push than this would only tear the pins out
             b.applyForceToCenter(pl.Vec2(F.x, F.y), true);
@@ -1392,7 +1414,7 @@
     PS._air = function () { return { noAir: noAir, airFire: airFire, choked: choked, rOx: rOx.slice(0, 6), open: aOpen.slice(0, 6), ox: ox, areg: areg }; };
     PS._tick = function (h) { rest(); applyBrush(h); step(h); PS.time += h; PS.heatTime += h * HW; frameN++; }; // one step by hand, for tests
     PS._parts = function (dt) { var a = performance.now(); thermo(dt); var b = performance.now(); regions(); var c = performance.now(); air(dt); var d = performance.now(); bodyForces(); return [b - a, c - b, d - c, performance.now() - d]; };
-    PS._dbg = function () { return { ty: ty, T: T, vx: vx, vy: vy, cellOf: cellOf, SPA: SPA, KEYS: KEYS }; };
+    PS._dbg = function () { return { ty: ty, T: T, vx: vx, vy: vy, cellOf: cellOf, SPA: SPA, KEYS: KEYS, wB: wB, PC: PC, reg: reg, gv: gv, gm: gm, valves: valves, bodies: bodiesL }; };
     PS.maxT = function () { var m = 0; if (!T) return 0; for (var i = 0; i < N; i++) if (ty[i] > 1 && T[i] > m) m = T[i]; return m; };
     PS.maxP = function () { var m = 0; if (!AP) return 0; for (var i = 0; i < AP.length; i++) m = Math.max(m, Math.abs(AP[i])); if (PC) for (var k = 0; k < N; k++) if (ty[k] !== 1) m = Math.max(m, Math.abs(PC[k] - 1)); return m; };
     PS.bodyForce = function () { return bodiesL.map(function (L) { return { F: L.F, n: L.n }; }); };

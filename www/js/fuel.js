@@ -276,7 +276,20 @@
     };
     PS.onChoke = function (p) { jet.shut = p ? { x: p.x, y: p.y, at: PS.airNear(p, 6) } : null; A.toast('The fire went out: it used up the air, and no fresh air gets in. Leave an opening to the outside, like a chimney.', 'warn'); };
     var engineNote = '';
-    PS.onEngine = function (more) { if (more != null) { var u1 = A.units.imperial() ? 25.4 : 10; more = Math.ceil(more / u1) * u1; } engineNote = more == null ? 'The rod is too short for this wheel to go all the way round. Make it longer, or put its pin closer to the middle of the wheel.' : 'The wheel can\u2019t go all the way round: the piston hits the end of the cylinder. Make the cylinder ' + E.len(more, 0) + (A.units.feet() ? '' : ' ' + A.units.unit()) + ' longer there, or put the rod\u2019s pin closer to the middle of the wheel.'; A.toast(engineNote, 'warn'); };
+    // Too little room for a full turn: offer to move the piston, rod and wheel together, away from the end of the cylinder
+    var asked = {};
+    function makeRoom(fix) {
+        var ids = {}, first = fix.body, moves = {}, J = A.doc.ents.filter(function (e) { return e.type === 'joint'; }), more = true, bodyOf = function (id) { var e = id != null && A.byId(id); return e ? P.bodyOf(e) : null; };
+        var take = function (b) { A.doc.ents.forEach(function (e) { if (P.bodyOf(e) === b) ids[e.id] = 1; }); }, have = [first]; take(first);
+        while (more) { more = false; J.forEach(function (j) { var a = bodyOf(j.a), b = bodyOf(j.b), A1 = have.indexOf(a) >= 0, B1 = have.indexOf(b) >= 0; if (A1 || B1) moves[j.id] = 1; if (A1 !== B1) { var o = A1 ? b : a; if (o && o.isDynamic()) { have.push(o); take(o); more = true; } } }); }
+        var lit = LIT, up = A.units.imperial() ? 25.4 : 10, round = function (v) { return Math.sign(v) * Math.ceil(Math.abs(v) / up) * up; }, m = G.mat.translate(round(fix.dx), round(fix.dy)); if (PS.active) PS.stop(); if (P.active) P.stop();
+        A.snapshot(); A.doc.ents.forEach(function (e) { if (ids[e.id] || moves[e.id]) E.transform(e, m); }); A.changed();
+        A.toast('Moved. Now the wheel can go all the way round' + (lit ? '. Light the fire again' : '')); setTimeout(function () { A.run(lit ? 'FUELMATCH' : 'PARTSIM'); }, 60);
+    }
+    PS.onEngine = function (more, fix) {
+        if (fix && !asked[A.doc.uid]) { asked[A.doc.uid] = true; setTimeout(function () {
+            A.ui.choiceDialog('This engine can\u2019t make a full turn', 'The piston hits the end of the cylinder before the wheel gets round, so it can only rock back and forth. I can move the piston, rod and wheel ' + E.len(Math.max(Math.abs(fix.dx), Math.abs(fix.dy)), 0) + (A.units.feet() ? '' : ' ' + A.units.unit()) + ' away from that end. Undo puts them back.', [{ label: 'Run it like this', value: false }, { label: 'Make room and restart', value: true, primary: true }]).then(function (yes) { if (yes) makeRoom(fix); });
+        }, 0); return; } if (more != null) { var u1 = A.units.imperial() ? 25.4 : 10; more = Math.ceil(more / u1) * u1; } engineNote = more == null ? 'The rod is too short for this wheel to go all the way round. Make it longer, or put its pin closer to the middle of the wheel.' : 'The wheel can\u2019t go all the way round: the piston hits the end of the cylinder. Make the cylinder ' + E.len(more, 0) + (A.units.feet() ? '' : ' ' + A.units.unit()) + ' longer there, or put the rod\u2019s pin closer to the middle of the wheel.'; A.toast(engineNote, 'warn'); };
     PS.onPinch = function () { if (!jet.stroke) return; jet.stroke = false; if (jet.feed) return; if (performance.now() - jet.put < 350 && !PS.flames()) { A.doc.undo.pop(); PS.reloadGrains(); } else if (!PS.flames()) commit(); }; // a second finger so soon means zoom, not pour
     PS.onUp = function () { if (jet.stroke) { jet.stroke = false; if (jet.feed) return; jet.fire = PS.flames(); if (!jet.fire) commit(); } };
     PS.onTick = function () { // twice a second: the amounts, and when all is quiet the drawing keeps what is there
