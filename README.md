@@ -104,6 +104,11 @@ Built from the document "Exotic, Hypermatter & Antimatter Physics Specification"
 - `tier` in a model says whether it is real or theoretical, and shows as Status in Properties. Stable strange matter and negative mass are theory.
 - Hypermatter plays in slow motion (`exoTime` in the physics world: real seconds for each second of Play). Trap storage and fuel follow the nuclear clock.
 
+## How steam streams (`steamFlow` in `particles.js`)
+- A closed space has one pressure (it evens out at the speed of sound). What boiling, a moving piston and heating add or take away in some cells has to travel through the space: `F = -grad(phi)`, `div F = surplus`, solved on the cells with conjugate gradients and exact 4 by 4 blocks. Mass is kept, and steam goes faster where a pipe is narrow.
+- The stream carries vapour and heat (from high to low phi, so any speed is stable). Steam cells in a closed space don't float on their own. Streaming steam cools on its pipe walls in real time, whatever the Heat setting.
+- Steam is drawn as a glow (`drawMist`), not as cells: its color is its pressure (`prCol`: blue about 1 atm, white 4, gold 10, red 25 and up), its strength is its share of the gas, and light streaks follow the stream. Loose puffs are soft blobs that spread and fade (`drawFree`). Heat map shows cells again. `PS.steamAt(point)` gives the speed in m/s. Steam that is open to the air still rises as puffs.
+
 ## Engines with steam on both sides, and linkages that can't turn
 - `findValves` in `particles.js` also finds a cylinder with a steam port near each end (`sidePort`) under a steam chest. The two ends take turns: one gets steam while the other lets it out. The slide valve, rods, rocker and wheel don't block or feel the gas (`ghost`), only the piston does. A piston drawn with glued lines counts as solid (`solid`).
 - `www/js/linkage.js`: `check` finds a rocker on a loose pivot disc and a crank pin the rocker can't follow (four-bar rule), and offers to mend both when Play is pressed (one undo step). `guided` pistons, led by a slider and crank with a free stroke, skip contacts with the cylinder. A steam chest that is closed or open to the air gives a message.

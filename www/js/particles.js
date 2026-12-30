@@ -696,7 +696,7 @@
             if (before && !v.shut) { v.port.forEach(function (i) { if (wB[i] === -5) { ty[i] = 0; wB[i] = 0; gm[i] = 1; gv[i] = 0; ox[i] = 0; T[i] = 373; q[i] = 0; } }); newGrid = true; }
             if (v.out !== was) {
                 if (v.out) { var o = v.at((v.a1 + v.a2) >> 1, v.head - v.s * 2), n = load > 1 ? 10 : 24, c0 = SPA[spIndex('steam')].col, ox1 = v.across ? o % W : v.a2, oy1 = v.across ? v.a1 - 2 : (o / W) | 0; // a puff of used steam
-                    for (var p = 0; p < n && PC[o] > 1.05 && free.length < FREE; p++) free.push({ x: B.x1 + (ox1 + (Math.random() - 0.5) * 3) * cs, y: B.y2 - (oy1 - Math.random() * 3) * cs, vx: (Math.random() - 0.5) * 16 * cs, vy: (22 + Math.random() * 26) * cs, t: 0, L: 1 + Math.random() * 1.6, s: cs * 1.3, c: c0, a: 0.6, g: 0, gas: true, w: Math.random() * TAU }); }
+                    for (var p = 0; p < n && PC[o] > 1.05 && free.length < FREE; p++) free.push({ x: B.x1 + (ox1 + (Math.random() - 0.5) * 3) * cs, y: B.y2 - (oy1 - Math.random() * 3) * cs, vx: (Math.random() - 0.5) * 16 * cs, vy: (22 + Math.random() * 26) * cs, t: 0, L: 1 + Math.random() * 1.6, s: cs * 1.3, c: c0, a: 0.6, g: 0, gas: true, st: 1.5, w: Math.random() * TAU }); }
                 newGrid = true;
             }
             if (v.shut) plug(v);
@@ -852,7 +852,7 @@
     function edgesOpen() { return soloNow || (A.settings.pEdges || 'open') === 'open'; } // poured fuel is never in a closed box
     function letGo(i, x, y) {
         var P = SPA[ty[i]], gas = P.ph >= 3; if (free.length < (load > 1 ? 1500 : FREE)) { var m = own[i] ? MODS[own[i] - 1] : null, c = m && m.c0 ? hex(m.c0) : own[i] && srcCol[own[i]] ? srcCol[own[i]] : P.col, L = P.ph === 4 ? Math.max(0.15, life[i]) : gas ? (load > 1 ? 2.5 + Math.random() * 2.5 : 5 + Math.random() * 5) : 6, up = P.rho < 1.204;
-            free.push({ x: B.x1 + (x + 0.5) * cs, y: B.y2 - (y + 0.5) * cs, vx: clamp(vx[i], -6, 6) * cs, vy: gas && up ? rise * (0.75 + Math.random() * 0.5) * cs : -vy[i] * cs, t: 0, L: L, s: cs, c: c, a: P.ph === 4 ? 0.9 : P.alpha, g: gas ? (up ? 0 : -2) : -(A.physics ? A.physics.world().gravity : 9.81) / mPer, gas: gas, w: Math.random() * TAU }); }
+            free.push({ x: B.x1 + (x + 0.5) * cs, y: B.y2 - (y + 0.5) * cs, vx: clamp(vx[i], -6, 6) * cs, vy: gas && up ? rise * (0.75 + Math.random() * 0.5) * cs : -vy[i] * cs, t: 0, L: L, s: cs, c: c, a: P.ph === 4 ? 0.9 : P.alpha, g: gas ? (up ? 0 : -2) : -(A.physics ? A.physics.world().gravity : 9.81) / mPer, gas: gas, st: ty[i] === IDX.steam && c === P.col ? 1 : 0, w: Math.random() * TAU }); }
         ty[i] = 0; own[i] = 0; if (gas) { gm[i] = 293.15 / Math.max(50, T[i]); gv[i] = 0; }
     }
     function drift(dt) {
@@ -860,10 +860,14 @@
         for (var k = 0; k < free.length; k++) { var f = free[k]; f.t += dt; if (f.t >= f.L) continue; f.vy += f.g * f.s * dt; if (f.gas) { f.vx += (Math.sin(f.t * 1.7 + f.w) * 5 * f.s - f.vx) * dt; f.vy *= 1 - 0.12 * dt; } f.x += f.vx * dt; f.y += f.vy * dt; if (f.y < floor) { if (!f.gas) continue; f.y = floor; f.vy = 0; } free[n++] = f; }
         free.length = n;
     }
+    var blob = null; function puff() { if (blob) return blob; blob = document.createElement('canvas'); blob.width = blob.height = 64; var x = blob.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(170,210,255,1)'); g.addColorStop(0.4, 'rgba(130,185,255,.5)'); g.addColorStop(1, 'rgba(90,150,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return blob; }
+    function plain(o) { if (!o) return true; if (srcCol[o]) return false; var m = MODS[o - 1]; for (var k in m) if (k !== 'life' && k !== 'lifeRand' && m[k]) return false; return true; } // steam that nobody gave a color or a push of its own
     function drawFree(c) {
         if (!free.length) return; var z = A.doc.view.scale, sets = {}, n, key; c.save();
-        for (n = 0; n < free.length; n++) { var f = free[n], p = A.w2s(f), w = Math.max(1, f.s * z), k = Math.ceil((f.gas ? 1 - f.t / f.L : 1) * f.a * 10); if (k < 1 || p.x < -w || p.y < -w || p.x > A.cw + w || p.y > A.ch + w) continue; key = f.c + '/' + k; (sets[key] || (sets[key] = { c: f.c, a: k / 10, p: [] })).p.push(p.x - w / 2, p.y - w / 2, w); }
-        for (key in sets) { var q = sets[key]; c.globalAlpha = q.a; c.fillStyle = 'rgb(' + (q.c[0] | 0) + ',' + (q.c[1] | 0) + ',' + (q.c[2] | 0) + ')'; c.beginPath(); for (n = 0; n < q.p.length; n += 3) c.rect(q.p[n], q.p[n + 1], q.p[n + 2], q.p[n + 2]); c.fill(); } c.restore();
+        for (n = 0; n < free.length; n++) { var f = free[n]; if (f.st) continue; var p = A.w2s(f), w = Math.max(1, f.s * z), k = Math.ceil((f.gas ? 1 - f.t / f.L : 1) * f.a * 10); if (k < 1 || p.x < -w || p.y < -w || p.x > A.cw + w || p.y > A.ch + w) continue; key = f.c + '/' + k; (sets[key] || (sets[key] = { c: f.c, a: k / 10, p: [] })).p.push(p.x - w / 2, p.y - w / 2, w); }
+        for (key in sets) { var q = sets[key]; c.globalAlpha = q.a; c.fillStyle = 'rgb(' + (q.c[0] | 0) + ',' + (q.c[1] | 0) + ',' + (q.c[2] | 0) + ')'; c.beginPath(); for (n = 0; n < q.p.length; n += 3) c.rect(q.p[n], q.p[n + 1], q.p[n + 2], q.p[n + 2]); c.fill(); }
+        c.globalCompositeOperation = 'lighter'; for (n = 0; n < free.length; n++) { var u = free[n]; if (!u.st) continue; var at = A.w2s(u), age = u.t / u.L, d = u.s * z * (4 + 9 * age); if (at.x < -d || at.y < -d || at.x > A.cw + d || at.y > A.ch + d) continue; c.globalAlpha = 0.11 * u.st * (1 - age); c.drawImage(puff(), at.x - d / 2, at.y - d / 2, d, d); } // puffs of steam spread out and fade
+        c.restore();
     }
     PS.free = function () { return [free.length, +rise.toFixed(1)]; };
     // ---------- one step ----------
@@ -879,7 +883,7 @@
                 var x = dirL ? xa + xi : xb - xi, i = x + y * W, t = ty[i];
                 if (t < 2 || st[i] === stamp) continue;
                 var P = SPA[t], ph = P.ph;
-                if (ph === 0) continue;
+                if (ph === 0 || (t === IDX.steam && FL && FL.on[i] && plain(own[i]))) continue; // steam in a closed space goes with the stream (steamFlow)
                 if (ph <= 2 && !own[i] && !(life[i] > 0) && x > 0 && y > 0 && x + 1 < W && y + 1 < H) { // deep inside its own kind: nowhere to go, so nothing to work out
                     var uD = ty[i + W], uU = ty[i - W], uL = ty[i - 1], uR = ty[i + 1], uA = ty[i + W - 1], uB = ty[i + W + 1];
                     if ((uD === t || uD === 1) && (uU === t || uU === 1) && (uL === t || uL === 1) && (uR === t || uR === 1) && (uA === t || uA === 1) && (uB === t || uB === 1)) { vx[i] = 0; vy[i] = 0; continue; }
@@ -934,7 +938,7 @@
         drift(dt);
         thermo(dt);
         if (load < 2 || frameN % 2) air(dt);
-        regions();
+        regions(); streaks(dt);
         if (noAir || airFire) { if (airFire) { choked = 0; airTold = false; } else if (++choked > 40 && !airTold && !PS.match) { airTold = true; if (PS.onChoke) PS.onChoke({ x: B.x1 + (dryAt % W + 0.5) * cs, y: B.y2 - (((dryAt / W) | 0) + 0.5) * cs }); } if (frameN - airAt > 9 || airAt > frameN || !airAt) { airAt = frameN || 1; airPockets(); } } noAir = airFire = 0;
         bodyForces();
     }
@@ -1007,7 +1011,7 @@
                 var j = d ? (y + 1 < H ? i + W : -1) : (x + 1 < W ? i + 1 : -1); if (j < 0) continue;
                 var dT = T[j] - T[i]; if (dT < 0.01 && dT > -0.01) continue;
                 var tj = ty[j], gj = GF[tj], kj = KT[tj], fj = PHA[tj] === 4, G = 2 * ki * kj / (ki + kj) * hM; // conduction through the shared face
-                if (gi !== gj) { var hh = fi || fj ? hFire : hGas; if (hh > G) G = hh; } // gas ↔ surface: convection (flames also radiate)
+                if (gi !== gj) { var hh = fi || fj ? hFire : hGas; if (hh > G) G = hh; if (HW > 1 && FL && FL.any && (ti === 1 ? FL.on[j] : tj === 1 && FL.on[i])) G /= HW; } // steam streams through its pipes in real time, so it also cools on their walls in real time // gas ↔ surface: convection (flames also radiate)
                 else if (gi) { var h2 = fi || fj ? hFire : hGas * 0.5; if (h2 > G) G = h2; }
                 else if (PHA[ti] === 2 !== (PHA[tj] === 2)) { var lq = PHA[ti] === 2, hot = lq ? T[j] : T[i], bp = SPA[lq ? ti : tj].s.boil, h3 = bp && hot > bp + 4 ? hBoil : hLiq; if (h3 > G) G = h3; } // a liquid stirs itself against a warm wall, and much more when it boils there
                 else if (d === 0 && ti === tj && PHA[ti] === 2) G = Math.max(G, (SPA[ti].s.visc ? 2000 : 40000) * s2); // warm water rises, and what it pushes aside mixes the pot sideways
@@ -1028,7 +1032,7 @@
                 var jx = x + 1 < W ? i + 1 : i - 1;
                 if (GF[ty[jx]] && gm[jx] > 0) { var fx = 0.08 * (gv[i] / gm[i] - gv[jx] / gm[jx]) * Math.min(gm[i], gm[jx]); if (fx > gv[i]) fx = gv[i]; if (fx < -gv[jx]) fx = -gv[jx]; gv[i] -= fx; gv[jx] += fx; }
                 var jy = y > 0 ? i - W : -1;
-                if (jy >= 0 && GF[ty[jy]] && gm[jy] > 0) { var fy = 0.08 * (gv[i] / gm[i] - gv[jy] / gm[jy]) * Math.min(gm[i], gm[jy]) + 0.02 * gv[i]; if (fy > gv[i]) fy = gv[i]; if (fy < -gv[jy]) fy = -gv[jy]; gv[i] -= fy; gv[jy] += fy; }
+                if (jy >= 0 && GF[ty[jy]] && gm[jy] > 0) { var fy = 0.08 * (gv[i] / gm[i] - gv[jy] / gm[jy]) * Math.min(gm[i], gm[jy]) + 0.02 * gv[i] * (1 - gv[jy] / gm[jy]); if (fy > gv[i]) fy = gv[i]; if (fy < -gv[jy]) fy = -gv[jy]; gv[i] -= fy; gv[jy] += fy; }
             }
         }
     }
@@ -1133,6 +1137,7 @@
             while (sb) { c1 = stack[--sb]; var xb = c1 % W; if (xb > 0 && pass1(d1 = c1 - 1)) { free1[d1] = 1; stack[sb++] = d1; } if (xb + 1 < W && pass1(d1 = c1 + 1)) { free1[d1] = 1; stack[sb++] = d1; } if (c1 >= W && pass1(d1 = c1 - W)) { free1[d1] = 1; stack[sb++] = d1; } if (c1 + W < N && pass1(d1 = c1 + W)) { free1[d1] = 1; stack[sb++] = d1; } }
             for (c1 = 0; c1 < N; c1++) if (free1[c1] && reg[c1] >= 0 && !rOpen[reg[c1]] && rCells[reg[c1]] < 60 && pr[reg[c1]] > 1.02) pr[reg[c1]] = 1.02;
         }
+        steamFlow(nr, pr);
         // every cell of a pocket at that pressure (ideal gas: n = pV/RT); vapour keeps its share
         for (var i2 = 0; i2 < N; i2++) {
             var rr = reg[i2]; if (rr < 0) continue;
@@ -1154,6 +1159,82 @@
         for (var w = W; w < N - W; w++) if (ty[w] === 1 && (isOpen(w - 1) || isOpen(w + 1) || isOpen(w - W) || isOpen(w + W))) reg[w] = -2;
     }
     // ---------- gas pressure and the weight of particles push rigid bodies (Physics tab sim) ----------
+    // ---------- how steam streams through boilers, pipes and cylinders ----------
+    // Pressure evens out at the speed of sound, far faster than a frame, so one closed space has one pressure. What is left is the stream: boiling, a moving piston and
+    // heating put too much gas in some cells and too little in others, and that difference has to travel through the space. The flow that does it with the least effort is
+    // F = -grad(phi), with div F = the surplus (a Poisson equation on the cells). So nothing is lost, and the same steam goes faster where a pipe is narrow.
+    // Solved with conjugate gradients; blocks of cells are solved exactly first, so that far ends of long pipes know of each other at once.
+    var FL = null, FA = 0, tracers = [];
+    function steamFlow(nr, pr) {
+        if (!FL || FL.N !== N) { var f32 = function () { return new Float32Array(N); }, f64 = function () { return new Float64Array(N); }; FL = { N: N, on: new Uint8Array(N), phi: f32(), u: f32(), v: f32(), li: new Int32Array(N), at: new Int32Array(N), co: new Int32Array(N), b: f64(), res: f64(), z: f64(), d: f64(), q: f64(), m: f32(), deg: f64(), rt: new Int32Array(N), dn: new Int32Array(N), cp: new Int32Array(N), n: 0, its: 0, any: false }; FA = frameN - 1; tracers = []; }
+        var t0 = performance.now(), F = FL, li = F.li, at = F.at, phi = F.phi, res = F.res, z = F.z, d = F.d, Q = F.q, deg = F.deg, co = F.co, m = F.m, n = 0, i, k, r, gap = clamp(frameN - FA, 1, 8); FA = frameN;
+        var use = [], any = false; for (r = 0; r < nr; r++) { use[r] = !rOpen[r] && rCells[r] >= 60 && rGv[r] > 0.004 * rN[r]; if (use[r]) any = true; }
+        if (!any) { if (F.any) { F.on.fill(0); F.u.fill(0); F.v.fill(0); phi.fill(0); F.any = false; } F.n = 0; return; }
+        F.any = true;
+        for (i = 0; i < N; i++) { r = reg[i]; if (r >= 0 && use[r]) { F.on[i] = 1; at[i] = n; li[n++] = i; } else { at[i] = -1; if (F.on[i]) { F.on[i] = 0; F.u[i] = F.v[i] = phi[i] = 0; } } }
+        F.n = n; var sum = new Float64Array(nr);
+        for (k = 0; k < n; k++) { i = li[k]; m[k] = Math.max(1e-6, gm[i]); F.b[k] = gm[i] - pr[reg[i]] * 293.15 / Math.max(50, T[i]); sum[reg[i]] += F.b[k]; }
+        for (k = 0; k < n; k++) F.b[k] -= sum[reg[li[k]]] / rCells[reg[li[k]]];
+        // blocks of 4 by 4 cells (only cells that touch inside the block belong together)
+        var K = 0, BL = 4, e, a, b, x, y, st1; co.fill(-1, 0, n);
+        for (k = 0; k < n; k++) {
+            if (co[k] >= 0) continue; i = li[k]; var bx = ((i % W) / BL) | 0, by = (((i / W) | 0) / BL) | 0; st1 = [k]; co[k] = K;
+            while (st1.length) { a = li[st1.pop()]; for (e = 0; e < 4; e++) { x = a % W + DX[e]; y = ((a / W) | 0) + DY[e]; if (x < 0 || y < 0 || x >= W || y >= H || ((x / BL) | 0) !== bx || ((y / BL) | 0) !== by) continue; b = at[x + y * W]; if (b >= 0 && co[b] < 0) { co[b] = K; st1.push(b); } } } K++;
+        }
+        var nb = []; for (k = 0; k < K; k++) nb.push(new Map());
+        for (k = 0; k < n; k++) { i = li[k]; deg[k] = 0; }
+        var rt = F.rt, dn = F.dn, cp = F.cp; for (k = 0; k < n; k++) { i = li[k]; for (e = 0; e < 2; e++) { b = e ? (i + W < N ? at[i + W] : -1) : (i % W + 1 < W ? at[i + 1] : -1); if (e) dn[k] = b; else rt[k] = b; if (b < 0) continue; deg[k]++; deg[b]++; if (co[b] !== co[k]) { nb[co[k]].set(co[b], (nb[co[k]].get(co[b]) || 0) + 1); nb[co[b]].set(co[k], (nb[co[b]].get(co[k]) || 0) + 1); } } }
+        // the blocks in the order of their distance, so that the matrix is a narrow band, and its Cholesky factor
+        var ord = [], pos = new Int32Array(K).fill(-1); for (k = 0; k < K; k++) if (pos[k] < 0) { pos[k] = ord.length; ord.push(k); for (var h = ord.length - 1; h < ord.length; h++) nb[ord[h]].forEach(function (w, o) { if (pos[o] < 0) { pos[o] = ord.length; ord.push(o); } }); }
+        var rows = [], from = []; for (k = 0; k < K; k++) { var lo = k, dg = 1e-4; nb[ord[k]].forEach(function (w, o) { dg += w; if (pos[o] < lo) lo = pos[o]; }); var row = new Float64Array(k - lo + 1); row[k - lo] = dg; nb[ord[k]].forEach(function (w, o) { if (pos[o] < k) row[pos[o] - lo] = -w; }); from.push(lo); rows.push(row);
+            for (var j = lo; j <= k; j++) { var rj = rows[j], lj = from[j], t = row[j - lo]; for (var g = Math.max(lo, lj); g < j; g++) t -= row[g - lo] * rj[g - lj]; row[j - lo] = j < k ? t / rj[j - lj] : Math.sqrt(Math.max(t, 1e-9)); } }
+        var cs1 = new Float64Array(K); for (k = 0; k < n; k++) { cp[k] = pos[co[k]]; deg[k] = deg[k] ? 1 / deg[k] : 0; }
+        function pre() { // z = a good guess of the answer for what is left (res)
+            cs1.fill(0); for (k = 0; k < n; k++) cs1[cp[k]] += res[k]; var g, o, w0;
+            for (k = 0; k < K; k++) { w0 = cs1[k]; o = rows[k]; for (g = from[k]; g < k; g++) w0 -= o[g - from[k]] * cs1[g]; cs1[k] = w0 / o[k - from[k]]; }
+            for (k = K - 1; k >= 0; k--) { o = rows[k]; w0 = cs1[k] /= o[k - from[k]]; for (g = from[k]; g < k; g++) cs1[g] -= o[g - from[k]] * w0; }
+            for (k = 0; k < n; k++) z[k] = cs1[cp[k]] + res[k] * deg[k];
+        }
+        function mul(v, out) { out.fill(0, 0, n); for (var a1 = 0; a1 < n; a1++) { var c = v[a1], o = rt[a1], f = 0, g; if (o >= 0) { g = c - v[o]; f += g; out[o] -= g; } if ((o = dn[a1]) >= 0) { g = c - v[o]; f += g; out[o] -= g; } out[a1] += f; } }
+        for (k = 0; k < n; k++) z[k] = phi[li[k]]; mul(z, Q); var bb0 = 0, rz = 0, rr = 0, r1 = 0; for (k = 0; k < n; k++) { res[k] = F.b[k] - Q[k]; bb0 += F.b[k] * F.b[k]; r1 += res[k] * res[k]; }
+        if (r1 > bb0) for (k = 0; k < n; k++) { z[k] = 0; res[k] = F.b[k]; } var ph = F.ph && F.ph.length >= n ? F.ph : (F.ph = new Float64Array(N)); for (k = 0; k < n; k++) ph[k] = z[k];
+        pre(); for (k = 0; k < n; k++) { d[k] = z[k]; rz += res[k] * z[k]; }
+        var most = load > 1 ? 16 : 24, it = 0; for (; it < most && rz > 0; it++) {
+            mul(d, Q); var dq = 0; for (k = 0; k < n; k++) dq += d[k] * Q[k]; if (!(dq > 0)) break; var al = rz / dq; rr = 0; for (k = 0; k < n; k++) { ph[k] += al * d[k]; res[k] -= al * Q[k]; rr += res[k] * res[k]; }
+            if (rr < 1e-3 * bb0) break; pre(); var r2 = 0; for (k = 0; k < n; k++) r2 += res[k] * z[k]; var be = r2 / rz; rz = r2; for (k = 0; k < n; k++) d[k] = z[k] + be * d[k];
+        }
+        F.its = it; F.err = bb0 > 0 ? Math.sqrt(rr / bb0) : 0;
+        // the stream takes vapour and heat along. Going from high phi to low phi every cell knows what flows into it, so any speed works
+        var min = 1e30, max = -1e30; for (k = 0; k < n; k++) { if (ph[k] < min) min = ph[k]; if (ph[k] > max) max = ph[k]; } var NB = 4096, sc = (NB - 1) / Math.max(max - min, 1e-12), cnt = new Int32Array(NB + 1), so = F.so && F.so.length === N ? F.so : (F.so = new Int32Array(N));
+        for (k = 0; k < n; k++) cnt[(((max - ph[k]) * sc) | 0) + 1]++; for (k = 0; k < NB; k++) cnt[k + 1] += cnt[k]; for (k = 0; k < n; k++) so[cnt[((max - ph[k]) * sc) | 0]++] = k;
+        for (k = 0; k < n; k++) z[k] = clamp(gv[li[k]] / m[k], 0, 1);
+        var rate = 60 / gap, sm = 0.35;
+        for (var o1 = 0; o1 < n; o1++) {
+            k = so[o1]; i = li[k]; var inn = 0, vap = gv[i], ht = m[k] * T[i], fx = 0, fy = 0, me = ph[k], o2, f1;
+            if ((x = i % W) > 0 && (o2 = at[i - 1]) >= 0) { f1 = ph[o2] - me; fx += f1; if (f1 > 0) { inn += f1; vap += f1 * z[o2]; ht += f1 * T[i - 1]; } }
+            if (x + 1 < W && (o2 = at[i + 1]) >= 0) { f1 = ph[o2] - me; fx -= f1; if (f1 > 0) { inn += f1; vap += f1 * z[o2]; ht += f1 * T[i + 1]; } }
+            if (i >= W && (o2 = at[i - W]) >= 0) { f1 = ph[o2] - me; fy += f1; if (f1 > 0) { inn += f1; vap += f1 * z[o2]; ht += f1 * T[i - W]; } }
+            if (i + W < N && (o2 = at[i + W]) >= 0) { f1 = ph[o2] - me; fy -= f1; if (f1 > 0) { inn += f1; vap += f1 * z[o2]; ht += f1 * T[i + W]; } }
+            var tot = m[k] + inn; z[k] = Math.min(1, vap / tot); T[i] = ht / tot; // z: the share of vapour, for the cells further on
+            F.u[i] += (fx * 0.5 / m[k] * rate - F.u[i]) * sm; F.v[i] += (fy * 0.5 / m[k] * rate - F.v[i]) * sm; phi[i] = ph[k];
+        }
+        for (k = 0; k < n; k++) { i = li[k]; gv[i] = z[k] * gm[i]; }
+        F.ms = (F.ms || 0) * 0.95 + (performance.now() - t0) * 0.05;
+    }
+    function streaks(dt) { // light specks that go along with the steam, so that you can see it stream
+        var F = FL; if (!F || !F.n) { if (tracers.length) tracers = []; return; } var want = Math.min(load > 1 ? 60 : 140, F.n / 14);
+        for (var a = 0; a < 5 && tracers.length < want; a++) { var i = F.li[(Math.random() * F.n) | 0]; if (gv[i] > 0.3 * gm[i] && Math.abs(F.u[i]) + Math.abs(F.v[i]) > 2) tracers.push({ x: i % W + 0.5, y: ((i / W) | 0) + 0.5, l: 0.5 + Math.random() * 0.7, p: [] }); }
+        tracers = tracers.filter(function (t) {
+            t.l -= dt; if (t.l <= 0) return false; t.p.push(t.x, t.y); if (t.p.length > 10) t.p.splice(0, 2); var c = (t.x | 0) + (t.y | 0) * W, u = F.u[c], v = F.v[c], s1 = Math.hypot(u, v) * dt, n = Math.min(6, Math.ceil(s1)), k; if (s1 > 5) { u *= 5 / s1; v *= 5 / s1; }
+            for (k = 0; k < n; k++) { var nx = t.x + u * dt / n, ny = t.y + v * dt / n; if (nx < 0 || ny < 0 || nx >= W || ny >= H) return false; if (!F.on[(nx | 0) + (ny | 0) * W]) { if (F.on[(nx | 0) + (t.y | 0) * W]) ny = t.y; else if (F.on[(t.x | 0) + (ny | 0) * W]) nx = t.x; else break; } t.x = nx; t.y = ny; }
+            return F.on[(t.x | 0) + (t.y | 0) * W] === 1;
+        });
+    }
+    function drawStreaks(c, tl, z) {
+        if (!tracers.length || view.heat) return; c.save(); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = '#ffffff'; c.lineWidth = Math.max(1.5, Math.min(5, z * 0.7));
+        tracers.forEach(function (t) { c.globalAlpha = Math.min(0.28, t.l); c.beginPath(); for (var k = 0; k < t.p.length; k += 2) c[k ? 'lineTo' : 'moveTo'](tl.x + t.p[k] * z, tl.y + t.p[k + 1] * z); c.lineTo(tl.x + t.x * z, tl.y + t.y * z); c.stroke(); }); c.restore();
+    }
+    PS.steamAt = function (p) { var c = cellOf(p), i = c.x + c.y * W; return FL && FL.on[i] ? { u: FL.u[i] * hM, v: -FL.v[i] * hM, share: gv[i] / Math.max(gm[i], 1e-6), its: FL.its, err: FL.err, ms: FL.ms, n: FL.n } : null; }; // speed in m/s
     function bodyForces() {
         if (!bodiesL.length) return;
         var pa = 101325 * mPer * mPer, g = (A.physics ? A.physics.world().gravity : 9.81), upm = A.physics.world().upm || 100;
@@ -1327,6 +1408,24 @@
     var BBT = [], HCT = [], seen32 = null, glow = null; // colors of heat, looked up instead of worked out for every cell
     for (var bt = 0; bt < 500; bt++) { BBT.push(bb(bt * 10)); HCT.push(heatCol(bt * 10)); }
     var hot10 = function (l, t) { t = (t / 10) | 0; return l[t < 0 ? 0 : t > 499 ? 499 : t]; }, rgbOf = {}, col3 = function (c) { return rgbOf[c] || (rgbOf[c] = hex(c)); };
+    // steam is a soft glow, not cells. Its color is its pressure: blue = about that of the room, white = a few atm, gold and red = a lot
+    var mist = null, PRC = []; (function () { var st = [[1, 40, 120, 255], [2, 70, 170, 255], [4, 190, 230, 255], [10, 255, 190, 70], [25, 255, 70, 35]]; for (var k = 0; k < 128; k++) { var p = Math.exp(k / 127 * Math.log(25)), a = 0; while (a < 3 && p > st[a + 1][0]) a++; var f = Math.log(p / st[a][0]) / Math.log(st[a + 1][0] / st[a][0]); f = f > 1 ? 1 : f; PRC.push([1, 2, 3].map(function (q) { return st[a][q] + (st[a + 1][q] - st[a][q]) * f; })); } })();
+    function prCol(p) { return PRC[p > 1 ? Math.min(127, (Math.log(p) * 39.45) | 0) : 0]; }
+    function mistFor() { // core: steam in pipes and boilers, cell by cell (drawn smooth). fog: loose puffs, spread out on a grid of half the size
+        if (mist && mist.w === W && mist.h === H) return mist; var o = { w: W, h: H, fw: Math.ceil(W / 2), fh: Math.ceil(H / 2) }; o.im = new ImageData(W, H); o.b32 = new Uint32Array(o.im.data.buffer); o.cv = document.createElement('canvas'); o.cv.width = W; o.cv.height = H;
+        o.f = new Float32Array(o.fw * o.fh); o.g = new Float32Array(o.fw * o.fh); o.fim = new ImageData(o.fw, o.fh); o.fcv = document.createElement('canvas'); o.fcv.width = o.fw; o.fcv.height = o.fh; o.was = false; return (mist = o);
+    }
+    function drawMist(c, tl, z, M, core, fog, u1, v1, u2, v2) {
+        c.save(); c.globalCompositeOperation = 'lighter'; c.imageSmoothingEnabled = true;
+        if (core || M.was) M.cv.getContext('2d').putImageData(M.im, 0, 0, u1, v1, u2 - u1 + 1, v2 - v1 + 1); M.was = core;
+        if (core) c.drawImage(M.cv, u1, v1, u2 - u1 + 1, v2 - v1 + 1, tl.x + u1 * z, tl.y + v1 * z, (u2 - u1 + 1) * z, (v2 - v1 + 1) * z);
+        if (fog) {
+            var w = M.fw, h = M.fh, f = M.f, g = M.g, x, y, k, d = M.fim.data, t; for (var pass = 0; pass < 2; pass++) { for (y = 0; y < h; y++) for (x = 0; x < w; x++) { k = y * w + x; g[k] = f[k] * 0.5 + ((x ? f[k - 1] : 0) + (x + 1 < w ? f[k + 1] : 0)) * 0.25; } for (y = 0; y < h; y++) for (x = 0; x < w; x++) { k = y * w + x; f[k] = g[k] * 0.5 + ((y ? g[k - w] : 0) + (y + 1 < h ? g[k + w] : 0)) * 0.25; } }
+            for (k = 0; k < w * h; k++) { t = f[k]; d[k * 4] = 150; d[k * 4 + 1] = 195; d[k * 4 + 2] = 255; d[k * 4 + 3] = t > 0.004 ? Math.min(170, t * 420) : 0; }
+            M.fcv.getContext('2d').putImageData(M.fim, 0, 0); c.drawImage(M.fcv, tl.x, tl.y, w * 2 * z, h * 2 * z);
+        }
+        c.restore();
+    }
     PS.draw = function (c) {
         if (!PS.active || !img) { if (A.fuel && A.doc.grains) A.fuel.drawGrains(c); return; }
         var d0 = performance.now(), amb = A.settings.pAmb || T0, x1 = W, y1 = H, x2 = -1, y2 = -1, x, y, i, k; if (!TA || TA.length !== H) { ranges(); warmRanges(); full = true; }
@@ -1334,8 +1433,15 @@
         if (!seen32) seen32 = { b: new Uint32Array(img.data.buffer), x1: 0, y1: 0, x2: W - 1, y2: H - 1 };
         var b32 = seen32.b, u1 = Math.min(x1, seen32.x1), v1 = Math.min(y1, seen32.y1), u2 = Math.max(x2, seen32.x2), v2 = Math.max(y2, seen32.y2); // what was drawn last time has to be wiped too
         var gW = Math.ceil(W / 4), gH = Math.ceil(H / 4), lit = false, glowing = view.emission; if (glowing) { if (!glow || glow.w !== gW || glow.h !== gH) { glow = { w: gW, h: gH, a: new Float32Array(gW * gH * 3), b: new Float32Array(gW * gH * 3), cv: document.createElement('canvas') }; glow.cv.width = gW; glow.cv.height = gH; glow.im = new ImageData(gW, gH); } glow.a.fill(0); }
-        for (y = v1; y <= v2; y++) { b32.fill(0, y * W + u1, y * W + u2 + 1); if (y < y1 || y > y2) continue; for (x = x1; x <= x2; x++) {
-            i = y * W + x; var t = ty[i], Tk = T[i]; if (t < 2 && Tk < 650 && Tk >= 258 && !view.heat) continue; var tint = null;
+        var M = mistFor(), mb = M.b32, core = false, fog = false, si = IDX.steam || -1; M.f.fill(0);
+        for (y = v1; y <= v2; y++) { b32.fill(0, y * W + u1, y * W + u2 + 1); if (M.was) mb.fill(0, y * W + u1, y * W + u2 + 1); if (y < y1 || y > y2) continue; for (x = x1; x <= x2; x++) {
+            i = y * W + x; var t = ty[i], Tk = T[i]; if (!view.heat && (t === si ? plain(own[i]) : t === 0 && gv[i] > 0.03 * gm[i])) {
+                var fs = gv[i] / Math.max(gm[i], 1e-6), pcol = prCol(PC[i]); if (fs > 1) fs = 1;
+                if (FL && FL.on[i]) { core = true; mb[i] = (fs * (130 + Math.min(100, (PC[i] - 1) * 20))) << 24 | pcol[2] << 16 | pcol[1] << 8 | pcol[0]; if (glowing) { lit = true; k = ((y >> 2) * gW + (x >> 2)) * 3; var ks = fs * Math.min(0.75, 0.28 + (PC[i] - 1) * 0.06); if (ks > 0) { glow.a[k] += pcol[0] * ks; glow.a[k + 1] += pcol[1] * ks; glow.a[k + 2] += pcol[2] * ks; } } }
+                else { fog = true; M.f[(y >> 1) * M.fw + (x >> 1)] += (life[i] > 0 ? Math.min(1, life[i]) : 1) * fs * 0.5; }
+                if (t === si) continue;
+            }
+            if (t < 2 && Tk < 650 && Tk >= 258 && !view.heat) continue; var tint = null;
             if (t < 2) { if (view.heat && t === 0 && Math.abs(Tk - amb) > 4) { var hc = hot10(HCT, Tk); b32[i] = 90 << 24 | hc[2] << 16 | hc[1] << 8 | hc[0]; } }
             else {
                 var P = SPA[t], ph = P.ph, m = own[i] ? MODS[own[i] - 1] : null, q0 = P.col, r0, g0, b0, al;
@@ -1363,7 +1469,7 @@
             var ip = PS._ip && PS._ip.width === Aw && PS._ip.height === Ah ? PS._ip : (PS._ip = new ImageData(Aw, Ah)), dp = ip.data, any = false; dp.fill(0);
             for (var ay = 0; ay < Ah; ay++) for (var ax = 0; ax < Aw; ax++) {
                 var a = ax + ay * Aw, ci = Math.min(H - 1, ay * AF + 1) * W + Math.min(W - 1, ax * AF + 1), p = AP[a] + (ty[ci] !== 1 ? PC[ci] - 1 : 0);
-                if (Math.abs(p) < 0.01) continue; any = true; var oo = a * 4;
+                if (Math.abs(p) < 0.01 || (FL && FL.on[ci] && gv[ci] > 0.1 * gm[ci])) continue; /* steam shows its own pressure */ any = true; var oo = a * 4;
                 if (p > 0) { dp[oo] = 255; dp[oo + 1] = 120 + clamp(60 - p * 20, 0, 60); dp[oo + 2] = 40; } else { dp[oo] = 60; dp[oo + 1] = 140; dp[oo + 2] = 255; }
                 dp[oo + 3] = 255 * clamp(0.08 + Math.abs(p) * 0.1, 0, 0.35);
             }
@@ -1371,6 +1477,8 @@
         }
         c.imageSmoothingEnabled = false;
         if (x2 >= x1) c.drawImage(off, x1, y1, x2 - x1 + 1, y2 - y1 + 1, tl.x + x1 * z, tl.y + y1 * z, (x2 - x1 + 1) * z, (y2 - y1 + 1) * z);
+        if ((core || fog || M.was) && u2 >= u1) drawMist(c, tl, z, M, core, fog, u1, v1, u2, v2);
+        if (tracers.length) drawStreaks(c, tl, z);
         if (lit) { // the glow is worked out on a grid 16 times smaller, softened there and stretched
             var ga = glow.a, gb = glow.b, gx, gy, q; for (gy = 0; gy < gH; gy++) for (gx = 0; gx < gW; gx++) for (q = 0; q < 3; q++) { k = (gy * gW + gx) * 3 + q; gb[k] = ga[k] * 0.4 + ((gx ? ga[k - 3] : 0) + (gx + 1 < gW ? ga[k + 3] : 0)) * 0.3; }
             var gd = glow.im.data; for (gy = 0; gy < gH; gy++) for (gx = 0; gx < gW; gx++) { var o4 = (gy * gW + gx) * 4, top = 0; for (q = 0; q < 3; q++) { k = (gy * gW + gx) * 3 + q; var v = (gb[k] * 0.4 + ((gy ? gb[k - gW * 3] : 0) + (gy + 1 < gH ? gb[k + gW * 3] : 0)) * 0.3) / 9; gd[o4 + q] = v; if (v > top) top = v; } gd[o4 + 3] = top > 0.5 ? 255 : 0; }
@@ -1413,7 +1521,7 @@
         if (pour !== true && A.physics && !A.physics.active && A.doc.ents.some(function (e) { return e.type === 'joint'; })) { A.physics.play(); startedPhysics = A.physics.active; }
         if (A.physics && A.physics.beforeStep && A.physics.beforeStep.indexOf(applyBodyForces) < 0) { A.physics.beforeStep.push(applyBodyForces); A.physics.push = applyBodyForces; A.physics.pushed = function () { return PS.active && !PS.paused && bodiesL.some(function (L) { return L.S && Math.hypot(L.S.x, L.S.y) > 1; }); }; }
         build();
-        srcCol = {}; srcs.forEach(function (s) { if (s.col) srcCol[s.own] = s.col; });
+        srcCol = {}; FL = null; tracers = []; srcs.forEach(function (s) { if (s.col) srcCol[s.own] = s.col; });
         PS.active = true; PS.paused = false; PS.time = 0; PS.heatTime = 0; acc = 0; last = performance.now();
         document.body.classList.add('Particles_On');
         makeBar(); updateBar(); A.emit('psim');
@@ -1426,7 +1534,7 @@
     PS.stop = function () {
         if (!PS.active) return;
         PS.active = false; PS.paused = false; cancelAnimationFrame(raf); brushMode = 'off'; brush = null;
-        PS.match = null; free = []; rise = 25; ty = own = T = vx = vy = life = sh = st = null; q = gm = gv = PC = reg = wB = null; bodiesL = []; valves = []; img = null; PS.filled = {}; closeThermo();
+        PS.match = null; free = []; rise = 25; ty = own = T = vx = vy = life = sh = st = null; q = gm = gv = PC = reg = wB = null; mist = null; bodiesL = []; valves = []; img = null; PS.filled = {}; closeThermo();
         if (startedPhysics && A.physics.active) A.physics.stop(); startedPhysics = false;
         document.body.classList.remove('Particles_On');
         updateBar(); A.emit('psim'); A.redraw();
@@ -1451,7 +1559,7 @@
     PS._air = function () { return { noAir: noAir, airFire: airFire, choked: choked, rOx: rOx.slice(0, 6), open: aOpen.slice(0, 6), ox: ox, areg: areg }; };
     PS._tick = function (h) { rest(); applyBrush(h); step(h); PS.time += h; PS.heatTime += h * HW; frameN++; }; // one step by hand, for tests
     PS._parts = function (dt) { var a = performance.now(); thermo(dt); var b = performance.now(); regions(); var c = performance.now(); air(dt); var d = performance.now(); bodyForces(); return [b - a, c - b, d - c, performance.now() - d]; };
-    PS._dbg = function () { return { ty: ty, T: T, vx: vx, vy: vy, cellOf: cellOf, SPA: SPA, KEYS: KEYS, wB: wB, PC: PC, reg: reg, gv: gv, gm: gm, valves: valves, bodies: bodiesL }; };
+    PS._dbg = function () { return { ty: ty, T: T, vx: vx, vy: vy, cellOf: cellOf, SPA: SPA, KEYS: KEYS, wB: wB, PC: PC, reg: reg, gv: gv, gm: gm, valves: valves, bodies: bodiesL, flow: FL, q: q }; };
     PS.maxT = function () { var m = 0; if (!T) return 0; for (var i = 0; i < N; i++) if (ty[i] > 1 && T[i] > m) m = T[i]; return m; };
     PS.maxP = function () { var m = 0; if (!AP) return 0; for (var i = 0; i < AP.length; i++) m = Math.max(m, Math.abs(AP[i])); if (PC) for (var k = 0; k < N; k++) if (ty[k] !== 1) m = Math.max(m, Math.abs(PC[k] - 1)); return m; };
     PS.bodyForce = function () { return bodiesL.map(function (L) { return { F: L.F, n: L.n }; }); };
