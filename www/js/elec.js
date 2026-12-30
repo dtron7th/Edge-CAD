@@ -35,6 +35,7 @@
         if (e.look) { L.lookEnts(e).forEach(function (x) { E.prims(x).forEach(function (p) { out.push(p); }); }); return out; }
         var w = mapper(e), list = function (l) { var o = []; for (var i = 0; i < l.length; i += 2) o.push(w(l[i], l[i + 1])); return o; };
         M[e.kind].art.forEach(function (a) {
+            if (a[0] === 't') return;
             if (a[0] === 'c') { var c = w(a[1], a[2]); out.push(G.arcPrim(c.x, c.y, a[3] * e.s, 0, TAU, true)); }
             else if (a[0] === 'r') poly([w(a[1], a[2]), w(a[1] + a[3], a[2]), w(a[1] + a[3], a[2] + a[4]), w(a[1], a[2] + a[4])], true);
             else poly(list(a[1]), a[0] === 'p');
@@ -115,7 +116,7 @@
         sim = null; rt = {}; wireEnds = {}; biggest = 0; told = {}; nextTell = 0; L.burned = {};
         if (!n.parts.length && !n.pieces.length) return;
         n.parts.forEach(function (q) {
-            var m = M[q.e.kind], o = { kind: q.e.kind, a: q.a, b: q.b, n: q.n, p: L.params(q.e), e: q.e };
+            var m = M[q.e.kind], o = { kind: q.e.kind, a: q.a, b: q.b, n: q.n, p: L.params(q.e), e: q.e, cell: !!m.cell };
             if (o.kind === 'switch') o.closed = !!o.p.closed; if (o.kind === 'breaker') o.closed = true;
             if (o.kind === 'solar') o.panel = L.panelArea(q.e);
             if (m.shaft) { var b = shaftBody(q.e); if (b) o.shaft = { body: b, w: b.getAngularVelocity(), J: Math.max(1e-6, b.getInertia()) }; }
@@ -273,6 +274,7 @@
             };
             if ((f === 'melt' && s && s.failed) || f === 'digits' || (m.comp && A.comp.hidden(e, f))) return; var hot = e.kind === 'heater' && s ? Math.max(0, Math.min(1, (s.T - 600) / 500)) : 0;
             c.strokeStyle = col; c.globalAlpha = 1; c.lineWidth = lw; c.beginPath();
+            if (a[0] === 't') { if (a[3] * px < 4) return; var tp = at(a[1], a[2]); c.save(); c.translate(tp.x, tp.y); c.rotate(-(e.rot || 0) - Math.PI / 2); c.font = '600 ' + a[3] * px + 'px "Segoe UI", Roboto, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = a[5]; c.fillText(a[4], 0, 0); c.restore(); return; }
             if (a[0] === 'l') {
                 for (var i = 0; i < a[1].length; i += 2) { var p = at(a[1][i], a[1][i + 1]); if (i) c.lineTo(p.x, p.y); else c.moveTo(p.x, p.y); }
                 c.strokeStyle = e.kind === 'bulb' && glow > 0.05 && a[1].length > 6 ? '#fffbe6' : a[2] === 'coil' ? (hot > 0 ? rgb(mix([143, 100, 90], hot > 0.6 ? [255, 190, 110] : [255, 90, 40], Math.min(1, hot * 1.4))) : '#8f98a6') : a[2]; c.lineWidth = Math.max(1, Math.max(m.w, m.h) * (a[2] === 'coil' ? 0.035 : 0.018) * px); c.stroke(); return;
@@ -284,6 +286,7 @@
                 for (var j = 0; j < l.length; j += 2) { var z = at(l[j], l[j + 1]); if (j) c.lineTo(z.x, z.y); else c.moveTo(z.x, z.y); }
                 c.closePath(); fill = a[0] === 'p' ? a[2] : a[5];
             }
+            if (fill === 'cell') fill = L.params(e).type === 'recharge' ? '#4cc36a' : '#35b8c0';
             if (fill === 'breaker') fill = q && !q.closed ? '#ff453a' : '#34c759';
             if (m.nuc) fill = A.nuc.fill(e, fill); else if (m.comp) fill = A.comp.fill(e, fill); else if (fill === 'mat') fill = A.mag.color(e); else if ((fill === 'N' || fill === 'S') && A.mag) fill = A.mag.poleColor(e, fill);
             if (fill === 'led') { fill = L.params(e).color; c.globalAlpha = 0.55 + 0.45 * Math.min(1, glow); }
@@ -299,6 +302,7 @@
         if (e.kind === 'speaker' && q && q.loud > 0.02) { var sp = sc(0, 7); c.lineWidth = 2; for (var wv = 0; wv < 3; wv++) { var ph = ((performance.now() / 700) + wv / 3) % 1; c.strokeStyle = 'rgba(120,190,255,' + (0.8 * (1 - ph) * Math.min(1, q.loud + 0.25)) + ')'; c.beginPath(); c.arc(sp.x, sp.y, big * (0.45 + ph * 0.6), 0, TAU); c.stroke(); } }
         if (e.kind === 'heater' && hotOf(s) > 0) halo(c, A.w2s(e.p).x, A.w2s(e.p).y, big * 0.7, [255, 90, 40], 0.4 * hotOf(s));
         if (e.kind === 'battery' && s) { var b1 = sc(-122, -94), b2 = sc(-122 + 244 * s.soc, -94); c.strokeStyle = s.soc > 0.2 ? '#34c759' : '#ff453a'; c.lineWidth = Math.max(2, 7 * px); c.beginPath(); c.moveTo(b1.x, b1.y); c.lineTo(b2.x, b2.y); c.stroke(); }
+        if (m.cell && s) { var k1 = sc(-m.w * 0.34, m.h * -0.29), k2 = sc(-m.w * 0.34, m.h * (-0.29 + 0.36 * s.soc)); c.strokeStyle = s.soc > 0.2 ? '#34c759' : '#ff453a'; c.lineWidth = Math.max(2, m.w * 0.07 * px); c.beginPath(); c.moveTo(k1.x, k1.y); c.lineTo(k2.x, k2.y); c.stroke(); }
         if (s && s.arc && (e.kind === 'spark' || e.kind === 'switch')) { var s1 = e.kind === 'spark' ? sc(-5, 10) : sc(24, 2), s2 = e.kind === 'spark' ? sc(5, 10) : sc(24, 26); bolt(c, s1, s2); }
         if (s && s.failed) { var mid = A.w2s(e.p), r = Math.max(7, Math.min(22, big * 0.16)), age = sim ? sim.time - s.failedAt : 9; c.strokeStyle = '#ff453a'; c.lineWidth = 3; c.beginPath(); c.moveTo(mid.x - r, mid.y - r); c.lineTo(mid.x + r, mid.y + r); c.moveTo(mid.x + r, mid.y - r); c.lineTo(mid.x - r, mid.y + r); c.stroke(); smoke(c, mid, age, big); }
     }
@@ -359,7 +363,7 @@
         var q = rt[e.id], r, out; if (!q || !sim) return null;
         if (e.kind === 'wire') { q = q.slice().sort(function (a, b) { return b.s.ii - a.s.ii; })[0]; }
         else q = q[0];
-        r = sim.read(q); if (r.failed) return [L.name(e) + ': ' + (e.kind === 'fuse' ? 'blown' : e.kind === 'wire' ? 'melted' : 'burned out') ].concat(pinned[e.id] && q.s.why ? [q.s.why.replace(/^[^:]*: /, '')] : []);
+        r = sim.read(q); if (r.failed) return [L.name(e) + ': ' + (e.kind === 'fuse' ? 'blown' : e.kind === 'wire' ? 'melted' : M[e.kind].cell || e.kind === 'battery' ? 'leaked' : 'burned out') ].concat(pinned[e.id] && q.s.why ? [q.s.why.replace(/^[^:]*: /, '')] : []);
         var idle = r.i < 1e-7;
         if (e.kind === 'switch') return [q.closed ? 'On' : 'Off', L.si(q.closed ? r.i : 0, 'A')];
         if (e.kind === 'wire') return [L.si(r.i, 'A') + (r.ac && !idle ? ' AC' : ''), Math.round(r.T - 273.15) + ' \u00b0C'];
@@ -377,7 +381,7 @@
         if (e.kind === 'teg' || e.kind === 'heater') return [V_, A_, L.si(idle ? 0 : r.p, 'W'), Math.round(r.T - 273.15) + ' \u00b0C'];
         if (e.kind === 'speaker') return [V_, L.si(idle ? 0 : r.p, 'W'), q.s.hz > 1 ? Math.round(q.s.hz) + ' Hz' : 'no tone'];
         out = [V_, L.si(idle ? 0 : r.i, 'A'), L.si(idle ? 0 : r.p, 'W')];
-        if (e.kind === 'battery') out.push(+(q.s.soc * 100).toFixed(1) + '%' + (r.used > 0.01 ? ' charging' : ' charge'));
+        if (e.kind === 'battery' || M[e.kind].cell) out.push(+(q.s.soc * 100).toFixed(1) + '%' + (r.used > 0.01 && q.p.type !== 'single' ? ' charging' : ' charge'));
         if (e.kind === 'generator' || e.kind === 'motor') out.push(Math.round(Math.abs(q.s.w) * 60 / TAU) + ' rpm');
         return out;
     };
@@ -577,8 +581,12 @@
     L.gallery = gallery; L.tag = tag; L.clearTags = function () { tags = []; };
     var shownButton = L.shownButton = function (key) { var b = document.querySelector('.R_Large[data-menu=' + key + ']'); return b && b.offsetParent ? b : null; };
     A.define('ELECPARTS', ['ELECTRICITY'], function () {
-        gallery(shownButton('elecparts'), 'elecparts', 'Electrical parts', 'Pick a part, then tap where it goes. Join parts with Wire.', A.ELEC_GROUPS.map(function (g) { return { name: g, items: Object.keys(M).filter(function (k) { return M[k].group === g; }).map(function (k) { return { cmd: 'ELECPLACE', arg: k, name: M[k].name, note: M[k].note, pic: A.elecSvg(k, 46) }; }) }; }));
+        gallery(shownButton('elecparts'), 'elecparts', 'Electrical parts', 'Pick a part, then tap where it goes. Join parts with Wire.', A.ELEC_GROUPS.filter(function (g) { return g !== 'Batteries'; }).map(function (g) { return { name: g, items: Object.keys(M).filter(function (k) { return M[k].group === g; }).map(function (k) { return { cmd: 'ELECPLACE', arg: k, name: M[k].name, note: M[k].note, pic: A.elecSvg(k, 46) }; }) }; }));
     }, { instant: true, label: 'Electrical parts' });
+    A.define('BATTERIES', ['BATTERY'], function () { // small pictures in true proportion to each other
+        var card = function (k, px) { return { cmd: 'ELECPLACE', arg: k, name: k === 'battery' ? 'Car battery' : M[k].cell.size, note: M[k].note, pic: A.elecSvg(k, px) }; };
+        gallery(shownButton('batteries'), 'batteries', 'Batteries', 'Pick a battery, then tap where it goes. They are real size. Set Non-rechargeable or Rechargeable in Properties.', [{ items: Object.keys(M).filter(function (k) { return M[k].cell; }).map(function (k) { return card(k, Math.round(84 * M[k].h / 61.5)); }) }, { name: 'Bigger', items: [card('battery', 48)] }]);
+    }, { instant: true, label: 'Batteries' });
     A.define('ELECSETS', [], function () {
         gallery(shownButton('elecsets'), 'elecsets', 'Ready-made models', 'Tap one, tap where it goes, then press Play.', [{ wide: true, items: Object.keys(L.SETS).filter(function (k) { return !L.SETS[k].mag && !L.SETS[k].nuc && !L.SETS[k].comp && !L.SETS[k].exo && !L.SETS[k].fuel; }).map(function (k) { var s = L.SETS[k]; return { cmd: 'ELECSET', arg: k, name: s.name, note: s.note, pic: A.elecSvg(s.icon, 46) }; }) }]);
     }, { instant: true, label: 'Ready-made electrical models' });
@@ -616,7 +624,7 @@
                 sl.addEventListener('input', function () { if (first) { A.snapshot(); first = false; } e.params = L.params(e); e.params[f.key] = +sl.value; out.textContent = sl.value + f.unit; live(e); A.redraw(); }); sl.addEventListener('change', function () { A.changed(); });
                 g.push(r.row(f.label, h('div', { class: 'Elec_Slide' }, [sl, out]))); return;
             }
-            var ctl = f.opts ? r.sel(f.opts, f.bool ? (p[f.key] ? '1' : '0') : String(p[f.key]), function (v) { set(f.key, f.bool ? v === '1' : f.num ? +v : v); }) : val(function () { return p[f.key]; }, function (v) { set(f.key, f.max != null ? Math.min(f.max, v) : v); }, f.min);
+            var ctl = f.opts ? r.sel(f.opts, f.bool ? (p[f.key] ? '1' : '0') : String(p[f.key]), function (v) { if (f.also) { A.snapshot(); e.params = Object.assign(L.params(e), f.also(e, v)); e.params[f.key] = v; A.changed(); } else set(f.key, f.bool ? v === '1' : f.num ? +v : v); }) : val(function () { return p[f.key]; }, function (v) { set(f.key, f.max != null ? Math.min(f.max, v) : v); }, f.min);
             var w = r.row(f.label + (f.unit ? ' (' + f.unit + ')' : ''), ctl); if (f.tip) w.title = f.tip; g.push(w);
         });
         if (e.kind === 'generator') { var on = L.shaftName(e); info('Turned by', on || 'its own engine'); var w = p.rpm * TAU / 60; if (!on) { info('Peak voltage', L.si(S.genK(p) * w, 'V')); if (p.output === 'ac') info('Frequency', L.si(p.rpm / 60, 'Hz')); } }
@@ -625,6 +633,7 @@
         if (m.exo) A.exo.info(e, info, p, g, r);
         if (m.fuel) A.fuel.info(e, info, p);
         if (m.comp) A.comp.info(e, info, p);
+        if (m.cell) { info('Size', m.cell.size + ', ' + m.cell.dim); info('Made of', p.type === 'recharge' ? 'NiMH (nickel-metal hydride)' : 'Alkaline'); info('Energy when full', +(p.volts * p.ah).toPrecision(3) + ' Wh'); if (m.cell.size === 'A23' && p.type === 'recharge') info('Good to know', 'Rarely sold: estimated numbers'); }
         if (e.kind === 'transformer') { info('Turns ratio', '1 : ' + +(p.ns / p.np).toPrecision(3)); info('120 V AC becomes', L.si(120 * p.ns / p.np, 'V')); }
         if (e.kind === 'pot') info('Pin 1 to wiper', L.si(p.ohms * p.wiper / 100, '\u03a9'));
         if (e.kind === 'heater') info('At 120 V', L.si(14400 / p.ohms, 'W'));

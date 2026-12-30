@@ -118,6 +118,7 @@ window.ICONS = (function () {
         close: s('<path d="M6 6l12 12M18 6L6 18"/>'),
         elparts: s('<path class="y" d="M13 2.5L5.5 13h5L9.5 21.5 18 10.5h-5.5z"/>'),
         elwire: s('<path class="a" d="M4 18c5 0 4-12 9-12 4 0 3 6 7 6"/><circle class="y" cx="4" cy="18" r="2"/><circle class="y" cx="20" cy="12" r="2"/>'),
+        elbat: s('<path d="M5 21.500V7.500h7v14zM7 7.500V5h3v2.500"/><path class="a" d="M5 12.500h7"/><path class="r" d="M8.500 8.800v2.400M7.300 10h2.400"/><path d="M15 21.500V11h5v10.500zM16.500 11V9h2v2"/><path class="y" d="M15 15h5"/>'),
         elsets: s('<path d="M3 21h18M5 21V10l5 3.5V10l5 3.5V5h3l1 16"/><path class="y" d="M10.5 14.5L8 18h3l-1 3"/>'),
         elread: s('<path d="M4 16a8 8 0 0 1 16 0z"/><path class="a" d="M12 16l4-5"/><path d="M4 20h16"/>'),
         elheat: s('<path d="M10 13.5V5a2 2 0 0 1 4 0v8.5a4 4 0 1 1-4 0z"/><path class="r" d="M12 9v8"/><circle class="r" cx="12" cy="17" r="1.2"/>'),

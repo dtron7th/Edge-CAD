@@ -280,7 +280,7 @@
             ['JOINTHINGE', 'Hinge', 'jhinge'], ['JOINTMOTOR', 'Motor', 'jmotor'], ['JOINTSPRING', 'Spring', 'jspring'], ['JOINTSLIDER', 'Slider', 'jslider'],
             ['JOINTROPE', 'Rope', 'jrope'], ['JOINTFIXATE', 'Fixate', 'jfixate'], ['JOINTGLUE', 'Glue', 'jglue'], '-',
             ['PHYSCONVERT', 'Convert to physics model\u2026', 'toparts'], '-',
-            ['ELECPARTS', 'Electrical parts\u2026', 'elparts'], ['ELECWIRE', 'Wire', 'elwire'], ['ELECSETS', 'Ready-made electrical models\u2026', 'elsets'], '-',
+            ['ELECPARTS', 'Electrical parts\u2026', 'elparts'], ['BATTERIES', 'Batteries\u2026', 'elbat'], ['ELECWIRE', 'Wire', 'elwire'], ['ELECSETS', 'Ready-made electrical models\u2026', 'elsets'], '-',
             ['COMPPARTS', 'Computer parts\u2026', 'cpparts'], ['COMPSETS', 'Ready-made computers\u2026', 'cpsets'], '-',
             ['MAGPARTS', 'Magnetic parts\u2026', 'mgparts'], ['MAGSETS', 'Ready-made magnetic models\u2026', 'mgsets'], ['MAGLINES', 'Magnetic field lines', 'mglines'], '-',
             ['NUCPARTS', 'Nuclear parts\u2026', 'ncparts'], ['NUCSETS', 'Ready-made nuclear models\u2026', 'ncsets'], ['NUCMAP', 'Radiation map', 'ncmap'], '-',
@@ -413,6 +413,7 @@
                 { custom: function () { return A.elec.button('elecparts', 'Electrical parts', 'elparts', function () { A.run('ELECPARTS'); }); } },
                 { custom: function () { return A.elec.wireButton(); } },
                 { custom: function () { return A.elec.button('elecsets', 'Ready-made', 'elsets', function () { A.run('ELECSETS'); }); } },
+                { custom: function () { return A.elec.button('batteries', 'Batteries', 'elbat', function () { A.run('BATTERIES'); }); } },
                 { col: [['ELECREAD', 'Readings', 'elread'], ['ELECHEAT', 'Heat view', 'elheat']] }
             ] },
             { title: 'Computing', items: [

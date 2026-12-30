@@ -61,6 +61,7 @@ Built from the document "Electricity Physics Engine Specification". It runs with
 - `www/js/elec-models.js` holds the parts: how each looks, its real size and its settings. A new part goes there and in the solver.
 - **Every part and ready-made model is placed at its real size (1 unit = 1 mm), true next to a Human Reference.** The view zooms to it; the model is never resized. `real` in a model corrects a drawing that is bigger or smaller than the real thing.
 - Parts with three or four terminals (transformer, regulator, relay...) list their `pins` in the model and are built from legs in `S.LEGS` in the solver.
+- Household batteries are the list `CELLS` in elec-models.js: real size, alkaline numbers and NiMH numbers. The Type setting switches between the two. `cell` in a model makes the solver treat it as a battery.
 - `www/js/elec.js` is wires and connections, the link to turning objects, the readings and the ready-made models.
 
 ## Convert to physics model (right-click menu)

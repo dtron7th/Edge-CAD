@@ -1,6 +1,6 @@
 /* Xuan CAD electricity, part 2: the models. Each is drawn in millimetres at its real size, middle at 0,0, y up.
    The few that are drawn bigger or smaller than they are have `real`: the size (times the drawing below) that is true to life.
-   art items: ['r', x, y, w, h, fill], ['c', x, y, radius, fill], ['p', [x, y, ...], fill] closed shapes, ['l', [x, y, ...], color] open lines.
+   art items: ['t', x, y, height, words, color] words that read upward, ['r', x, y, w, h, fill], ['c', x, y, radius, fill], ['p', [x, y, ...], fill] closed shapes, ['l', [x, y, ...], color] open lines.
    An item with a 5th/6th/… extra 'spin' turns with the shaft. a is the + terminal, b the other one. */
 (function (A) {
     'use strict';
@@ -14,6 +14,8 @@
     var F = function (key, label, unit, min, tip, more) { return Object.assign({ key: key, label: label, unit: unit || '', min: min, tip: tip }, more || {}); };
     var GEAR = F('gear', 'Gear ratio', '', 0.001, 'Turns of this shaft for one turn of the object it sits on');
 
+    // non-rechargeable ones only give power. Charging one makes it leak
+    var TYPE = F('type', 'Type', '', null, 'A non-rechargeable battery leaks when it is charged', { opts: [['single', 'Non-rechargeable'], ['recharge', 'Rechargeable']], also: function (e, v) { var c = M[e.kind].cell; return c ? c[v] : {}; } });
     M.generator = { name: 'Generator', group: 'Make power', w: 900, h: 740, a: [-60, 390], b: [60, 390], shaft: true,
         note: 'Turns motion into electricity. Put its middle on a turning object to drive it with that, or let its own engine turn it.',
         params: { turns: 100, field: 0.5, coil: 0.009, ohms: 0.5, henrys: 0.001, output: 'ac', rpm: 3600, engine: 5000, gear: 1 },
@@ -22,9 +24,23 @@
             .concat(ring(6, 0, function (t) { return [['p', box(t, 185, 240, 48), CU]]; }), [['c', 0, 0, 165, '#8f98a6', 'spin'], ['p', [-60, 0, 60, 0, 60, 150, -60, 150], RED, 'spin'], ['p', [-60, -150, 60, -150, 60, 0, -60, 0], BLUE, 'spin'], ['c', 0, 0, 34, LEAD, 'spin'], ['l', [-60, 360, -60, 390], LEAD], ['l', [60, 360, 60, 390], LEAD]], plus(-60, 315, 20), minus(60, 315, 20)) };
     M.battery = { name: 'Battery', group: 'Make power', w: 260, h: 200, a: [-77, 100], b: [77, 100],
         note: 'Steady DC. Its voltage drops a little under load, and it runs down as it is used.',
-        params: { volts: 12, ohms: 0.01, ah: 60, soc: 80 },
-        fields: [F('volts', 'Voltage', 'V', 0), F('ohms', 'Inner resistance', '\u03a9', 0.0001), F('ah', 'Capacity', 'Ah', 0.001), F('soc', 'Charge at start', '%', 0)],
+        params: { type: 'recharge', volts: 12, ohms: 0.01, ah: 60, soc: 80 },
+        fields: [TYPE, F('volts', 'Voltage', 'V', 0), F('ohms', 'Inner resistance', '\u03a9', 0.0001), F('ah', 'Capacity', 'Ah', 0.001), F('soc', 'Charge at start', '%', 0)],
         art: [['r', -130, -100, 260, 160, '#2b3340'], ['r', -130, 60, 260, 16, '#475263'], ['r', -95, 76, 36, 24, RED], ['r', 59, 76, 36, 24, '#6a7686'], ['r', -100, -70, 200, 90, '#e0a030'], ['p', [8, 12, -34, -32, -4, -32, -12, -62, 34, -16, 4, -16], '#2b3340']].concat(plus(-77, 42, 9), minus(77, 42, 9)) };
+    // household batteries, real size in mm. single: alkaline, recharge: NiMH (typical volts, amp hours and inner resistance of a fresh one)
+    var CELLS = [['a23', 'A23', 10.3, 28.5, 5.5, [12, 0.055, 10], [9.6, 0.03, 8], 'Small but 12 volts: 8 tiny cells in a stack. Used in garage and car remotes.'], ['n', 'N', 12, 30.2, 5, [1.5, 1, 0.3], [1.2, 0.5, 0.1], 'Short and thin, for small gadgets such as doorbells and laser pointers.'],
+        ['aaaa', 'AAAA', 8.3, 42.5, 3.8, [1.5, 0.6, 0.5], [1.2, 0.4, 0.12], 'The thinnest one, for tablet pens and small lights.'], ['aaa', 'AAA', 10.5, 44.5, 3.8, [1.5, 1.2, 0.25], [1.2, 0.8, 0.05], 'Triple A, for remotes and small devices.'],
+        ['aa', 'AA', 14.5, 50.5, 5.5, [1.5, 2.8, 0.15], [1.2, 2, 0.03], 'Double A, the most common battery of all.'], ['c', 'C', 26.2, 50, 7.5, [1.5, 8, 0.12], [1.2, 5, 0.015], 'For flashlights, toys and radios.'],
+        ['9v', '9V', 26.5, 48.5, 0, [9, 0.55, 1.7], [8.4, 0.25, 1], 'Six small cells in a box, for smoke alarms and guitar pedals. Both terminals are on top.'], ['d', 'D', 34.2, 61.5, 9.5, [1.5, 17, 0.1], [1.2, 10, 0.01], 'The biggest household size, for large flashlights and radios.']];
+    CELLS.forEach(function (c) {
+        var name = c[1], w = c[2], h = c[3], nub = Math.max(1, h * 0.03), top = h / 2 - nub, low = -h / 2, cut = low + (top - low) * 0.62, x = w / 2, b = w * 0.06, m = Math.min(w * 0.13, 3), nine = c[0] === '9v', set = function (v) { return { volts: v[0], ah: v[1], ohms: v[2] }; };
+        var art = nine ? [['r', -10.6, top, 8.5, nub + 0.7, LEAD], ['r', 3.6, top, 5.5, nub + 0.7, '#e3e8ee']] : [['r', -c[4] / 2, top, c[4], nub, LEAD]];
+        art = art.concat([['p', [-x, low + b, -x + b, low, x - b, low, x, low + b, x, cut, -x, cut], '#20242a'], ['p', [-x, cut, x, cut, x, top - b, x - b, top, -x + b, top, -x, top - b], 'cell'], ['r', -x, low + h * 0.155, w, h * 0.018, 'cell'],
+            ['l', [x * 0.62, low + h * 0.2, x * 0.62, top - h * 0.05], 'rgba(255,255,255,0.28)'], ['t', 0, (cut + low + h * 0.17) / 2, Math.min(w * 0.42, 9), name, '#aeb6c0']]);
+        var y = top - Math.max(m * 2.2, h * 0.09); art = art.concat(nine ? [['l', [6.35 - m, y, 6.35 + m, y], '#14181d'], ['l', [6.35, y - m, 6.35, y + m], '#14181d'], ['l', [-6.35 - m, y, -6.35 + m, y], '#14181d']] : [['l', [-m, y, m, y], '#14181d'], ['l', [0, y - m, 0, y + m], '#14181d'], ['l', [-m, low + h * 0.08, m, low + h * 0.08], '#8fdfe4']]);
+        M['bat' + c[0]] = { name: name + ' battery', group: 'Batteries', w: w, h: h, a: nine ? [6.35, h / 2] : [0, h / 2], b: nine ? [-6.35, h / 2] : [0, low], cell: { single: set(c[5]), recharge: set(c[6]), size: name, dim: nine ? '26.5 \u00d7 48.5 \u00d7 17.5 mm' : w + ' \u00d7 ' + h + ' mm' },
+            note: c[7] + (nine ? '' : ' Put them end to end, + against \u2212, to add up their volts.'), params: Object.assign({ type: 'single', soc: 100 }, set(c[5])), fields: M.battery.fields, art: art };
+    });
     M.solar = { name: 'Solar panel', group: 'Make power', w: 1700, h: 1060, a: [-70, -530], b: [70, -530],
         note: 'Makes DC from sunlight. A bigger panel makes more current.',
         params: { eff: 0.2, vmp: 34, tilt: 0, area: 0 },
@@ -127,15 +143,16 @@
     M.ground = { name: 'Ground (GND)', group: 'Control and protect', w: 44, h: 44, pins: [[0, 22, 'GND']], note: 'Marks the 0 volt point. All ground marks in a drawing are joined.', params: {}, fields: [], art: [lead(0, 22, 0, 4), lead(-20, 4, 20, 4), lead(-13, -6, 13, -6), lead(-6, -16, 6, -16)] };
     Object.keys(M).forEach(function (k) { var m = M[k]; if (m.pins) { m.a = m.pins[0]; m.b = m.pins[1] || m.pins[0]; } });
     A.realSize = function (kind) { return M[kind].real || 1; };
-    A.ELEC_GROUPS = ['Make power', 'Use power', 'Convert and regulate', 'Control and protect', 'Store'];
+    A.ELEC_GROUPS = ['Make power', 'Batteries', 'Use power', 'Convert and regulate', 'Control and protect', 'Store'];
     // a small picture for the menus
     A.elecSvg = function (kind, px) {
         var m = M[kind], k = 1, w = m.w * 1.08, h = m.h * 1.08, y0 = (m.cy || 0), pts = function (l) { var o = []; for (var i = 0; i < l.length; i += 2) o.push(l[i] + ',' + -l[i + 1]); return o.join(' '); };
-        var fill = function (f) { return f === 'pw' ? '#34c759' : String(f).slice(0, 3) === 'act' ? '#ffb020' : f === 'screen' ? '#24507f' : f === 'led' ? '#ff4d4d' : f === 'N' ? '#e5484d' : f === 'S' ? '#3b82f6' : f === 'coil' ? '#8f98a6' : f === 'breaker' ? '#34c759' : f === 'fuel' ? '#e08a3c' : f === 'water' ? '#2f8fd0' : f === 'plasma' ? '#e58cff' : f === 'mat' ? m.nuc ? '#6f7885' : (m.mag === 'weak' ? '#d98a4b' : '#8b95a1') : f; };
+        var fill = function (f) { return f === 'cell' ? '#35b8c0' : f === 'pw' ? '#34c759' : String(f).slice(0, 3) === 'act' ? '#ffb020' : f === 'screen' ? '#24507f' : f === 'led' ? '#ff4d4d' : f === 'N' ? '#e5484d' : f === 'S' ? '#3b82f6' : f === 'coil' ? '#8f98a6' : f === 'breaker' ? '#34c759' : f === 'fuel' ? '#e08a3c' : f === 'water' ? '#2f8fd0' : f === 'plasma' ? '#e58cff' : f === 'mat' ? m.nuc ? '#6f7885' : (m.mag === 'weak' ? '#d98a4b' : '#8b95a1') : f; };
         return '<svg viewBox="' + [-w / 2, -h / 2 - y0, w, h].join(' ') + '" style="max-width:100%;height:' + px + 'px" aria-hidden="true">' + m.art.map(function (a) {
             var st = ' stroke="#0d1014" stroke-width="' + Math.max(m.w, m.h) * 0.008 + '"', t = Math.max(m.w, m.h) * 0.02;
             if (a[0] === 'r') return '<rect x="' + a[1] + '" y="' + (-a[2] - a[4]) + '" width="' + a[3] + '" height="' + a[4] + '" fill="' + fill(a[5]) + '"' + st + '/>';
             if (a[0] === 'c') return '<circle cx="' + a[1] + '" cy="' + -a[2] + '" r="' + a[3] + '" fill="' + fill(a[4]) + '"' + st + '/>';
+            if (a[0] === 't') return '<text transform="translate(' + a[1] + ' ' + -a[2] + ') rotate(-90)" font-size="' + a[3] + '" font-family="Segoe UI, Roboto, sans-serif" font-weight="600" text-anchor="middle" dominant-baseline="central" fill="' + a[5] + '">' + a[4] + '</text>';
             if (a[0] === 'p') return '<polygon points="' + pts(a[1]) + '" fill="' + fill(a[2]) + '"' + st + '/>';
             return '<polyline points="' + pts(a[1]) + '" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="' + fill(a[2]) + '" stroke-width="' + t + '"/>';
         }).join('') + '</svg>';

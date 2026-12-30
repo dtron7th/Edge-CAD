@@ -150,11 +150,12 @@
             sim.gaps = sim.gaps.filter(function (g) { return find(g.a) === find(g.b); });
             return up.map(function (_, i) { var r = find(i); return fixed[r] != null ? fixed[r] === i : r === i; });
         }
+        function type(q) { return q.cell ? 'battery' : q.kind; } // every size of battery works the same way
         function init(q) {
             var p = q.p, s = q.s = { v: 0, i: 0, T: env.air, failed: false, vv: 0, ii: 0, pp: 0, ia: 0, va: 0, w: 0, th: 0, spin: 0, arc: 0, vk: 0, vn: 0, ik: 0, hz: 0, born: sim.time };
             s.C = 1; s.hA = 1; s.max = Infinity;
             var rated = function (P, max, tau) { s.hA = P / (max - S.T0); s.C = s.hA * tau; s.max = max; };
-            switch (q.kind) {
+            switch (type(q)) {
                 case 'wire': var m = S.MATERIALS[p.material] || S.MATERIALS.copper;
                     s.C = m.dens * q.len * q.area * m.cp; s.hA = 15 * 2 * Math.sqrt(Math.PI * q.area) * q.len; s.max = m.melt; break;
                 case 'resistor': rated(p.watts, 430, 2); break;
@@ -176,10 +177,11 @@
             if (q.shaft) s.J = Math.max(1e-9, q.shaft.J / (p.gear * p.gear)); else if (q.kind === 'motor') s.J = p.inertia;
         }
         function fail(q, why) { if (q.s.failed) return; q.s.failed = true; q.s.failedAt = sim.time; q.s.why = why + ': ' + reason(q); sim.events.push({ part: q, why: q.s.why }); }
-        function si(v, u) { var a = Math.abs(v), k = a >= 1e6 ? [1e6, 'M'] : a >= 1e3 ? [1e3, 'k'] : a >= 1 || a === 0 ? [1, ''] : a >= 1e-3 ? [1e-3, 'm'] : [1e-6, '\u00b5']; return +(v / k[0]).toPrecision(3) + k[1] + u; }
+        function si(v, u) { var a = Math.abs(v), k = a >= 9.995e5 ? [1e6, 'M'] : a >= 999.5 ? [1e3, 'k'] : a >= 0.9995 || a === 0 ? [1, ''] : a >= 1e-3 ? [1e-3, 'm'] : [1e-6, '\u00b5']; return +(v / k[0]).toPrecision(3) + k[1] + u; }
         function reason(q) { // what it got and what it can take
             var s = q.s, p = q.p, ac = s.vn > 0.3 * s.vk || (swings() && sim.time - (s.born || 0) < 0.05), v = ac ? s.vk / Math.SQRT2 : s.vk, i = ac ? s.ik / Math.SQRT2 : s.ik, w = v * i, of = function (r) { return ' (Rated: ' + r + ')'; };
-            switch (q.kind) {
+            switch (type(q)) {
+                case 'battery': return 'it was charged with ' + si(i, 'A') + ', and it is not rechargeable';
                 case 'bulb': return si(v, 'V') + ' applied' + of(si(p.volts, 'V'));
                 case 'fuse': return si(i, 'A') + ' went through' + of(si(p.amps, 'A'));
                 case 'led': return si(i, 'A') + ' went through' + of(si(p.amps, 'A'));
@@ -206,7 +208,7 @@
             if (q.of) { if (q.of.s.failed) cond(OPEN); else q.set(m, dt); return; } // one leg of a bigger part
             if (!s) { cond(q.on ? ARC_G : OPEN); return; } // a spark gap between bare ends
             if (s.failed) { cond(OPEN); return; }
-            switch (q.kind) {
+            switch (type(q)) {
                 case 'wire': cond(1 / Math.max(1e-5, S.wireR(p.material, q.len, q.area, s.T))); break;
                 case 'resistor': case 'speaker': case 'heater': cond(1 / Math.max(1e-5, p.ohms)); break;
                 case 'breaker': cond(q.closed ? 1000 : OPEN); break;
@@ -221,7 +223,8 @@
                 case 'electromagnet': case 'pickup': src(q.emf || 0, p.ohms + (q.drag || 0), p.henrys); break; // emf: what moving magnets induce (Faraday)
                 case 'through': cond(1 / Math.max(1e-5, p.ohms)); break;
                 case 'battery':
-                    var e = p.volts * (s.soc < 0.05 ? 0.7 + 6 * s.soc : 1), r = Math.max(1e-4, p.ohms);
+                    var e = p.volts * (s.soc < 0.05 ? 0.7 + 6 * s.soc : 1) * (q.cell && p.type === 'single' ? 0.8 + 0.2 * Math.sqrt(s.soc) : 1), r = // an alkaline one gets weaker all the way, NiMH holds steady
+                         Math.max(1e-4, p.ohms);
                     if (s.soc <= 0 && s.v < e) r = 1e5; // empty. (A full one still holds its voltage, like one with a charge controller)
                     src(e, r); break;
                 case 'generator': case 'motor':
@@ -355,7 +358,7 @@
                 if (!s) { q.v = v; q.i = i; return; }
                 note(s, v, i, dt, ease);
                 var heat = 0;
-                switch (q.kind) {
+                switch (type(q)) {
                     case 'wire': case 'resistor': case 'bulb': case 'fuse': case 'led': case 'speaker': case 'heater': heat = v * i; break;
                     case 'breaker':
                         var over = Math.abs(i) / p.amps; s.trip = Math.max(0, s.trip + (over > 1 ? (over * over - 1) : -0.5) * dt / Math.max(0.005, p.delay));
@@ -363,7 +366,11 @@
                         break;
                     case 'inductor': case 'electromagnet': case 'pickup': heat = i * i * p.ohms; break;
                     case 'capacitor': if (Math.abs(v) > p.vmax) fail(q, 'burst'); break;
-                    case 'battery': s.soc = Math.max(0, Math.min(1, s.soc + i * dt / (p.ah * 3600))); break;
+                    case 'battery':
+                        if (p.type === 'single' && i > 0) { // it cannot store it: gas builds up. A strong charge does it in seconds here, a weak one takes longer
+                            var hard = i / (0.1 * p.ah); if (hard > 0.1) { s.gas = (s.gas || 0) + dt * Math.min(4, hard); if (!s.warned) { s.warned = true; sim.events.push({ part: q, why: 'is being charged, but it is not rechargeable. It will leak', soft: true }); } if (s.gas > 12) fail(q, 'leaked'); }
+                        } else s.soc = Math.max(0, Math.min(1, s.soc + i * dt / (p.ah * 3600)));
+                        break;
                     case 'motor': case 'generator':
                         var k = coil(q), t = k * i, drive = 0;
                         if (q.kind === 'motor') { heat = i * i * p.ohms; if (p.load) { var brake = p.load + 1e-5 * Math.abs(s.w), stop = Math.abs(s.w / dt * s.J + t); drive = -Math.sign(s.w || t) * Math.min(brake, stop); } }

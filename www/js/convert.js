@@ -15,7 +15,7 @@
         var m = matrix(e), list = e.look.map(function (x) { return E.transform(E.clone(x), m); }); cache.set(e.look, { key: key, list: list }); return list;
     };
     L.drawLook = function (c, e) { L.lookEnts(e).forEach(function (x) { c.save(); A.drawEntity(c, x); c.restore(); }); };
-    L.lookPins = function (kind) { var m = M[kind], p = POLAR[kind]; return m.a ? [[m.a[0], m.a[1], p ? '+' : '1'], [m.b[0], m.b[1], p ? '\u2212' : '2']] : null; };
+    L.lookPins = function (kind) { var m = M[kind], p = POLAR[kind] || m.cell; return m.a ? [[m.a[0], m.a[1], p ? '+' : '1'], [m.b[0], m.b[1], p ? '\u2212' : '2']] : null; };
 
     // ---------- converting ----------
     X.problem = function (g) { // why this selection cannot be converted
@@ -27,21 +27,31 @@
     };
     var box = function (g) { return A.extents(A.groupMembers(g.id).filter(function (e) { return e.type !== 'joint'; })); };
     var oldScale = function (kind) { return M[kind].mag ? A.mag.drawnAt() : M[kind].nuc ? A.nuc.drawnAt() : 1; };
+    // a drawn battery can stand or lie: + goes on the end with the small button (the narrower end)
+    function upright(b, list) {
+        var wide = b.x2 - b.x1 > b.y2 - b.y1, k = wide ? 'x' : 'y', o = wide ? 'y' : 'x', lo = b[k + '1'], hi = b[k + '2'], near = (hi - lo) * 0.015, end = [[1e18, -1e18], [1e18, -1e18]];
+        list.forEach(function (e) { E.prims(e).forEach(function (p) {
+            var pts = p.t === 'seg' ? [p.a, p.b] : [0, 1, 2, 3, 4, 5, 6, 7, 8].map(function (i) { return G.polar({ x: p.cx, y: p.cy }, p.full ? i * Math.PI / 4 : p.a1 + G.sweep(p.a1, p.a2) * i / 8, p.r); });
+            pts.forEach(function (q) { [lo, hi].forEach(function (v, i) { if (Math.abs(q[k] - v) <= near) { end[i][0] = Math.min(end[i][0], q[o]); end[i][1] = Math.max(end[i][1], q[o]); } }); });
+        }); });
+        var size = b[o + '2'] - b[o + '1'], low = end[0][1] - end[0][0] < end[1][1] - end[1][0] - size * 0.05; // the button is at the left or the bottom
+        return wide ? (low ? Math.PI / 2 : -Math.PI / 2) : low ? Math.PI : 0;
+    }
     X.make = function (g, kind, keep) {
         var m = M[kind], all = A.groupMembers(g.id), list = all.filter(function (e) { return e.type !== 'joint'; }), b = box(g), at = { x: (b.x1 + b.x2) / 2, y: (b.y1 + b.y2) / 2 }, old = oldScale(kind), e;
         if (keep) {
             var w = b.x2 - b.x1, h = b.y2 - b.y1; w = Math.max(w, h * 0.03); h = Math.max(h, w * 0.03); if (!(w > 0)) return null;
-            var s = Math.sqrt(w * h / (m.w * m.h)); e = L.make(kind, at.x, at.y, s); e.fx = w / (m.w * s); e.fy = h / (m.h * s); e.from = g.name;
+            var s = Math.sqrt(w * h / (m.w * m.h)), rot = m.cell && m.cell.size !== '9V' ? upright(b, list) : 0, side = Math.abs(Math.cos(rot)) < 0.5, co = Math.round(Math.cos(rot)), si = Math.round(Math.sin(rot)); e = L.make(kind, at.x, at.y, s, null, rot); e.fx = (side ? h : w) / (m.w * s); e.fy = (side ? w : h) / (m.h * s); e.from = g.name;
             if (kind === 'solar') e.params.area = 0; // makes as much as its drawn size
-            var into = [1 / s, 0, 0, 1 / s, -at.x / s, -at.y / s];
+            var into = [co / s, -si / s, si / s, co / s, -(co * at.x + si * at.y) / s, (si * at.x - co * at.y) / s], own = function (q) { return G.mat.apply(into, q); }; // from the drawing to the part's own coordinates
             e.look = list.map(function (x) { var c = E.transform(E.clone(x), into); c.was = c.id; delete c.id; delete c.group; return c; });
             // a short lead from each terminal to the drawing, where the drawing does not reach it
             var prims = []; list.forEach(function (x) { prims = prims.concat(E.prims(x)); });
             L.terminals(e).forEach(function (t) {
                 var best = null, bd = Infinity; prims.forEach(function (p) { var n = G.nearestOnPrim(t, p), d = G.dist(t, n); if (d < bd) { bd = d; best = n; } });
-                if (best && bd > Math.max(w, h) * 0.004) e.look.push({ type: 'line', a: { x: (t.x - at.x) / s, y: (t.y - at.y) / s }, b: { x: (best.x - at.x) / s, y: (best.y - at.y) / s }, layer: list[0].layer, color: LEAD, lw: 'bylayer', lt: 'Continuous', lead: true });
+                if (best && bd > Math.max(w, h) * 0.004) e.look.push({ type: 'line', a: own(t), b: own(best), layer: list[0].layer, color: LEAD, lw: 'bylayer', lt: 'Continuous', lead: true });
             });
-        } else e = L.make(kind, at.x, at.y, A.realSize(kind) * old);
+        } else e = L.make(kind, at.x, at.y, A.realSize(kind) * old, null, m.cell && m.cell.size !== '9V' ? upright(b, list) : 0);
         e.layer = list[0].layer;
         return { e: e, list: list, old: old, joints: A.doc.ents.filter(function (j) { return j.type === 'joint' && list.some(function (x) { return x.id === j.a || x.id === j.b; }); }) };
     };

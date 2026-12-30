@@ -1198,3 +1198,7 @@ button.People_Who:hover { background: var(--panel2); }
 .Convert_Acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .Convert_Gap { flex: 1; }
 .Convert .Button:disabled { opacity: 0.45; }
+
+/* batteries: taller pictures, standing on one line */
+.Menu[data-for=batteries] .Human_Grid:first-of-type .Elec_Pic { height: 86px; align-items: flex-end; }
+.Menu[data-for=batteries] .Elec_Pic svg { max-height: 86px; }
