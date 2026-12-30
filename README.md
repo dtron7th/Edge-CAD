@@ -64,6 +64,10 @@ Built from the document "Electricity Physics Engine Specification". It runs with
 - Household batteries are the list `CELLS` in elec-models.js: real size, alkaline numbers and NiMH numbers. The Type setting switches between the two. `cell` in a model makes the solver treat it as a battery.
 - `www/js/elec.js` is wires and connections, the link to turning objects, the readings and the ready-made models.
 
+## Arrays (Home tab, Array)
+- `www/js/arrays.js`: rectangular, path and polar arrays like AutoCAD. An array is a group with `group.array` (its numbers). Every copy is made of ordinary objects, so physics, wiring, cost and DXF need nothing special.
+- Each object in it has `e.ar`: `k` which copy, `s` which source object, `p` where the layout put it, `m` how the whole array was moved since (kept up to date by `E.transform`). To change an array, change its numbers and call `rebuild`: objects stay the same objects and only move, so joints and settings on them are kept.
+
 ## Convert to physics model (right-click menu)
 - `www/js/convert.js` turns a group of drawn objects into a part of the Physics tab. The part keeps the drawing in `e.look`, and `e.fx`, `e.fy` stretch the preset (its terminals and outline) to the box of the drawing. Use `L.map(e)` for places on a part, never `e.s` alone, so converted parts work too.
 - A new section of parts is added to `X.SECTIONS` there.

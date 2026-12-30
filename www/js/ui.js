@@ -135,7 +135,7 @@
             { label: 'Group', icon: 'group', cmd: 'GROUP', disabled: sel.length < 2 || !!one },
             { label: 'Ungroup', icon: 'ungroup', cmd: 'UNGROUP', disabled: !sel.some(function (e) { return e.group; }) }, '-',
             { label: 'Convert to physics model', icon: 'toparts', cmd: 'PHYSCONVERT', key: sel.length && !one ? 'Group first' : '', disabled: !one }
-        ]);
+        ].concat(one && one.array ? ['-', { label: 'Edit source', icon: 'arrayedit', cmd: 'ARRAYSOURCE' }, { label: 'Replace item', icon: 'arrayreplace', cmd: 'ARRAYREPLACE' }, { label: 'Reset array', icon: 'arrayreset', cmd: 'ARRAYRESET' }] : []));
         m.classList.add('Context'); // Esc closes it and keeps the selection
         m.addEventListener('contextmenu', function (e) { e.preventDefault(); });
         return m;
@@ -267,7 +267,7 @@
         Modify: [
             ['MOVE', 'Move', 'move'], ['COPY', 'Copy', 'copy'], ['ROTATE', 'Rotate', 'rotate'], ['MIRROR', 'Mirror', 'mirror'], ['SCALE', 'Scale', 'scale'], ['STRETCH', 'Stretch', 'stretch'], '-',
             ['TRIM', 'Trim', 'trim'], ['EXTEND', 'Extend', 'extend'], ['OFFSET', 'Offset', 'offset'], ['FILLET', 'Fillet', 'fillet'], ['CHAMFER', 'Chamfer', 'chamfer'], '-',
-            ['ARRAYRECT', 'Rectangular Array', 'arrayrect'], ['ARRAYPOLAR', 'Polar Array', 'arraypolar'], '-',
+            ['ARRAYRECT', 'Rectangular Array', 'arrayrect'], ['ARRAYPATH', 'Path Array', 'arraypath'], ['ARRAYPOLAR', 'Polar Array', 'arraypolar'], ['ARRAYEDIT', 'Edit Array', 'arrayedit'], '-',
             ['JOIN', 'Join', 'join'], ['BREAKATPOINT', 'Break at Point', 'break'], ['EXPLODE', 'Explode', 'explode'], ['ERASE', 'Erase', 'erase'], ['MATCHPROP', 'Match Properties', 'matchprop'], '-',
             ['GROUP', 'Group', 'group'], ['UNGROUP', 'Ungroup', 'ungroup'], ['GROUPEDIT', 'Group Edit', 'groupedit'], ['GROUPSEL', 'Group Selection On/Off', 'groupsel']
         ],
@@ -335,7 +335,7 @@
             { title: 'Modify', items: [
                 { col: [['MOVE', 'Move', 'move'], ['COPY', 'Copy', 'copy'], ['STRETCH', 'Stretch', 'stretch']] },
                 { col: [['ROTATE', 'Rotate', 'rotate'], ['MIRROR', 'Mirror', 'mirror'], ['SCALE', 'Scale', 'scale']] },
-                { col: [['TRIM', 'Trim', 'trim'], ['FILLET', 'Fillet', 'fillet'], ['ARRAYRECT', 'Array', 'arrayrect']] },
+                { col: [['TRIM', 'Trim', 'trim'], ['FILLET', 'Fillet', 'fillet'], ['ARRAYRECT', 'Array', 'arrayrect', [['ARRAYRECT', 'Rectangular Array', 'arrayrect'], ['ARRAYPATH', 'Path Array', 'arraypath'], ['ARRAYPOLAR', 'Polar Array', 'arraypolar'], ['ARRAYEDIT', 'Edit Array', 'arrayedit']]]] },
                 { col: [['ERASE', 'Erase', 'erase'], ['EXPLODE', 'Explode', 'explode'], ['OFFSET', 'Offset', 'offset']], iconOnly: true },
                 { col: [['EXTEND', 'Extend', 'extend'], ['CHAMFER', 'Chamfer', 'chamfer'], ['ARRAYPOLAR', 'Polar Array', 'arraypolar']], iconOnly: true },
                 { col: [['JOIN', 'Join', 'join'], ['BREAKATPOINT', 'Break at Point', 'break'], ['MATCHPROP', 'Match Properties', 'matchprop']], iconOnly: true }
@@ -488,6 +488,7 @@
     var ribbonTab = 'Home';
     UI.addRibbonTab = function (t) { RIBBON.push(t); };
     UI.ribbonTab = function () { return ribbonTab; };
+    UI.buildRibbon = function (name) { if (name) ribbonTab = name; buildRibbon(); };
     UI.showRibbonTab = function (name) { // opens a tab, and the ribbon if it is hidden
         ribbonTab = name;
         if (UI.full === 'hide') UI.full = 'ribbon'; else if (!UI.full && !A.settings.ribbon) { A.settings.ribbon = true; A.saveSettings(); }
@@ -497,7 +498,9 @@
     };
     function smallBtn(x, iconOnly) {
         var cmd = x[0], b = h('button', { class: 'R_Small' + (iconOnly ? ' Icon_Only' : ''), title: x[1] + (A.commands[cmd] ? '  (' + cmd + ')' : '') }, [icon(x[2]), iconOnly ? null : h('span', { text: x[1] })]);
+        if (x[3]) { b.dataset.menu = cmd; b.appendChild(icon('chevdown')); b.classList.add('R_Drop'); }
         b.addEventListener('click', function () {
+            if (x[3]) { if (b.classList.contains('Open')) UI.closePopups(); else UI.menu(b, x[3].map(function (m) { return { cmd: m[0], label: m[1], icon: m[2] }; })); return; }
             if (cmd[0] === '@') { var k = cmd.slice(1); if (k === 'side') UI.toggleSide(); else UI.toggle(k); return; }
             A.run(cmd);
         });
@@ -603,8 +606,10 @@
     function buildRibbon() {
         var tabs = $('#ribbonTabs'), panels = $('#ribbonPanels');
         tabs.innerHTML = '';
+        if (!RIBBON.some(function (t) { return t.tab === ribbonTab && (!t.when || t.when()); })) ribbonTab = 'Home';
         RIBBON.forEach(function (t) {
-            var b = h('button', { class: 'Ribbon_Tab' + (t.tab === ribbonTab ? ' Active' : ''), text: t.tab });
+            if (t.when && !t.when()) return; // a tab that only shows for what is selected
+            var b = h('button', { class: 'Ribbon_Tab' + (t.when ? ' Context_Tab' : '') + (t.tab === ribbonTab ? ' Active' : ''), text: t.tab });
             b.addEventListener('click', function () {
                 if (UI.full) { ribbonTab = t.tab; buildRibbon(); panels.scrollLeft = 0; return; }
                 if (ribbonTab === t.tab && A.settings.ribbon) { UI.toggle('ribbon'); return; }
@@ -616,7 +621,7 @@
         });
         panels.innerHTML = '';
         var tab = RIBBON.filter(function (t) { return t.tab === ribbonTab; })[0];
-        tab.panels.forEach(function (p) {
+        (typeof tab.panels === 'function' ? tab.panels() : tab.panels).forEach(function (p) {
             var body = h('div', { class: 'R_Panel_Body' });
             p.items.forEach(function (it) {
                 if (it.large) {
@@ -893,7 +898,7 @@
         if (propFilter !== 'all' && !types[propFilter]) propFilter = 'all';
         var sel = propFilter === 'all' ? all : all.filter(function (e) { return e.type === propFilter; });
         var sg = all.length ? A.selectedGroup() : null;
-        var head = h('select', {}, [h('option', { value: 'all', text: sg ? 'Group: ' + sg.name + ' (' + all.length + ')' : all.length ? (all.length === 1 ? (all[0].particle ? 'Particle emitter' : all[0].human ? 'Human reference' : all[0].type === 'elec' ? A.elec.name(all[0]) : E.typeName[all[0].type]) : 'All (' + all.length + ')') : 'No selection' })].concat(
+        var head = h('select', {}, [h('option', { value: 'all', text: sg ? (sg.array ? 'Array: ' : 'Group: ') + sg.name + ' (' + all.length + ')' : all.length ? (all.length === 1 ? (all[0].particle ? 'Particle emitter' : all[0].human ? 'Human reference' : all[0].type === 'elec' ? A.elec.name(all[0]) : E.typeName[all[0].type]) : 'All (' + all.length + ')') : 'No selection' })].concat(
             Object.keys(types).length > 1 ? Object.keys(types).map(function (t) { return h('option', { value: t, text: E.typeName[t] + ' (' + types[t] + ')', selected: propFilter === t }); }) : []));
         head.addEventListener('change', function () { propFilter = head.value; renderProps(); });
         body.appendChild(h('div', { class: 'Prop_Head' }, [head]));
@@ -922,7 +927,7 @@
             return se;
         } };
         var selGroup = target && propFilter === 'all' ? A.selectedGroup() : null;
-        if (selGroup) { if (PH) PH.groupRows(selGroup, helpers); }
+        if (selGroup) { if (A.arrays) A.arrays.rows(selGroup, helpers); if (PH) PH.groupRows(selGroup, helpers); }
         else if (target && target.length === 1) {
             if (target[0].type === 'joint') { if (PH) PH.jointRows(target[0], helpers); }
             else if (target[0].type === 'elec') { A.elec.rows(target[0], helpers); if (PH && PH.canBeBody(target[0])) PH.bodyRows(target[0], helpers); if (PH) PH.jointList(PH.attachedJoints(target), helpers, target); }
