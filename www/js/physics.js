@@ -171,6 +171,7 @@
         units.forEach(function (u) {
             if (u.kind === 'none') return;
             var pr = u.props, fix = { density: Math.max(1e-9, +pr.density || 1), friction: +pr.friction, restitution: +pr.bounce };
+            if (A.phLayers) A.phLayers.filter(u.ents, fix); // 2D layers: what it can touch
             var circles = [], tris = [], chains = [], solid = u.ents.filter(function (e) { return A.visible(e) && P.canBeBody(e); });
             if (!solid.length) return;
             solid.forEach(function (e) {
@@ -389,10 +390,10 @@
         c.moveTo(left[0].x, left[0].y);
         left.forEach(function (p) { c.lineTo(p.x, p.y); });
         var ae = Math.atan2(left[n - 1].y - pts[n - 1].y, left[n - 1].x - pts[n - 1].x);
-        c.arc(pts[n - 1].x, pts[n - 1].y, d, ae, ae + Math.PI, G.cross(tEnd, { x: Math.cos(ae), y: Math.sin(ae) }) < 0);
+        c.arc(pts[n - 1].x, pts[n - 1].y, d, ae, ae + Math.PI, G.cross(tEnd, { x: Math.cos(ae), y: Math.sin(ae) }) > 0);
         for (i = n - 1; i >= 0; i--) c.lineTo(right[i].x, right[i].y);
         var as = Math.atan2(right[0].y - pts[0].y, right[0].x - pts[0].x);
-        c.arc(pts[0].x, pts[0].y, d, as, as + Math.PI, G.cross(tStart, { x: Math.cos(as), y: Math.sin(as) }) > 0);
+        c.arc(pts[0].x, pts[0].y, d, as, as + Math.PI, G.cross(tStart, { x: Math.cos(as), y: Math.sin(as) }) < 0);
         c.closePath();
     }
     function outlineShape(c, e, d) {
@@ -415,6 +416,7 @@
         capsule(c, pts, d);
         return true;
     }
+    P.outline = outlineShape; // a path around a shape, some pixels outside it
     P.drawJointOutlines = function (c, sim) {
         var d = A.doc, rings = {};
         d.ents.forEach(function (j) {
@@ -431,6 +433,7 @@
                 if (rings[key].cols.indexOf(col) < 0) rings[key].cols.push(col);
             });
         });
+        P.rings = rings; // phlayers.js draws its border outside these
         c.save();
         c.lineWidth = 1.6; c.setLineDash([6, 4]); c.lineCap = 'butt'; c.lineJoin = 'round';
         Object.keys(rings).forEach(function (k) {
@@ -522,7 +525,7 @@
 
     // ---------- touch: drag objects while the simulation runs ----------
     P.pointerDown = function (w) {
-        if (!P.active || P.paused || !world) return false;
+        if (!P.active || P.paused || !world || (A.phLayers && !A.phLayers.drag)) return false;
         var upm = P.world().upm || 100, pt = V(w.x / upm, w.y / upm), hit = null;
         var d = 0.004;
         world.queryAABB({ lowerBound: V(pt.x - d, pt.y - d), upperBound: V(pt.x + d, pt.y + d) }, function (f) {
@@ -530,8 +533,14 @@
             if (b.isDynamic() && f.testPoint(pt)) { hit = b; return false; }
             return true;
         });
+        if (!hit) { // thin parts (rods, arms) are hard to touch: take the nearest one under the finger
+            var near = (A.mouse.touch ? 22 : 10) / A.doc.view.scale;
+            A.doc.ents.forEach(function (e) { var i = bodies[e.id]; if (!i || !i.body.isDynamic() || !A.visible(e) || !P.canBeBody(e)) return; var r = E.hitDist(P.shown(e), w); if (r < near) { near = r; hit = i.body; } });
+        }
         if (!hit) return false;
-        drag = world.createJoint(new pl.MouseJoint({ maxForce: 600 * hit.getMass() * Math.max(1, +P.world().gravity || 1), frequencyHz: 6, dampingRatio: 0.8 }, ground, hit, pt));
+        // a light rod on a heavy wheel must be able to turn the wheel, so the pull goes by everything it is joined to
+        var own = hit.getMass() || 1e-6, whole = linked(hit), up = Math.max(1, +P.world().gravity || 1);
+        drag = world.createJoint(new pl.MouseJoint({ maxForce: Math.max(600 * own, 60 * whole) * up, frequencyHz: Math.min(20, 6 * Math.sqrt(whole / own)), dampingRatio: 0.8 }, ground, hit, pt));
         hit.setAwake(true);
         return true;
     };
@@ -542,6 +551,10 @@
     };
     P.pointerUp = function () { if (drag && world) world.destroyJoint(drag); drag = null; };
     P.dragging = function () { return !!drag; };
+    P.dragLine = function () { if (!drag) return null; var u = P.world().upm || 100, a = drag.getAnchorB(), b = drag.getTarget(); return { a: { x: a.x * u, y: a.y * u }, b: { x: b.x * u, y: b.y * u } }; };
+    function linked(b) { // the weight of all the moving parts that hang together with this one
+        var seen = [b], m = 0; for (var i = 0; i < seen.length && i < 60; i++) { m += seen[i].getMass(); for (var j = seen[i].getJointList(); j; j = j.next) if (j.other && j.other.isDynamic() && seen.indexOf(j.other) < 0) seen.push(j.other); } return m || 1e-6;
+    }
 
     // ---------- simulation bar over the drawing ----------
     var bar = null;
@@ -571,7 +584,7 @@
 
     // ---------- commands ----------
     // while the simulation runs, only these work (everything else waits for Stop)
-    var SIM_OK = { FUELMATCH: 1, FUELPARTS: 1, FUELPICK: 1, FUELHEAT: 1, FUELREAD: 1, FUELCLOCK: 1, FUELVOLUME: 1, EXOPATHS: 1, EXOMAP: 1, EXOCLOCK: 1, NUCRAYS: 1, NUCMAP: 1, NUCCLOCK: 1, MAGLINES: 1, MAGMAP: 1, MAGFORCE: 1, ELECREAD: 1, ELECHEAT: 1, PLAY: 1, PAUSE: 1, STOP: 1, ZOOMEXTENTS: 1, ZOOMIN: 1, ZOOMOUT: 1, ZOOMWINDOW: 1, ZOOM: 1, PAN: 1, GRID: 1, SNAP: 1, DSETTINGS: 1, UNITS: 1, ORTHO: 1, AXISNEAR: 1, AXISFREE: 1, OSNAP: 1, LWDISPLAY: 1, SETTINGS: 1, HELP: 1, USAGE: 1, LAYER: 1, UISCALEUP: 1, UISCALEDOWN: 1, UISCALERESET: 1, SAVE: 1, SAVEAS: 1, EXPORTPNG: 1, EXPORTDXF: 1, SHARE: 1, NEW: 0 };
+    var SIM_OK = { DRAG: 1, PHLAYERS: 1, FUELMATCH: 1, FUELPARTS: 1, FUELPICK: 1, FUELHEAT: 1, FUELREAD: 1, FUELCLOCK: 1, FUELVOLUME: 1, EXOPATHS: 1, EXOMAP: 1, EXOCLOCK: 1, NUCRAYS: 1, NUCMAP: 1, NUCCLOCK: 1, MAGLINES: 1, MAGMAP: 1, MAGFORCE: 1, ELECREAD: 1, ELECHEAT: 1, PLAY: 1, PAUSE: 1, STOP: 1, ZOOMEXTENTS: 1, ZOOMIN: 1, ZOOMOUT: 1, ZOOMWINDOW: 1, ZOOM: 1, PAN: 1, GRID: 1, SNAP: 1, DSETTINGS: 1, UNITS: 1, ORTHO: 1, AXISNEAR: 1, AXISFREE: 1, OSNAP: 1, LWDISPLAY: 1, SETTINGS: 1, HELP: 1, USAGE: 1, LAYER: 1, UISCALEUP: 1, UISCALEDOWN: 1, UISCALERESET: 1, SAVE: 1, SAVEAS: 1, EXPORTPNG: 1, EXPORTDXF: 1, SHARE: 1, NEW: 0 };
     var run = A.run;
     A.run = function (name, arg) {
         if (P.active && !SIM_OK[name]) { A.toast('Stop the simulation to edit the drawing', 'warn'); return; }
@@ -700,6 +713,7 @@
         var nv = function (label, k, min) { return r.row(label, r.num(g, function () { return +P.groupProps(g)[k]; }, function (v) { if (v >= min) { g.phys = Object.assign({}, P.groupProps(g)); g.phys[k] = v; } })); };
         body.push(r.row('Body', r.sel([['auto', P.groupAuto(g) === 'dynamic' ? 'Auto (dynamic)' : 'Auto (static)'], ['dynamic', 'Dynamic (falls)'], ['static', 'Static (fixed)'], ['none', 'No physics']], pr.body, function (v) { setp('body', v); })));
         if (P.groupKind(g) !== 'none') body.push(nv('Density', 'density', 0.001), nv('Friction', 'friction', 0), nv('Bounciness', 'bounce', 0));
+        if (A.phLayers && mem.length && P.groupKind(g) !== 'none') body.push(A.phLayers.row(mem.filter(function (e) { return e.type !== 'joint'; }), r));
         if (g.array) body.push(r.row('When it runs', r.sel([['each', 'Each copy moves by itself'], ['one', 'One solid piece']], g.array.body === 'one' ? 'one' : 'each', function (v) { A.snapshot(); g.array.body = v; A.changed(); })));
         else body.push(h('div', { class: 'Empty_Note', text: 'All the shapes in this group move together as one solid body.' }));
         r.group('Group physics', body);
@@ -756,6 +770,7 @@
                 if (v == null) { inp.value = ''; inp.placeholder = '*varies*'; }
                 g.push(r.row(f[0], inp));
             });
+            if (A.phLayers) g.push(A.phLayers.row(shapes, r));
             r.group('Physics (' + shapes.length + ' shape' + (shapes.length > 1 ? 's' : '') + ')', g);
         }
         var js = sel.filter(function (e) { return e.type === 'joint'; });
@@ -846,6 +861,7 @@
             g.push(r.row('Density', r.num(e, function () { return +P.props(e).density; }, function (v) { if (v > 0) { e.phys = Object.assign({}, P.props(e)); e.phys.density = v; } })));
             g.push(r.row('Friction', r.num(e, function () { return +P.props(e).friction; }, function (v) { if (v >= 0) { e.phys = Object.assign({}, P.props(e)); e.phys.friction = v; } })));
             g.push(r.row('Bounciness', r.num(e, function () { return +P.props(e).bounce; }, function (v) { if (v >= 0) { e.phys = Object.assign({}, P.props(e)); e.phys.bounce = v; } })));
+            if (A.phLayers) g.push(A.phLayers.row([e], r));
         }
         r.group('Physics', g);
     };

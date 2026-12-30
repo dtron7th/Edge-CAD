@@ -48,6 +48,8 @@ window.ICONS = (function () {
         join: s('<path d="M3 16l6-6"/><path d="M15 10l6 6"/><path class="a" d="M9 10h6"/>' + dot(9, 10) + dot(15, 10)),
         break: s('<path d="M3 12h7M14 12h7"/><path class="r" d="M10 8l4 8"/>' + dot(10, 12) + dot(14, 12)),
         matchprop: s('<path d="M4 20l9-9"/><path class="y" d="M13 11l3-3 3 3-3 3z"/><path class="a" d="M16 3l5 5"/>'),
+        phlayers: s('<rect x="3" y="3" width="11" height="11" rx="1.5"/><rect class="a" x="7" y="7" width="11" height="11" rx="1.5"/><path d="M21 11v8.5a1.5 1.5 0 0 1-1.5 1.5H11"/>'),
+        phdrag: s('<path d="M8.5 12.5V6.2a1.4 1.4 0 0 1 2.8 0v4.3m0-1.6a1.4 1.4 0 0 1 2.8 0v1.8m0-.9a1.4 1.4 0 0 1 2.8 0v1.6m0-.4a1.3 1.3 0 0 1 2.6 0v3.6c0 3.4-2.2 5.9-5.6 5.9h-.8c-2 0-3.4-.7-4.6-2.4L4.900 14.200c-.9-1.4.7-2.8 1.900-1.700z"/><path class="a" d="M2.500 5.500h3.500M4.200 3.800L2.500 5.500l1.700 1.700M13.500 2.500l4 0M15.800.900l1.700 1.600-1.700 1.700"/>'),
         layers: s('<path d="M12 3l9 5-9 5-9-5z"/><path class="a" d="M3 12l9 5 9-5"/><path d="M3 16l9 5 9-5"/>'),
         layerprops: s('<path d="M12 3l9 5-9 5-9-5z"/><path class="a" d="M3 12l9 5 9-5"/><path d="M3 16l9 5 9-5"/><rect class="y" x="16" y="15" width="6" height="6"/>'),
         layermatch: s('<path d="M12 3l9 5-9 5-9-5z"/><path class="a" d="M3 13l9 5 9-5"/><path class="y" d="M17 15l4 4"/>'),

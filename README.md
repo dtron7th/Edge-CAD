@@ -104,6 +104,13 @@ Built from the document "Exotic, Hypermatter & Antimatter Physics Specification"
 - `tier` in a model says whether it is real or theoretical, and shows as Status in Properties. Stable strange matter and negative mass are theory.
 - Hypermatter plays in slow motion (`exoTime` in the physics world: real seconds for each second of Play). Trap storage and fuel follow the nuclear clock.
 
+## 2D Layers and Drag (Physics tab)
+`www/js/phlayers.js`. Parts on the same 2D layer collide, parts on different layers pass over each other. The ground stops every layer, joints work across layers.
+- A shape's layer is `e.phys.layer` (none = 1, 0 = touches every layer); every shape of a group has the same one. `doc.phLayers` lists the layers. Both are saved and undone with the drawing. The physics engine gets them as collision filters (`X.filter`).
+- While the window is open, the objects on the chosen layer have a dotted border in its color (`P.outline`).
+- A selected joint stands for the moving parts it holds. Water, steam and fire still meet the walls of every layer.
+- Drag starts Play, or turns pulling on and off while it plays. The pull goes by the weight of all the joined parts, so a thin rod can turn a heavy wheel.
+
 ## Fuels (Physics tab)
 The fuels come from the list "Fuel Database for CAD App". It runs with Play.
 - `www/js/fuel-solver.js` is the fuel list and the physics of fire (burn rate, flame height, heat, warming up), with no drawing in it. `est` marks numbers the list leaves out, which are typical values. Liquid propane, liquid butane and liquid hydrogen are separate entries.

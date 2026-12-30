@@ -1216,3 +1216,20 @@ button.People_Who:hover { background: var(--panel2); }
 .R_Arr input:focus { border-color: var(--accent); }
 .R_Arr input:disabled { opacity: 0.55; }
 .Full_Ribbon .R_Arr span { min-width: 0; }
+
+/* ================= 2D Layers (Physics tab) ================= */
+.PL_Win { position: absolute; left: 12px; top: 64px; z-index: 39; width: 250px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 16px 40px #000b; animation: pop .18s cubic-bezier(0,1,0,1); }
+.PL_Head { display: flex; align-items: center; gap: 6px; height: 46px; padding: 0 6px 0 12px; border-bottom: 1px solid var(--border); cursor: grab; touch-action: none; user-select: none; }
+.PL_Head span { flex: 1; font-size: 13px; font-weight: 600; }
+.PL_Head .Button { width: 38px; min-height: 0; height: 32px; padding: 0; font-size: 18px; line-height: 1; justify-content: center; }
+.PL_List { position: relative; max-height: 232px; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+.PL_Row { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; border-radius: 7px; text-align: left; flex-shrink: 0; }
+.PL_Row:hover { background: var(--panel2); }
+.PL_Row.On { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+.PL_Row i { width: 14px; height: 14px; border-radius: 4px; flex-shrink: 0; }
+.PL_Row b { flex: 1; font-size: 13px; font-weight: 500; }
+.PL_Row span { font-size: 12px; color: var(--text-dim); }
+.PL_Foot { padding: 8px 10px 10px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+.PL_Foot .Button { width: 100%; justify-content: center; }
+.PL_Foot p { font-size: 12px; line-height: 1.4; color: var(--text-dim); }
+.PL_Win .Button:disabled { opacity: .4; pointer-events: none; }

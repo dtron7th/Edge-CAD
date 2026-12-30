@@ -401,7 +401,7 @@
         ] },
         { tab: 'Physics', panels: [
             { title: 'Transform', items: [
-                { large: 'MOVE', label: 'Transform', icon: 'move' }, { large: 'ROTATE', label: 'Rotate', icon: 'rotate' } // the same tools as Move and Rotate on the Home tab
+                { large: 'MOVE', label: 'Transform', icon: 'move' }, { large: 'ROTATE', label: 'Rotate', icon: 'rotate' }, { large: 'PHLAYERS', label: '2D Layers', icon: 'phlayers' }, { large: 'DRAG', label: 'Drag', icon: 'phdrag' } // Transform and Rotate are the same tools as Move and Rotate on the Home tab
             ] },
             { title: 'Joints', items: [
                 { large: 'JOINTHINGE', label: 'Hinge', icon: 'jhinge' }, { large: 'JOINTMOTOR', label: 'Motor', icon: 'jmotor' },
@@ -601,6 +601,7 @@
         $$('[data-combo=lt]').forEach(function (b) { b.innerHTML = ''; b.append(h('span', { style: 'width:18px;border-top:2px dashed var(--icon);display:inline-block' }), h('span', { class: 'Combo_Text', text: same('lt') ? (src.lt === 'bylayer' ? 'ByLayer' : src.lt) : '*varies*' }), icon('chevdown')); });
         $$('.R_Large[data-toggle]').forEach(function (b) { b.classList.toggle('On', !!A.settings[b.dataset.toggle]); });
         $$('.R_Small[data-cmd=PAN]').forEach(function (b) { b.classList.toggle('On', A.panMode); });
+        if (A.phLayers) A.phLayers.lit();
         $$('[data-cmd=GROUPSEL]').forEach(function (b) { b.classList.toggle('On', !!A.settings.groupSel); });
     }
     function buildRibbon() {
