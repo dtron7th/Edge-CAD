@@ -258,22 +258,29 @@
     function commit() { if (!PS.active) return; var g = PS.encode((A.doc.grains && A.doc.grains.d) || set().depth); if (JSON.stringify(g) === JSON.stringify(A.doc.grains || null)) return; A.doc.grains = g; seen = { g: null }; PS.hush = true; A.changed(); PS.hush = false; }
     function begin() { if (P.world().fuelTime == null) { P.world().fuelTime = 60; A.emit('sim'); } if (!PS.active) PS.start(true); PS.setBurn(X.clock()); PS.setHeatView(A.settings.fuelHeat); return PS.active; }
     function brushNow() { var s = set(); PS.pourKey = keyOf(s.pour || s.kind); var g = PS.grid(); PS.pourSize = Math.max(1, (s.size || 14) / A.doc.view.scale / (g.cs || 1)); if (PS.brushMode() !== (jet.erase ? 'unfuel' : 'fuel')) PS.setBrush(jet.erase ? 'unfuel' : 'fuel'); }
+    // While it plays (an engine, a boiler, a fire) fuel goes into what is running, like a shovel of coal: nothing restarts. Stop takes it out again.
+    var busy = function () { return PS.active && (P.active || !PS.solo() || PS.flames() > 0); };
+    X.feeding = function () { return jet.on && jet.feed; };
     X.pour = function (on) {
-        if (on === jet.on) return; if (on && P.active) P.stop(); if (on) { arm(false); if (PS.active && !PS.solo()) PS.stop(); if (!begin()) return; jet.on = true; jet.erase = false; brushNow(); showBar(); }
+        if (on === jet.on) return;
+        if (on && busy()) { arm(false); if (PS.paused) PS.pause(); if (P.active && P.paused) P.pause(); jet.on = jet.feed = true; jet.erase = false; document.body.classList.add('Fuel_Feed'); brushNow(); showBar(); A.toast('Press and hold in the furnace to add fuel. It keeps running'); A.emit('sim'); A.redraw(); return; }
+        jet.feed = false; document.body.classList.remove('Fuel_Feed');
+        if (on && P.active) P.stop(); if (on) { arm(false); if (PS.active && !PS.solo()) PS.stop(); if (!begin()) return; jet.on = true; jet.erase = false; brushNow(); showBar(); }
         else { jet.on = false; if (PS.active) PS.setBrush('off'); if (jet.bar) { jet.bar.remove(); jet.bar = null; } }
         A.emit('sim'); A.redraw();
     };
     PS.onDown = function (mode, w) {
         if (mode === 'match') return strike(w); if (mode !== 'fuel' && mode !== 'unfuel') return true;
+        if (jet.feed) { if (!PS.covers(w)) { A.toast('That is outside the part that is running. Stop first to pour there', 'warn'); return false; } brushNow(); jet.stroke = true; jet.put = 0; return true; } // no undo step: the drawing itself does not change
         if (!PS.covers(w)) { commit(); PS.rebuild(); PS.setBurn(X.clock()); } A.snapshot(); brushNow(); jet.put = performance.now(); jet.stroke = true; return true;
     };
     PS.onChoke = function (p) { jet.shut = p ? { x: p.x, y: p.y, at: PS.airNear(p, 6) } : null; A.toast('The fire went out: it used up the air, and no fresh air gets in. Leave an opening to the outside, like a chimney.', 'warn'); };
     var engineNote = '';
     PS.onEngine = function (more) { if (more != null) { var u1 = A.units.imperial() ? 25.4 : 10; more = Math.ceil(more / u1) * u1; } engineNote = more == null ? 'The rod is too short for this wheel to go all the way round. Make it longer, or put its pin closer to the middle of the wheel.' : 'The wheel can\u2019t go all the way round: the piston hits the end of the cylinder. Make the cylinder ' + E.len(more, 0) + (A.units.feet() ? '' : ' ' + A.units.unit()) + ' longer there, or put the rod\u2019s pin closer to the middle of the wheel.'; A.toast(engineNote, 'warn'); };
-    PS.onPinch = function () { if (!jet.stroke) return; jet.stroke = false; if (performance.now() - jet.put < 350 && !PS.flames()) { A.doc.undo.pop(); PS.reloadGrains(); } else if (!PS.flames()) commit(); }; // a second finger so soon means zoom, not pour
-    PS.onUp = function () { if (jet.stroke) { jet.stroke = false; jet.fire = PS.flames(); if (!jet.fire) commit(); } };
+    PS.onPinch = function () { if (!jet.stroke) return; jet.stroke = false; if (jet.feed) return; if (performance.now() - jet.put < 350 && !PS.flames()) { A.doc.undo.pop(); PS.reloadGrains(); } else if (!PS.flames()) commit(); }; // a second finger so soon means zoom, not pour
+    PS.onUp = function () { if (jet.stroke) { jet.stroke = false; if (jet.feed) return; jet.fire = PS.flames(); if (!jet.fire) commit(); } };
     PS.onTick = function () { // twice a second: the amounts, and when all is quiet the drawing keeps what is there
-        if (!PS.active) return; var t = performance.now(), slow = t - jet.at > 400; if (!slow) return; jet.at = t; if (jet.shut && !PS.paused) jet.shut.at = PS.airNear(jet.shut, 6); if (!PS.solo()) return; jet.tot = totals(); jet.fire = PS.flames(); if (jet.fire) jet.burnt = true; report();
+        if (!PS.active) return; var t = performance.now(), slow = t - jet.at > 400; if (!slow) return; jet.at = t; if (jet.shut && !PS.paused) jet.shut.at = PS.airNear(jet.shut, 6); if (!PS.solo()) { if (jet.feed) { jet.tot = totals(); report(); } return; } jet.tot = totals(); jet.fire = PS.flames(); if (jet.fire) jet.burnt = true; report();
         if (!P.active && PS.resting() && !jet.done) { jet.done = true; commit(); if (!jet.on && !LIT) { PS.stop(); } } else if (!PS.resting()) jet.done = false;
     };
     A.on('grains', function () { seen = { g: null }; if (PS.active) PS.reloadGrains(); }); A.on('doc', function () { if (jet.on) X.pour(false); if (PS.active && PS.solo()) PS.stop(); seen = { g: null }; jet.tot = {}; });
@@ -287,7 +294,7 @@
         var clear = h('button', { class: 'P_Tog', text: 'Clear', title: 'Take out all the poured fuel' }); clear.addEventListener('click', function () { if (!A.doc.grains && !Object.keys(totals()).length) return; A.snapshot(); A.doc.grains = null; seen = { g: null }; PS.rebuild(); jet.tot = {}; report(); A.changed(); });
         var exact = h('button', { class: 'P_Tog', text: 'Exact amount\u2026', title: 'Fill a closed shape with a set amount' }); exact.addEventListener('click', function () { X.pour(false); X.panel(L.shownButton('fuelvol')); });
         var done = h('button', { class: 'P_Tog Pour_Done', text: 'Done' }); done.addEventListener('click', function () { X.pour(false); });
-        jet.bar = h('div', { class: 'Sim_Bar Pour_Bar' }, [kind, h('span', { class: 'Pour_Dot' }), size, er, clear, exact, h('span', { class: 'Pour_Sum' }), done]); document.querySelector('#viewport').appendChild(jet.bar); jet.tot = totals(); report();
+        jet.bar = h('div', { class: 'Sim_Bar Pour_Bar' }, [kind, h('span', { class: 'Pour_Dot' }), size, er].concat(jet.feed ? [] : [clear, exact], [h('span', { class: 'Pour_Sum' }), done])); document.querySelector('#viewport').appendChild(jet.bar); jet.tot = totals(); report();
     }
     function strike(w) { // the match on poured fuel
         if (run && tankAt(w, 24 / A.doc.view.scale)) return false; var hit = PS.covers(w) ? PS.wet(w, Math.max(3, Math.round(16 / A.doc.view.scale / PS.grid().cs))) : null;
