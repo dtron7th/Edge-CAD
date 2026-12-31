@@ -1259,7 +1259,7 @@
         var menuAt = 0;
         var rightClick = function (e, q) {
             if (App.physics && App.physics.active) return;
-            if (App.req || App.cmd) { App.submit(''); return; }
+            if (App.req || App.cmd) { menuAt = Date.now(); App.submit(''); return; } // (menuAt: the same click must not open the menu too)
             menuAt = Date.now();
             var hit = App.pickAt(q.x, q.y);
             if (hit && App.doc.sel.indexOf(hit.id) < 0) App.setSel(App.expandGroups([hit]));

@@ -435,9 +435,17 @@
         if (old !== 1) A.toast('The ' + (M[kind].mag ? 'magnets' : 'nuclear parts') + ' in this drawing are drawn at ' + +old.toPrecision(3) + ' times real size, so this one matches them', 'warn');
         var seat = function (q) { return M[kind].comp ? A.comp.seat(kind, q) : { x: q.x, y: q.y, rot: 0 }; }; // computer parts click into their slot
         showSize(M[kind].w * s, M[kind].h * s, 20 / scr, 56 / scr);
-        var p = await A.getPoint('Specify where the ' + M[kind].name.toLowerCase() + ' goes', { preview: function (c) { var q = seat(c); return [L.make(kind, q.x, q.y, s, null, q.rot)]; } });
-        if (!p) return;
-        A.snapshot(); if (M[kind].mag) A.mag.firstScale(old); if (M[kind].nuc) A.nuc.firstScale(old); p = seat(p); var e = A.add(L.make(kind, p.x, p.y, s, null, p.rot)); setTimeout(function () { if (!A.cmd && A.byId(e.id)) A.setSel([e]); }, 0);
+        var e = null; // the last one placed
+        try {
+            for (;;) { // the same part again and again, until Esc, right click or Enter
+                var p = await A.getPoint('Place the ' + M[kind].name.toLowerCase() + ' (Esc or right click to finish)', { preview: function (c) { var q = seat(c); return [L.make(kind, q.x, q.y, s, null, q.rot)]; } });
+                if (!p) return;
+                p = seat(p);
+                if (e && A.byId(e.id) && G.dist(e.p, p) * A.doc.view.scale < 4) continue; // a double tap: not two on top of each other
+                A.snapshot(); if (M[kind].mag) A.mag.firstScale(old); if (M[kind].nuc) A.nuc.firstScale(old);
+                e = A.add(L.make(kind, p.x, p.y, s, null, p.rot));
+            }
+        } finally { setTimeout(function () { if (e && !A.cmd && A.byId(e.id)) A.setSel([e]); }, 0); }
     }, { label: 'Place electrical part' });
 
     function catchEnd(p) { // a point close to a terminal or a wire goes exactly on it
