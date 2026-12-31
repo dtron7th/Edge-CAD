@@ -212,48 +212,93 @@
         }
         return null;
     };
-    function offsetPline(e, d, side, orig) {
-        var pts = e.pts, n = pts.length, closed = !!e.closed, segs = closed ? n : n - 1;
-        // side: sign from nearest segment
-        var t = paramOf(e, side), i0 = Math.min(segs - 1, Math.floor(t));
-        var pr = E.plineSegPrim(e, i0), sgn;
-        if (pr.t === 'seg') sgn = G.cross(G.sub(pr.b, pr.a), G.sub(side, pr.a)) >= 0 ? 1 : -1;
-        else {
-            var outside = G.dist({ x: pr.cx, y: pr.cy }, side) > pr.r;
-            // left of travel for a ccw arc is the inside
-            var ccwTravel = !pr.rev;
-            sgn = (outside ? -1 : 1) * (ccwTravel ? 1 : -1);
+    var look = function (o, src) { o.layer = src.layer; o.color = src.color; o.lw = src.lw; o.lt = src.lt; return o; };
+    // which side of a polyline a point is on: 1 = left of the way it was drawn, -1 = right
+    function sideOf(e, side) {
+        var n = e.pts.length, segs = e.closed ? n : n - 1, bd = Infinity, far = 0, sgn = 1;
+        for (var i = 0; i < segs; i++) {
+            var pr = E.plineSegPrim(e, i), dd = G.distPrim(side, pr), s, off;
+            if (pr.t === 'seg') { var L = G.dist(pr.a, pr.b); if (L < 1e-12) continue; off = G.cross(G.sub(pr.b, pr.a), G.sub(side, pr.a)) / L; s = off >= 0 ? 1 : -1; }
+            else { off = G.dist({ x: pr.cx, y: pr.cy }, side) - pr.r; s = (off > 0 ? -1 : 1) * (pr.rev ? -1 : 1); } // left of a counterclockwise arc is its inside
+            // past a corner two segments are equally near: the one that faces the point knows the side
+            var tie = Math.abs(dd - bd) < 1e-7 * (1 + dd);
+            if (tie ? Math.abs(off) > far : dd < bd) { bd = Math.min(bd, dd); far = Math.abs(off); sgn = s; }
         }
-        var off = [];
+        return sgn;
+    }
+    // every segment moved sideways by d, not joined yet
+    function movedSegs(e, d, sgn) {
+        var pts = e.pts, n = pts.length, segs = e.closed ? n : n - 1, off = [];
         for (var i = 0; i < segs; i++) {
             var p = pts[i], q = pts[(i + 1) % n], b = p.b || 0;
+            if (G.dist(p, q) < 1e-9) continue;
             if (Math.abs(b) < 1e-9) {
                 var nn = G.norm({ x: -(q.y - p.y), y: q.x - p.x });
-                off.push({ a: G.add(p, G.mul(nn, d * sgn)), b: G.add(q, G.mul(nn, d * sgn)), bulge: 0 });
+                off.push({ a: G.add(p, G.mul(nn, d * sgn)), b: G.add(q, G.mul(nn, d * sgn)), bulge: 0, i: i });
             } else {
                 var ar = G.bulgeArc(p, q, b), c = { x: ar.cx, y: ar.cy };
-                // left of travel: toward the center when travelling ccw
-                var toward = (b > 0 ? 1 : -1) * sgn; // +1 = toward center
-                var r2 = ar.r - toward * d;
-                if (r2 <= 1e-9) return null;
-                off.push({ a: G.polar(c, G.ang(c, p), r2), b: G.polar(c, G.ang(c, q), r2), bulge: b });
+                var toward = (b > 0 ? 1 : -1) * sgn, r2 = ar.r - toward * d; // left of travel: toward the center when travelling ccw
+                off.push(r2 <= 1e-9 ? { gone: true } : { a: G.polar(c, G.ang(c, p), r2), b: G.polar(c, G.ang(c, q), r2), bulge: b, i: i });
             }
         }
-        var out = [];
-        for (i = 0; i < off.length; i++) {
-            var cur = off[i];
-            var prev = i > 0 ? off[i - 1] : (closed ? off[off.length - 1] : null);
-            var v = cur.a;
-            if (prev && prev.bulge === 0 && cur.bulge === 0) {
-                var x = G.llPoint(prev.a, prev.b, cur.a, cur.b);
-                if (x) v = x;
-            } else if (prev) v = G.mid(prev.b, cur.a);
-            out.push({ x: v.x, y: v.y, b: cur.bulge });
-        }
-        if (!closed) { var last = off[off.length - 1]; out.push({ x: last.b.x, y: last.b.y }); }
-        var ne = { type: 'pline', pts: out, closed: closed, layer: orig.layer, color: orig.color, lw: orig.lw, lt: orig.lt };
-        return ne;
+        return off;
     }
+    function offsetPline(e, d, side, orig) {
+        var closed = !!e.closed, off = movedSegs(e, d, sideOf(e, side)), i;
+        if (!off.length || off.some(function (o) { return o.gone; })) return null;
+        var straight = off.every(function (o) { return !o.bulge; });
+        for (;;) {
+            var out = [], from = []; // from[i]: the point where segment i starts
+            for (i = 0; i < off.length; i++) {
+                var cur = off[i], prev = i > 0 ? off[i - 1] : closed ? off[off.length - 1] : null, v = cur.a;
+                if (prev && prev !== cur) {
+                    var x = !prev.bulge && !cur.bulge ? G.llPoint(prev.a, prev.b, cur.a, cur.b) : null;
+                    if (x) v = x;
+                    else if (G.dist(prev.b, cur.a) > 1e-6 * (1 + d)) out.push({ x: prev.b.x, y: prev.b.y, b: 0 }); // a corner with an arc: a short straight piece keeps the arc true
+                }
+                from.push(v); out.push({ x: v.x, y: v.y, b: cur.bulge });
+            }
+            var last = off[off.length - 1]; if (!closed) out.push({ x: last.b.x, y: last.b.y });
+            if (!straight) break;
+            // toward the inside a short side can run out: it would come back to front. Leave it out and let its neighbors meet
+            var bad = -1, worst = 0;
+            for (i = 0; i < off.length; i++) { var to = i + 1 < off.length ? from[i + 1] : closed ? from[0] : last.b, run = G.dot(G.sub(to, from[i]), G.norm(G.sub(off[i].b, off[i].a))); if (run < 1e-9 && (bad < 0 || run > worst)) { bad = i; worst = run; } }
+            if (bad < 0) break;
+            off.splice(bad, 1); if (off.length < (closed ? 3 : 1)) return null;
+        }
+        if (closed && G.dist(out[0], out[out.length - 1]) < 1e-9) out.pop();
+        return look({ type: 'pline', pts: out, closed: closed }, orig);
+    }
+
+    // ---------- offset of lines that touch each other ----------
+    var ends = function (e) { return e.type === 'line' ? [e.a, e.b] : e.type === 'arc' ? [G.polar(e.c, e.a1, e.r), G.polar(e.c, e.a2, e.r)] : e.type === 'pline' && !e.closed ? [e.pts[0], e.pts[e.pts.length - 1]] : null; };
+    // the lines, arcs and polylines that hang together with e, end to end. Where three or more meet, the shape stops: nobody can tell which way it goes on
+    M.chain = function (e, among, tol) {
+        if (!ends(e)) return [e];
+        var pool = among.filter(function (o) { return ends(o); }), out = [e], near = function (a, b) { return G.dist(a, b) <= tol; }, touch = function (o, p) { var q = ends(o); return near(q[0], p) || near(q[1], p); };
+        ends(e).forEach(function (p) {
+            var cur = e;
+            for (;;) { var here = pool.filter(function (o) { return o !== cur && touch(o, p); }); if (here.length !== 1 || out.indexOf(here[0]) >= 0) return; cur = here[0]; out.push(cur); var q = ends(cur); p = near(q[0], p) ? q[1] : q[0]; }
+        });
+        return out;
+    };
+    // the shapes in a selection: lists of objects that touch
+    M.chains = function (ents, tol) { var left = ents.slice(), out = []; while (left.length) { var c = M.chain(left[0], left, tol); out.push(c); left = left.filter(function (o) { return c.indexOf(o) < 0; }); } return out; };
+    // offset a chain. whole: one joined polyline whose corners meet. Else every line on its own, all to the same side of the shape
+    M.offsetChain = function (list, d, side, whole, tol) {
+        var one = list.length > 1 ? M.join(list, tol) : null; if (one && one.error) one = null;
+        var src = one ? one.add[0] : list[0].type === 'spline' ? (E.explode(list[0]) || [])[0] : list[0];
+        if (!src) return null; if (src.type !== 'pline' || (whole && !one)) return M.offset(list[0], d, side) ? [M.offset(list[0], d, side)] : null;
+        if (whole) { var r = offsetPline(src, d, side, src); return r ? [r] : null; }
+        if (list[0].type === 'spline') { var sp = M.offset(list[0], d, side); return sp ? [sp] : null; }
+        var res = movedSegs(src, d, sideOf(src, side)).filter(function (o) { return !o.gone; }).map(function (o) {
+            var mid = segPoint(src, o.i, 0.5), best = list[0], bd = Infinity; list.forEach(function (e) { var q = E.hitDist(e, mid); if (q < bd) { bd = q; best = e; } });
+            return look(o.bulge ? E.explode({ type: 'pline', pts: [{ x: o.a.x, y: o.a.y, b: o.bulge }, { x: o.b.x, y: o.b.y }] })[0] : { type: 'line', a: o.a, b: o.b }, best);
+        });
+        return res.length ? res : null;
+    };
+    // the side of a polyline under a point, as a line or arc of its own
+    M.segAt = function (e, p) { var n = e.pts.length, i = Math.min((e.closed ? n : n - 1) - 1, Math.floor(paramOf(e, p))), a = e.pts[i], b = e.pts[(i + 1) % n]; return look(E.explode({ type: 'pline', pts: [{ x: a.x, y: a.y, b: a.b || 0 }, { x: b.x, y: b.y }] })[0], e); };
 
     // ---------- fillet / chamfer between two lines ----------
     function corner(l1, p1, l2, p2) {

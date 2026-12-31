@@ -420,19 +420,42 @@
     });
 
     def('OFFSET', ['O'], async function () {
-        var d = await A.getNumber('Specify offset distance', { def: A.settings.offsetD });
-        if (!d || d <= 0) return;
-        A.settings.offsetD = d; A.saveSettings();
+        var WHOLE = 'Whole shape', EACH = 'Each line', OK = ['line', 'circle', 'arc', 'pline', 'ellipse', 'spline'], can = function (e) { return OK.indexOf(e.type) >= 0; };
+        var whole = function () { return A.settings.offsetMode !== 'each'; }, on = function () { return whole() ? WHOLE : EACH; };
+        var mode = function (r) { if (!r || (r.kw !== WHOLE && r.kw !== EACH)) return false; A.settings.offsetMode = r.kw === WHOLE ? 'whole' : 'each'; A.saveSettings(); return true; };
+        var tol = function () { return Math.max(1e-6, 1 / A.doc.view.scale); };
+        var pre = A.selected().filter(A.pickable).filter(can), d;
+        var dist = async function () { // false = cancelled
+            for (;;) { var n = await A.getNumber('Specify offset distance', { def: A.settings.offsetD, keywords: [WHOLE, EACH], on: on(), tapDef: true }); if (mode(n)) continue; if (!n || !(n > 0)) return false; d = n; A.settings.offsetD = d; A.saveSettings(); return true; }
+        };
+        if (!await dist()) return;
         for (;;) {
-            var s = await A.getEntity('Select object to offset (Enter to finish)', { filter: function (e) { return ['line', 'circle', 'arc', 'pline', 'ellipse', 'spline'].indexOf(e.type) >= 0; } });
-            if (!s) return;
-            A.setSel([s.e]);
-            var side = await A.getPoint('Specify point on side to offset', { osnap: false, preview: function (q) { var o = M.offset(s.e, d, q); return o ? [o] : []; } });
-            A.clearSel();
+            var tap = null;
+            if (!pre.length) {
+                var s = await A.getEntity('Select object to offset (Enter to finish)', { filter: can, keywords: [WHOLE, EACH, 'Distance'], on: on() });
+                if (mode(s)) continue;
+                if (s && s.kw) { if (!await dist()) return; continue; }
+                if (!s) return;
+                tap = s;
+            }
+            // what gets offset, for the mode that is on now
+            var shapes = function () {
+                if (!tap) return M.chains(pre, tol());
+                if (whole()) return [M.chain(tap.e, A.doc.ents.filter(function (e) { return A.visible(e) && A.pickable(e) && can(e); }), tol())];
+                return [[tap.e.type === 'pline' ? M.segAt(tap.e, tap.p) : tap.e]];
+            };
+            var make = function (list, q) { var out = []; list.forEach(function (c) { out = out.concat(M.offsetChain(c, d, q, whole(), tol()) || []); }); return out; };
+            var list, side;
+            for (;;) {
+                list = shapes(); A.setSel(tap ? (whole() ? list[0] : [tap.e]) : pre);
+                side = await A.getPoint('Specify point on side to offset', { osnap: false, keywords: [WHOLE, EACH], on: on(), preview: function (q) { return make(list, q); } });
+                if (!mode(side)) break;
+            }
+            A.clearSel(); pre = [];
             if (!side) return;
-            var o = M.offset(s.e, d, side);
-            if (!o) { A.log('Cannot offset to that side by that distance', 'warn'); continue; }
-            A.snapshot(); A.add(o);
+            var res = make(list, side);
+            if (!res.length) { A.log('Cannot offset to that side by that distance', 'warn'); continue; }
+            A.snapshot(); res.forEach(function (o) { delete o.id; A.add(o); });
         }
     });
 

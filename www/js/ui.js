@@ -1064,7 +1064,7 @@
         inp.placeholder = r.kind === 'string' ? 'Type text, then Enter' : (r.kind === 'point' || r.kind === 'gripdest') ? 'tap, or type x,y  @dx,dy  @d<angle' : '';
         var chip = function (label, cls, fn, ic) { var c = h('button', { class: 'Chip ' + (cls || '') }, [ic ? icon(ic) : null, label]); c.addEventListener('click', fn); chips.appendChild(c); };
         kws.forEach(function (k) {
-            chip(k, '', function () { A.submit(k); });
+            chip(k, k === r.opts.on ? 'On' : '', function () { A.submit(k); }); if (r.opts.on && kws.length) chips.lastChild.setAttribute('aria-pressed', String(k === r.opts.on));
         });
         if (r.kind === 'select') chip(r.picked.length ? 'Done (' + r.picked.length + ')' : 'Done', 'Primary', function () { A.submit(''); }, 'check');
         else if (r.kind === 'string') chip('Done', 'Primary', function () { A.submit($('#cmdInput').value); $('#cmdInput').value = ''; }, 'check');

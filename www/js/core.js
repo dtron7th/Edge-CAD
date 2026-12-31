@@ -22,7 +22,7 @@
         system: 'metric', lenType: 'decimal', lenUnit: 'mm', fracDen: 16, ortho: false, axisNear: true, axisLines: false, osnap: true,
         smoothView: false, osnapModes: { end: true, mid: true, cen: true, gcen: false, node: true, quad: true, int: true, ext: true, ins: true, per: false, tan: false, nea: false, app: false, par: false, eq: true },
         lwt: true, precision: 2, ltscale: 1, textH: 2.5, dimH: 2.5, hatchScale: 1, hatchPattern: 'ANSI31',
-        polygonSides: 6, filletR: 0, chamferD1: 1, chamferD2: 1, offsetD: 10,
+        polygonSides: 6, filletR: 0, chamferD1: 1, chamferD2: 1, offsetD: 10, offsetMode: 'whole',
         style: 'devin-dark', customStyles: {}, ribbon: true, cmdline: true, side: 'explorer', right: true,
         crosshair: true, gripSize: 8, aperture: 12, fullBar: true, uiScale: 'auto', groupSel: true, pasteMove: true, showCoords: true
     };
@@ -1214,7 +1214,8 @@
                 if (r.opts.base) {
                     if (r.opts.angleMode) App.finishReq(G.deg(G.ang(r.opts.base, q)) - (r.opts.angleFrom || 0));
                     else App.finishReq(G.dist(r.opts.base, q));
-                } else App.log('Type a value in the command line', 'warn');
+                } else if (r.opts.tapDef && r.opts.def != null) App.finishReq(r.opts.def); // a tap takes the value that is shown
+                else App.log('Type a value in the command line', 'warn');
                 return;
             case 'entity':
                 var en = App.pickAt(sx, sy, r.opts.filter);
