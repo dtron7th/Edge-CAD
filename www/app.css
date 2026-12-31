@@ -1330,3 +1330,53 @@ body.Narrow .Pdf_Head h2 { flex: 1; }
 .Viewer_Plain { white-space: pre-wrap; overflow-wrap: anywhere; }
 .Viewer_Say { font-size: 13px; color: #34c759; }
 .Viewer_Say.Bad { color: #ff8f87; }
+
+/* tools, text and labels on the sheet (js/pdf.js, js/pdf-notes.js) */
+.Pdf { outline: none; }
+.Pdf_Head { height: auto; min-height: 48px; flex-wrap: wrap; row-gap: 4px; padding-top: 5px; padding-bottom: 5px; }
+.Pdf_Head h2 { flex: 0 1 auto; max-width: 260px; }
+.Pdf_Info { flex: 0 1 auto; }
+.Pdf_Bar { flex: 1 0 auto; display: flex; align-items: center; justify-content: center; gap: 4px; }
+.Pdf_Bar .Icon_Button:disabled { opacity: 0.35; }
+.Pdf_Tools { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
+.Pdf_Tools button { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 11px; border-radius: 6px; font-size: 12px; color: var(--text); }
+.Pdf_Tools button:hover { background: var(--panel2); }
+.Pdf_Tools button.On { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+.Pdf_Tools button.On .ic, .Pdf_Tools button.On .ic .a { stroke: var(--accent-text); }
+.Pdf_Mark { transform-origin: center; }
+.Pdf_Mark i { position: absolute; left: 50%; top: -32px; width: 2px; height: 32px; margin-left: -1px; background: #3b82f6; }
+.Pdf_Mark i::before { content: ''; position: absolute; left: -7px; top: -8px; width: 12px; height: 12px; border: 2px solid #3b82f6; border-radius: 50%; background: #fff; }
+.Pdf_Dot { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border: 2px solid #3b82f6; border-radius: 50%; background: #ffffff80; pointer-events: none; }
+.Pdf_Ghost { position: absolute; height: 0; border-top: 2px dashed #3b82f6; transform-origin: 0 0; pointer-events: none; }
+.Pdf_Hint { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); max-width: calc(100% - 20px); padding: 7px 14px; border-radius: 9px; background: #111c; color: #fff; font-size: 12px; text-align: center; pointer-events: none; }
+.Pdf_Stage[data-tool=text], .Pdf_Stage[data-tool=label] { cursor: crosshair; }
+.Pdf_Stage[data-tool=move] { cursor: move; }
+.Pdf_Stage[data-tool=rotate] { cursor: grab; }
+.Pdf_Props { display: flex; flex-direction: column; gap: 12px; padding-top: 14px; border-top: 2px solid var(--accent); }
+.Pdf_Title { display: flex; align-items: center; gap: 4px; min-height: 26px; font-size: 14px; }
+.Pdf_Title b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.Pdf_Side textarea { width: 100%; min-height: 58px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font-size: 14px; resize: vertical; user-select: text; -webkit-user-select: text; }
+.Pdf_Two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.Pdf_Two > * { min-width: 0; }
+.Pdf_Side .Button { height: 34px; min-width: 0; padding: 0 6px; font-size: 12px; }
+.Pdf_Num { display: flex; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); overflow: hidden; }
+.Pdf_Num button { flex: 0 0 30px; height: 32px; font-size: 16px; color: var(--text); }
+.Pdf_Num button:hover { background: var(--panel2); }
+.Pdf_Side .Pdf_Num input { flex: 1; min-width: 0; height: 32px; padding: 0; border: 0; border-radius: 0; text-align: center; appearance: textfield; -moz-appearance: textfield; }
+.Pdf_Num input::-webkit-inner-spin-button { display: none; }
+.Pdf_Seg .ic { margin: 0 auto; width: 16px; height: 16px; }
+.Pdf_Seg .On .ic { stroke: var(--accent-text); }
+.Tog_B { font-weight: 800; } .Tog_I { font-style: italic; } .Tog_U { text-decoration: underline; } .Tog_S { text-decoration: line-through; }
+.Pdf_Ink { display: flex; flex-wrap: wrap; gap: 5px; }
+.Pdf_Ink button { width: 24px; height: 24px; border: 1px solid #ffffff40; border-radius: 6px; }
+.Pdf_Ink button.No { background: linear-gradient(to top right, #fff 46%, #e5484d 46%, #e5484d 54%, #fff 54%); }
+.Pdf_Ink button.On { outline: 2px solid var(--accent); outline-offset: 1px; }
+.Pdf_Side .Pdf_Ink input { width: 34px; height: 24px; padding: 0; border-radius: 6px; cursor: pointer; }
+.Pdf_More { display: flex; flex-direction: column; gap: 12px; }
+@media (max-width: 1150px) { .Pdf_Tools button span { display: none; } }
+body.Narrow .Pdf_Bar { order: 9; flex-basis: 100%; }
+body.Narrow .Pdf_Head h2 { max-width: none; }
+@media (min-width: 900px) { /* a tablet with a big UI scale: the panel stays beside the paper */
+    body.Narrow .Pdf_Body { flex-direction: row; }
+    body.Narrow .Pdf_Side { width: 290px; height: auto; border-top: 0; border-right: 1px solid var(--border); }
+}
