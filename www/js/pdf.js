@@ -23,8 +23,8 @@
         ['Ratio', [10, 5, 2, 1, 1 / 2, 1 / 5, 1 / 10, 1 / 20, 1 / 25, 1 / 50, 1 / 100, 1 / 200, 1 / 500, 1 / 1000].map(function (k) { return ['r' + 1 / k, k >= 1 ? k + ':1' + (k === 1 ? ' (full size)' : '') : '1:' + Math.round(1 / k)]; })]
     ];
     var LINES = { thin: 8, normal: 4, thick: 2.5 }; // dots of the renderer in a millimetre of paper: its thinnest line is one dot
-    var set = { paper: 'letter', way: 'auto', snap: 'center', scale: 'fit', margin: 12.7, what: 'all', color: 'black', lines: 'normal', w: 8.5, h: 11 };
-    try { var old = JSON.parse(localStorage.getItem(STORE) || '{}'); ['paper', 'margin', 'color', 'lines', 'snap', 'w', 'h'].forEach(function (k) { if (typeof old[k] === typeof set[k]) set[k] = old[k]; }); } catch (e) { /* storage blocked: starts with the usual settings */ }
+    var set = { paper: 'letter', way: 'auto', snap: 'center', scale: 'fit', margin: 12.7, what: 'all', color: 'color', v: 2, lines: 'normal', w: 8.5, h: 11 };
+    try { var old = JSON.parse(localStorage.getItem(STORE) || '{}'); if (old.v !== 2) delete old.color; ['paper', 'margin', 'color', 'lines', 'snap', 'w', 'h'].forEach(function (k) { if (typeof old[k] === typeof set[k]) set[k] = old[k]; }); } catch (e) { /* storage blocked: starts with the usual settings */ }
     if (set.paper !== 'custom' && !paperOf(set.paper)) set.paper = 'letter'; if (!LINES[set.lines]) set.lines = 'normal'; if (!X.SNAPS.some(function (s) { return s[0] === set.snap; })) set.snap = 'center';
     var keep = function () { try { localStorage.setItem(STORE, JSON.stringify(set)); } catch (e) { /* kept until the app closes */ } };
 
@@ -67,11 +67,12 @@
     };
     R.setLineDash = function (d) { this.d = (d || []).slice(); };
     R.getLineDash = function () { return this.d.slice(); };
-    // paper is white: pale lines get dark, and black and white makes every line and word black
+    // colors stay as they are. Only near-white lines and words turn black, because the paper is white.
+    // black and white: lines and words are black, and filled shapes keep their light and dark as grays
     R.ink = function (v, fill) {
-        var c = colorOf(v); if (!c) return null; var a = c[3] * this.globalAlpha, l = (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255; if (!(a > 0.003)) return null;
-        if (!this.part && l > 0.8 && Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]) < 40) c = [0, 0, 0];
-        else if (this.black) { var g = fill && this.part ? Math.round(l * 255) : l > 0.92 ? 255 : 0; c = [g, g, g]; }
+        var c = colorOf(v); if (!c) return null; var a = c[3] * this.globalAlpha, l = (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255, area = fill && (this.area || this.part); if (!(a > 0.003)) return null;
+        if (!this.part && !area && l > 0.9 && Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]) < 30) c = [0, 0, 0];
+        else if (this.black) { var g = area ? Math.round(l * 255) : l > 0.92 ? 255 : 0; c = [g, g, g]; }
         return { c: [c[0], c[1], c[2]], a: Math.min(1, a) };
     };
     R.stroke = function () { var i = this.ink(this.strokeStyle), g = this.grow(); if (i && this.p.length && this.globalCompositeOperation === 'source-over') this.ops.push({ k: 'S', p: this.p.slice(), c: i.c, a: i.a, w: this.lineWidth * g, d: this.d.map(function (x) { return x * g; }), cap: this.lineCap, join: this.lineJoin }); };
@@ -92,21 +93,65 @@
     R.createRadialGradient = R.createLinearGradient = function () { return { addColorStop: function () { /* glows are left out: they need light, not ink */ } }; }; R.createPattern = function () { return null; };
 
     // ================= what goes on the paper =================
+    // the separate drawings: shapes that touch, nearly touch or are in one group belong together; words go with the nearest one
+    var plans = [], hid = {}, marked = [];
+    var on = function (e) { return !hid[e.id]; }, some = function () { return Object.keys(hid).length > 0; };
+    function findPlans() {
+        var all = A.extents(); plans = []; if (!all) return; var gap = Math.max(all.x2 - all.x1, all.y2 - all.y1) * 0.01, items = [], words = [], up = [], byGroup = {};
+        A.doc.ents.forEach(function (e) { if (!A.visible(e)) return; var b = E.bbox(e); if (![b.x1, b.y1, b.x2, b.y2].every(isFinite)) return; (e.type === 'text' ? words : items).push({ e: e, b: b }); });
+        var root = function (i) { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, join = function (a, b) { up[root(a)] = root(b); };
+        items.sort(function (a, b) { return a.b.x1 - b.b.x1; }); items.forEach(function (o, i) { up[i] = i; var g = o.e.group; if (g) { if (byGroup[g] == null) byGroup[g] = i; else join(i, byGroup[g]); } });
+        var live = []; items.forEach(function (o, i) { live = live.filter(function (k) { return items[k].b.x2 + gap >= o.b.x1; }); live.forEach(function (k) { var q = items[k].b; if (q.y1 - gap <= o.b.y2 && q.y2 + gap >= o.b.y1) join(i, k); }); live.push(i); });
+        var by = {}, grow = function (p, o) { p.l.push(o.e); p.b = { x1: Math.min(p.b.x1, o.b.x1), y1: Math.min(p.b.y1, o.b.y1), x2: Math.max(p.b.x2, o.b.x2), y2: Math.max(p.b.y2, o.b.y2) }; };
+        items.forEach(function (o, i) { var k = root(i); if (!by[k]) plans.push(by[k] = { l: [], b: o.b }); grow(by[k], o); });
+        var core = plans.map(function (p) { return p.b; });
+        words.forEach(function (o) {
+            var best = -1, bd = gap * 8, i; core.forEach(function (q, k) { var d = Math.hypot(Math.max(0, q.x1 - o.b.x2, o.b.x1 - q.x2), Math.max(0, q.y1 - o.b.y2, o.b.y1 - q.y2)); if (d < bd) { bd = d; best = k; } });
+            i = best < 0 ? plans.push({ l: [], b: o.b }) - 1 : best; grow(plans[i], o);
+        });
+        plans.sort(function (a, b) { return a.b.x1 - b.b.x1 || b.b.y2 - a.b.y2; });
+        plans.forEach(function (p, i) {
+            var t = null; p.l.forEach(function (e) { if (e.type === 'text' && e.text && (!t || e.h > t.h)) t = e; }); var g = p.l[0].group, one = g && p.l.every(function (e) { return e.group === g; }) && A.group(g);
+            p.name = p.l.every(function (e) { return e.human; }) ? 'Person' : t ? String(t.text).trim().slice(0, 40) : one ? one.name : 'Drawing ' + (i + 1);
+        });
+    }
+    var isOn = function (p) { return p.l.some(on); };
+    function keepPlans(list) { hid = {}; if (list.length && list.length < plans.length) plans.forEach(function (p) { if (list.indexOf(p) < 0) p.l.forEach(function (e) { hid[e.id] = 1; }); }); marked = []; changed(); listPlans(); }
+    function listPlans() { // one row for each drawing, with a small picture of it
+        if (!win) return; ui.plans.hidden = plans.length < 2 || set.what !== 'all'; var box = ui.plans.querySelector('.Pdf_Plans'); box.textContent = ''; if (ui.plans.hidden) return;
+        ui.plans.querySelector('.AI_Link').hidden = !some();
+        plans.forEach(function (p) {
+            var yes = isOn(p); if (!p.pic) { var c = p.pic = h('canvas', { width: 96, height: 68 }), w = Math.max(p.b.x2 - p.b.x1, 1e-6), t = Math.max(p.b.y2 - p.b.y1, 1e-6), k = Math.min(88 / w, 60 / t), x = c.getContext('2d'), mine = {}; p.l.forEach(function (e) { mine[e.id] = 1; }); x.translate((96 - w * k) / 2, (68 - t * k) / 2); try { replay(x, record(p.b, k, 1, function (e) { return mine[e.id]; })); } catch (e) { /* no small picture then */ } }
+            box.appendChild(h('button', { class: yes ? 'On' : '', role: 'checkbox', 'aria-checked': String(yes), title: yes ? 'Leave it out' : 'Put it on the paper', onclick: function () { var l = plans.filter(function (q) { return q === p ? !yes : isOn(q); }); if (!l.length) { A.toast('Keep at least one drawing on the paper', 'warn'); return; } keepPlans(l); } }, [p.pic, h('span', { text: p.name }), h('i')]));
+        });
+    }
+    function showMarks(l) { // blue boxes around the drawings that were tapped, and what to do with them
+        sheet.querySelectorAll('.Pdf_Mark').forEach(function (b) { b.remove(); }); marked = set.what === 'all' ? marked.filter(function (p) { return plans.indexOf(p) >= 0 && isOn(p); }) : [];
+        marked.forEach(function (p) { var k = l.s * px; sheet.appendChild(h('div', { class: 'Pdf_Mark', style: 'left:' + ((l.x * px) + (p.b.x1 - l.b.x1) * k - 5) + 'px;top:' + ((l.y * px) + (l.b.y2 - p.b.y2) * k - 5) + 'px;width:' + ((p.b.x2 - p.b.x1) * k + 10) + 'px;height:' + ((p.b.y2 - p.b.y1) * k + 10) + 'px' })); });
+        ui.pick.hidden = !marked.length; ui.pick.firstChild.textContent = marked.length === 1 ? marked[0].name : marked.length + ' drawings';
+        ui.pick.querySelectorAll('.Button').forEach(function (b) { b.hidden = marked.length >= plans.filter(isOn).length; });
+    }
+    function tapPlan(cx, cy) { // a tap on the paper picks the drawing under it, the smallest when they overlap
+        if (set.what !== 'all' || plans.length < 2) return; var l = layout(), r = sheet.getBoundingClientRect(), u = (UI.zoom || 1) * px * l.s, x = l.b.x1 + (cx - r.left - l.x * px * (UI.zoom || 1)) / u, y = l.b.y2 - (cy - r.top - l.y * px * (UI.zoom || 1)) / u, pad = 8 / (px * l.s), size = function (p) { return (p.b.x2 - p.b.x1) * (p.b.y2 - p.b.y1); };
+        var p = plans.filter(function (q) { return isOn(q) && x > q.b.x1 - pad && x < q.b.x2 + pad && y > q.b.y1 - pad && y < q.b.y2 + pad; }).sort(function (a, b) { return size(a) - size(b); })[0];
+        if (!p) marked = []; else if (marked.indexOf(p) >= 0) marked = marked.filter(function (q) { return q !== p; }); else marked.push(p); paint();
+    }
     function region() { // the part of the drawing to print, in drawing millimetres
         if (set.what === 'view' && seen) return seen;
-        var l = set.what === 'sel' && A.doc.sel.length ? A.selected() : null; return A.extents(l);
+        var l = set.what === 'sel' && A.doc.sel.length ? A.selected() : set.what === 'all' && some() ? A.doc.ents.filter(on) : null; return A.extents(l);
     }
-    function record(b, s, dots) { // b at s paper millimetres for each drawing millimetre, its top left corner at 0, 0
+    function record(b, s, dots, only) { // b at s paper millimetres for each drawing millimetre, its top left corner at 0, 0
         var d = A.doc, r = new Recorder(set.color === 'black'), keepView = d.view, was = { cw: A.cw, ch: A.ch, css: A.css, light: A.lightCanvas }, k = s * dots, P = A.physics, sel = {};
         d.sel.forEach(function (id) { sel[id] = true; });
         try {
             d.view = Object.assign({}, keepView, { cx: (b.x1 + b.x2) / 2, cy: (b.y1 + b.y2) / 2, scale: k }); A.cw = (b.x2 - b.x1) * k; A.ch = (b.y2 - b.y1) * k;
             A.css = Object.assign({}, A.css, { '--canvas': '#ffffff', '--text': '#000000', '--grid-minor': '#dddddd', '--grid-major': '#bbbbbb' }); A.lightCanvas = true;
-            if (set.what === 'view') { r.beginPath(); r.rect(0, 0, A.cw, A.ch); r.clip(); }
+            if (set.what === 'view' && !only) { r.beginPath(); r.rect(0, 0, A.cw, A.ch); r.clip(); }
             (A.images ? A.images.first(d.ents) : d.ents).forEach(function (e) {
-                if (!A.visible(e) || (set.what === 'sel' && d.sel.length && !sel[e.id])) return;
-                var n = r.stack.length; r.part = e.type === 'elec' || e.type === 'joint'; r.save();
-                try { A.drawEntity(r, P && P.active ? P.shown(e) : e); } catch (err) { console.warn('PDF: left out ' + e.type, err); }
+                if (!A.visible(e) || (only ? !only(e) : (set.what === 'sel' && d.sel.length && !sel[e.id]) || (set.what === 'all' && hid[e.id]))) return;
+                var n = r.stack.length; r.part = e.type === 'elec' || e.type === 'joint'; r.area = e.type === 'hatch'; r.save();
+                var white = r.area && e.pattern === 'SOLID' && /^#(fff|ffffff)$/i.test(e.color || ''); // a shape that was made white stays white, with a thin edge so it shows on the paper
+                try { A.drawEntity(r, P && P.active ? P.shown(e) : e, white ? { color: '#ffffff' } : undefined); if (white) { r.strokeStyle = '#8a8a8a'; r.lineWidth = 0.6; r.setLineDash([]); r.stroke(); } } catch (err) { console.warn('PDF: left out ' + e.type, err); }
                 while (r.stack.length > n) r.restore();
             });
         } finally { d.view = keepView; A.cw = was.cw; A.ch = was.ch; A.css = was.css; A.lightCanvas = was.light; }
@@ -122,7 +167,7 @@
         return { b: b, p: p, W: W, H: H, m: m, wide: wide, s: s, w: w, h: t, x: m + (iw - w) * fx, y: m + (ih - t) * fy, iw: iw, ih: ih, over: w > iw * 1.0001 || t > ih * 1.0001, off: w > W * 1.0001 || t > H * 1.0001 };
     }
     var free = [0.5, 0.5], seen = null, rec = null, recKey = '';
-    function ops(l) { var key = [l.s, set.color, set.lines, set.what, l.b.x1, l.b.y1, l.b.x2, l.b.y2].join(); if (key !== recKey || !rec) { rec = record(l.b, l.s, LINES[set.lines]); recKey = key; } return rec; }
+    function ops(l) { var key = [l.s, set.color, set.lines, set.what, Object.keys(hid).length + ':' + Object.keys(hid)[0], l.b.x1, l.b.y1, l.b.x2, l.b.y2].join(); if (key !== recKey || !rec) { rec = record(l.b, l.s, LINES[set.lines]); recKey = key; } return rec; }
     var sizeText = function (l) { var f = function (v) { return +(l.p.inch ? v / IN : v).toFixed(2); }; return f(l.W) + ' \u00d7 ' + f(l.H) + (l.p.inch ? ' in' : ' mm'); };
     var ratio = function (s) { var v = s >= 1 ? s : 1 / s, t = v >= 100 ? Math.round(v) : +v.toPrecision(3); return s >= 1 ? t + ':1' : '1:' + t; };
 
@@ -241,13 +286,15 @@
         if (win || !A.doc) return; if (!A.extents()) { A.toast('Draw something first: the drawing is empty', 'warn'); return; }
         if (A.cost) A.cost.market(false); if (UI.closePopups) UI.closePopups(); if (A.req) A.cancel();
         var v = A.doc.view; seen = A.cw && A.ch ? { x1: v.cx - A.cw / 2 / v.scale, y1: v.cy - A.ch / 2 / v.scale, x2: v.cx + A.cw / 2 / v.scale, y2: v.cy + A.ch / 2 / v.scale } : null;
-        set.way = 'auto'; set.scale = 'fit'; set.what = 'all'; if (!X.SNAPS.some(function (s) { return s[0] === set.snap; })) set.snap = 'center'; zoom = 1; rec = null; ui = {};
+        set.way = 'auto'; set.scale = 'fit'; set.what = 'all'; hid = {}; marked = []; findPlans(); if (!X.SNAPS.some(function (s) { return s[0] === set.snap; })) set.snap = 'center'; zoom = 1; rec = null; ui = {};
         ui.cw = h('input', { type: 'number', min: 1, max: 200, step: 0.5, value: set.w, 'aria-label': 'Width in inches' }); ui.ch = h('input', { type: 'number', min: 1, max: 200, step: 0.5, value: set.h, 'aria-label': 'Height in inches' });
         [[ui.cw, 'w'], [ui.ch, 'h']].forEach(function (q) { q[0].addEventListener('change', function () { var n = +q[0].value; set[q[1]] = n >= 1 && n <= 200 ? n : set[q[1]]; q[0].value = set[q[1]]; changed(); }); });
         ui.custom = h('div', { class: 'Pdf_Custom' }, [ui.cw, h('span', { text: '\u00d7' }), ui.ch, h('span', { text: 'inches' })]);
         ui.snaps = h('div', { class: 'Pdf_Snaps', role: 'group', 'aria-label': 'Snap to the paper' }, X.SNAPS.map(function (s) { return h('button', { 'data-v': s[0], title: 'Snap to ' + s[1].toLowerCase(), html: snapIcon(s) + '<span>' + s[1] + '</span>', onclick: function () { set.snap = s[0]; changed(); } }); }));
         ui.note = h('p', { class: 'Pdf_Note', role: 'status' }); ui.info = h('span', { class: 'Pdf_Info' }); ui.pct = h('button', { class: 'Pdf_Pct', title: 'Show the whole sheet', onclick: function () { zoomTo(1); } });
         var what = [['all', 'Whole drawing'], ['view', 'What was on the screen']]; if (A.doc.sel.length) what.push(['sel', 'Selected objects (' + A.doc.sel.length + ')']);
+        ui.plans = h('div', { class: 'Pdf_Row' }, [h('span', { class: 'Pdf_Label' }, ['Drawings on the paper', h('button', { class: 'AI_Link', text: 'Show all', onclick: function () { keepPlans(plans); } })]), h('div', { class: 'Pdf_Plans' })]);
+        ui.pick = h('div', { class: 'Pdf_Pick', role: 'status', hidden: true }, [h('b'), h('button', { class: 'Button Primary', text: 'Show only this', onclick: function () { keepPlans(marked); } }), h('button', { class: 'Button', text: 'Leave out', onclick: function () { keepPlans(plans.filter(function (p) { return isOn(p) && marked.indexOf(p) < 0; })); } }), h('button', { class: 'Icon_Button', title: 'Unselect', 'aria-label': 'Unselect', onclick: function () { marked = []; paint(); } }, [icon('close')])]);
         ui.act = [['Save PDF', 'save', X.save], ['Send', 'share', X.share], ['Print', 'print', X.print]].map(function (b) { return h('button', { class: 'Button' + (b[1] === 'print' ? ' Primary' : ''), title: b[1] === 'print' ? 'Pick a printer and print' : b[1] === 'share' ? 'Send the PDF to another app' : 'Save the PDF', onclick: b[2] }, [icon(b[1]), h('span', { text: b[0] })]); });
         cv = h('canvas', { 'aria-label': 'The drawing on the paper' }); guide = h('div', { class: 'Pdf_Guides' }); sheet = h('div', { class: 'Pdf_Sheet' }, [cv, guide]); stage = h('div', { class: 'Pdf_Stage' }, [sheet]);
         win = h('section', { class: 'Pdf', role: 'dialog', 'aria-label': 'PDF and print' }, [
@@ -259,12 +306,12 @@
                     row('Snap to paper', ui.snaps), ui.note,
                     row('Scale', picker('Scale', set.scale, SCALES, function (x) { set.scale = x; changed(); })),
                     row('Margins', picker('Margins', String(set.margin), [['0', 'None'], ['6.35', '1/4 in (6 mm)'], ['12.7', '1/2 in (13 mm)'], ['25.4', '1 in (25 mm)']], function (x) { set.margin = +x; changed(); })),
-                    row('What to print', picker('What to print', set.what, what, function (x) { set.what = x; changed(); })),
+                    row('What to print', picker('What to print', set.what, what, function (x) { set.what = x; marked = []; changed(); listPlans(); })), ui.plans,
                     row('Color', choice('Color', 'color', [['black', 'Black and white'], ['color', 'Color']])),
                     row('Lines', choice('Lines', 'lines', [['thin', 'Thin'], ['normal', 'Normal'], ['thick', 'Thick']]))]),
-                h('div', { class: 'Pdf_View' }, [stage, h('div', { class: 'Pdf_Zoom' }, [h('button', { class: 'Icon_Button', title: 'Zoom out', 'aria-label': 'Zoom out', onclick: function () { zoomTo(zoom / 1.5); } }, [icon('zoomout')]), ui.pct, h('button', { class: 'Icon_Button', title: 'Zoom in', 'aria-label': 'Zoom in', onclick: function () { zoomTo(zoom * 1.5); } }, [icon('zoomin')])])])])]);
+                h('div', { class: 'Pdf_View' }, [stage, ui.pick, h('div', { class: 'Pdf_Zoom' }, [h('button', { class: 'Icon_Button', title: 'Zoom out', 'aria-label': 'Zoom out', onclick: function () { zoomTo(zoom / 1.5); } }, [icon('zoomout')]), ui.pct, h('button', { class: 'Icon_Button', title: 'Zoom in', 'aria-label': 'Zoom in', onclick: function () { zoomTo(zoom * 1.5); } }, [icon('zoomin')])])])])]);
         win.addEventListener('keydown', function (e) { if (e.key !== 'Escape') e.stopPropagation(); }); // keys pressed here must not reach the command line
-        document.querySelector('.Body').appendChild(win); touch(); if (window.ResizeObserver) { watch = new ResizeObserver(function () { paint(); }); watch.observe(stage); } changed();
+        document.querySelector('.Body').appendChild(win); touch(); if (window.ResizeObserver) { watch = new ResizeObserver(function () { paint(); }); watch.observe(stage); } changed(); listPlans();
     };
     function buttons() { if (win) ui.act.forEach(function (b) { b.disabled = busy; }); }
     function changed() { keep(); paint(); }
@@ -272,7 +319,7 @@
         ['color', 'lines'].forEach(function (k) { mark(ui[k], set[k]); }); mark(ui.way, l.wide ? 'land' : 'port'); mark(ui.snaps, set.snap); ui.custom.hidden = set.paper !== 'custom';
         ui.info.textContent = sizeText(l) + ' \u00b7 ' + ratio(l.s); ui.pct.textContent = Math.round(zoom * 100) + '%';
         var full = function (a, b) { return a > b * 0.995; }, x = full(l.w, l.iw), y = full(l.h, l.ih); ui.note.classList.toggle('Bad', l.over);
-        ui.note.textContent = l.over ? 'Too big for this paper at this scale, so the edges are cut off. Pick a bigger paper or Fit to paper.' : x && y ? 'The drawing fills the paper. Pick a smaller scale to move it.' : x ? 'It fills the width, so it only moves up and down. Pick 75% or 50% in Scale to move it sideways too.' : y ? 'It fills the height, so it only moves sideways. Pick 75% or 50% in Scale to move it up and down too.' : 'You can also drag the drawing. It snaps to the edges and the middle.';
+        ui.note.textContent = l.over ? 'Too big for this paper at this scale, so the edges are cut off. Pick a bigger paper or Fit to paper.' : x && y ? 'The drawing fills the paper. Pick a smaller scale to move it.' : x ? 'It fills the width, so it only moves up and down. Pick 75% or 50% in Scale to move it sideways too.' : y ? 'It fills the height, so it only moves sideways. Pick 75% or 50% in Scale to move it up and down too.' : 'You can also drag it. It snaps to the edges and the middle.' + (plans.length > 1 && set.what === 'all' ? ' Tap one drawing to pick it.' : '');
     }
     function mark(g, v) { g.querySelectorAll('button').forEach(function (b) { var on = b.dataset.v === v; b.classList.toggle('On', on); b.setAttribute('aria-pressed', on); }); }
     var px = 1; // screen pixels in a millimetre of paper
@@ -285,7 +332,7 @@
         var c = cv.getContext('2d'), z = px * k, dots = LINES[set.lines]; c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.fillStyle = '#fff'; c.fillRect(0, 0, W, H);
         var g0 = Math.max(0, l.m - 0.5); c.save(); c.beginPath(); c.rect(g0 * z, g0 * z, (l.W - 2 * g0) * z, (l.H - 2 * g0) * z); c.clip(); // half a millimetre more, so a line on the edge keeps its thickness
         c.setTransform(z / dots, 0, 0, z / dots, l.x * z, l.y * z); replay(c, ops(l)); c.restore();
-        guide.style.cssText = 'inset:' + l.m * px + 'px';
+        guide.style.cssText = 'inset:' + l.m * px + 'px'; showMarks(l);
     }
     function zoomTo(z, at) { // at: the point of the stage that stays where it is
         z = Math.max(1, Math.min(16, z)); if (z < 1.02) z = 1; var r = stage.getBoundingClientRect(), u = UI.zoom || 1, q = at || { x: r.left + r.width / 2, y: r.top + r.height / 2 }, s = sheet.getBoundingClientRect(), fx = (q.x - s.left) / s.width, fy = (q.y - s.top) / s.height;
@@ -309,7 +356,7 @@
                 var gap = room - size; if (Math.abs(gap) < 0.01) return 0.5; var v = Math.max(Math.min(0, gap), Math.min(Math.max(0, gap), from - l.m + d / px)), q = [0, 0.5, 1].filter(function (f) { return Math.abs(v - gap * f) < near; }).sort(function (a, b) { return Math.abs(v - gap * a) - Math.abs(v - gap * b); })[0]; return q == null ? v / gap : q; };
             free = [along(dx, l.x, l.w, l.iw), along(dy, l.y, l.h, l.ih)]; var s = X.SNAPS.filter(function (o) { return o[2] === free[0] && o[3] === free[1]; })[0]; set.snap = s ? s[0] : 'free'; guides(free); paint();
         });
-        var up = function (e) { if (!on[e.pointerId]) return; delete on[e.pointerId]; n = Object.keys(on).length; if (act && act.k === 'move' && act.go) keep(); act = null; guides(); };
+        var up = function (e) { if (!on[e.pointerId]) return; delete on[e.pointerId]; n = Object.keys(on).length; if (act && act.k === 'move' && act.go) keep(); else if (act && act.k !== 'pinch' && !act.go && e.type === 'pointerup') tapPlan(e.clientX, e.clientY); act = null; guides(); };
         stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
         stage.addEventListener('wheel', function (e) { e.preventDefault(); if (e.shiftKey) stage.scrollLeft += e.deltaY; else zoomTo(zoom * Math.pow(1.0015, -e.deltaY), { x: e.clientX, y: e.clientY }); }, { passive: false });
     }
@@ -321,7 +368,7 @@
     // ================= commands and events =================
     A.define('EXPORTPDF', ['PDF', 'PRINT', 'PLOT'], function () { X.open(true); }, { instant: true, label: 'PDF and Print' });
     A.on('doc', function () { X.open(false); });
-    A.on('change', function () { rec = null; paint(); }); // someone in the same drawing changed it
+    A.on('change', function () { rec = null; if (win) { findPlans(); marked = []; paint(); listPlans(); } }); // someone in the same drawing changed it
     document.addEventListener('keydown', function (e) { if (win && e.key === 'Escape' && !document.querySelector('.Modal')) { e.preventDefault(); e.stopPropagation(); X.open(false); } }, true);
     var back = UI.closeWindow; UI.closeWindow = function () { if (win) { X.open(false); return true; } return back.apply(this, arguments); };
 })(window.EdgeCAD, window.E);
