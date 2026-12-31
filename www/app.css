@@ -1283,3 +1283,8 @@ body.Narrow .Pdf_Head h2 { flex: 1; }
 .Img_Opacity { display: flex; align-items: center; gap: 8px; min-width: 0; width: 100%; }
 .Img_Opacity input[type=range] { flex: 1; min-width: 0; height: 30px; padding: 0; border: 0; background: none; accent-color: var(--accent); }
 .Img_Opacity output { width: 38px; text-align: right; font-size: 12px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+
+/* ================= name tags ================= */
+.Name_Tag { position: fixed; left: 0; top: 0; z-index: 9999; display: flex; align-items: center; gap: 8px; width: max-content; max-width: 280px; padding: 6px 10px; border-radius: 7px; background: var(--panel2); border: 1px solid var(--border); box-shadow: 0 8px 24px #0009; color: var(--text); font-size: 12px; line-height: 1.35; pointer-events: none; visibility: hidden; opacity: 0; }
+.Name_Tag.Show { visibility: visible; opacity: 1; transition: opacity .1s; }
+.Name_Tag kbd { flex-shrink: 0; padding: 1px 6px; border-radius: 4px; background: var(--panel); border: 1px solid var(--border); font: 11px var(--mono); color: var(--text-dim); }

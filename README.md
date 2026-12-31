@@ -119,6 +119,9 @@ Built from the document "Exotic, Hypermatter & Antimatter Physics Specification"
 - `findValves` in `particles.js` also finds a cylinder with a steam port near each end (`sidePort`) under a steam chest. The two ends take turns: one gets steam while the other lets it out. The slide valve, rods, rocker and wheel don't block or feel the gas (`ghost`), only the piston does. A piston drawn with glued lines counts as solid (`solid`).
 - `www/js/linkage.js`: `check` finds a rocker on a loose pivot disc and a crank pin the rocker can't follow (four-bar rule), and offers to mend both when Play is pressed (one undo step). `guided` pistons, led by a slider and crank with a free stroke, skip contacts with the cylinder. A steam chest that is closed or open to the air gives a message.
 
+## Name tags
+`www/js/tips.js`. Resting the mouse or a pen on a button shows its name (the button's `title`) and the shortest letters that start it. Fingers get none.
+
 ## Image references (Home tab)
 `www/js/images.js`. Import Image puts a picture under the drawing, on the layer "Image reference". Human Scale takes two taps on something in it and its real height, and scales the picture to match. Opacity is in Properties.
 - The object is `{ type: 'image', p, w, h, rot, flip, opacity, img, name }`. The picture is kept once in `A.images.data` by its key, made small enough for live collaboration (380,000 characters). Undo and the autosave hold only the key; the `.ecad` file has the pictures in `images`, and IndexedDB keeps those of the open drawings.
