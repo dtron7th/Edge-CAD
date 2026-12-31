@@ -186,7 +186,7 @@ test('a Sozin-X login buys Pro, gets a key and uses Xuan AI, without an email', 
     const s = setup({ plan: false }), inner = createHandler({ stripeKey: () => 'sk_test_1', hookSecret: () => 'whsec_x', db: s.db, env: {}, now: () => s.t, wait: async () => {}, log: { error() {} }, apiKey: () => 'x', auth: { verifyIdToken: async () => { throw new Error('no'); }, deleteUser: async () => { throw new Error('not a Firebase account'); } },
         fetch: async (url, o) => {
             if (url.startsWith('https://api.stripe.com/')) return st.fetch(url, o);
-            if (url.endsWith('/account')) { if (mode === 'down') throw new Error('down'); return mode === 'ok' && o.headers.authorization === 'Bearer ' + tok ? new Response(JSON.stringify({ account: { id, name: 'Daryle' } })) : new Response('{}', { status: 401 }); }
+            if (url.endsWith('/me')) { assert.equal(o.method, 'POST'); if (mode === 'down') throw new Error('down'); return mode === 'ok' && o.headers.authorization === 'Bearer ' + tok ? new Response(JSON.stringify({ account: { id, name: 'Daryle', pic: 0 } })) : new Response('{}', { status: 401 }); }
             return new Response(body(GOOD), { status: 200 });
         } });
     s.handler = inner;
