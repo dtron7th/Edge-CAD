@@ -12,11 +12,13 @@
     var has = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
 
     // ================= the drawing as items =================
+    var dropped = {}; // pictures that an older version of the app threw away: not sent again and again
     function items(d) {
         var m = new Map();
         d.layers.forEach(function (l) { if (l.name.length <= 120) m.set('l:' + l.name, JSON.stringify(l)); });
         d.ents.forEach(function (e) { m.set('e:' + e.id, JSON.stringify(e)); });
         (d.groups || []).forEach(function (g) { m.set('g:' + g.id, JSON.stringify(g)); });
+        if (A.images) { var used = A.images.used(d); Object.keys(used).forEach(function (k) { if (!dropped[k]) m.set('g:img-' + k, JSON.stringify(used[k])); }); } // pictures of image references
         if (d.chem) m.set('chem', JSON.stringify(d.chem));
         return m;
     }
@@ -31,7 +33,8 @@
         list.forEach(function (x) {
             var k = x.k, v = null;
             if (x.v != null) { try { v = JSON.parse(x.v); } catch (e) { return; } }
-            if (k === 'chem') d.chem = v;
+            if (k.slice(0, 6) === 'g:img-') { if (v == null) dropped[k.slice(6)] = 1; else if (A.images) A.images.put(k.slice(6), v); }
+            else if (k === 'chem') d.chem = v;
             else if (k[0] === 'l') { if (v || d.layers.length > 1) named(d.layers, 'name', k.slice(2), v); }
             else if (k[0] === 'g') { d.groups = d.groups || []; named(d.groups, 'id', k.slice(2), v); }
             else {

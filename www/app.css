@@ -1278,3 +1278,8 @@ body.Narrow .Pdf_Side { width: auto; height: 44%; border-right: 0; border-top: 1
 body.Narrow .Pdf_Head { gap: 6px; padding-left: 10px; }
 body.Narrow .Pdf_Head .Button span, body.Narrow .Pdf_Info { display: none; }
 body.Narrow .Pdf_Head h2 { flex: 1; }
+
+/* ================= image references ================= */
+.Img_Opacity { display: flex; align-items: center; gap: 8px; min-width: 0; width: 100%; }
+.Img_Opacity input[type=range] { flex: 1; min-width: 0; height: 30px; padding: 0; border: 0; background: none; accent-color: var(--accent); }
+.Img_Opacity output { width: 38px; text-align: right; font-size: 12px; color: var(--text-dim); font-variant-numeric: tabular-nums; }

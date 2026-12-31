@@ -22,6 +22,7 @@
             case 'dim': o.type = 'dimension'; o.kind = e.kind; o.p1 = XY(e.p1); o.p2 = XY(e.p2); o.at = XY(e.o); var g = E.dimGeom(e); o.shows = g.text ? g.text.str : ''; break;
             case 'hatch': if (e.human) { o.type = 'human_reference'; o.note = 'A person standing here to show scale. Not part of the design.'; o.figure = A.human.figure(e.figure).name; o.height = R(A.human.height(e)); o.box = box(E.bbox(e)); break; }
                 o.pattern = e.pattern; o.area = R(E.area(e).area); o.box = box(E.bbox(e)); break;
+            case 'image': o.type = 'image_reference'; o.note = 'A picture to trace or compare with. Not part of the design.'; o.name = e.name; o.box = box(E.bbox(e)); o.opacity = e.opacity == null ? 1 : e.opacity; return o;
             case 'elec':
                 o.type = 'electrical_part'; o.kind = e.kind; o.params = A.elec.params(e);
                 if (e.kind === 'wire') o.points = e.pts.map(XY); else { o.at = XY(e.p); o.terminals = A.elec.terminals(e).map(XY); }

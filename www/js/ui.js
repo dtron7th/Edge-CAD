@@ -262,7 +262,7 @@
             ['LINE', 'Line', 'line'], ['PLINE', 'Polyline', 'pline'], ['CIRCLE', 'Circle', 'circle'], ['ARC', 'Arc', 'arc'], ['RECTANG', 'Rectangle', 'rect'],
             ['POLYGON', 'Polygon', 'polygon'], ['ELLIPSE', 'Ellipse', 'ellipse'], ['SPLINE', 'Spline (curve)', 'spline'], ['POINT', 'Point', 'point'], '-',
             ['HATCH', 'Hatch', 'hatch'], ['TEXT', 'Text', 'text'], ['DIMLINEAR', 'Linear dimension', 'dim'], ['DIMALIGNED', 'Aligned dimension', 'dimaligned'], ['DIMRADIUS', 'Radius dimension', 'dimradius'], '-',
-            ['HUMAN', 'Human reference…', 'human']
+            ['HUMAN', 'Human reference…', 'human'], ['IMAGEREF', 'Import image…', 'imageref'], ['IMAGESCALE', 'Image to human scale', 'imagescale']
         ],
         Modify: [
             ['MOVE', 'Move', 'move'], ['COPY', 'Copy', 'copy'], ['ROTATE', 'Rotate', 'rotate'], ['MIRROR', 'Mirror', 'mirror'], ['SCALE', 'Scale', 'scale'], ['STRETCH', 'Stretch', 'stretch'], '-',
@@ -366,6 +366,9 @@
             { title: 'Clipboard', items: [
                 { large: 'PASTECLIP', label: 'Paste', icon: 'clippaste' },
                 { col: [['CUTCLIP', 'Cut', 'clipcut'], ['COPYCLIP', 'Copy', 'clipcopy']] }
+            ] },
+            { title: 'Image Reference', items: [
+                { large: 'IMAGEREF', label: 'Import Image', icon: 'imageref' }, { large: 'IMAGESCALE', label: 'Human Scale', icon: 'imagescale' }
             ] }
         ] },
         { tab: 'Annotate', panels: [
@@ -1004,6 +1007,7 @@
                 g.push(row('Fit points', ro(String(e.pts.length))), row('Closed', sc), row('Length', ro(E.len(E.length(e)))));
                 break;
             case 'point': xy('Position', e.p); break;
+            case 'image': g = A.images.rows(e, { row: row, num: num, ro: ro, h: h }); break;
             case 'text':
                 var tx = h('input', { type: 'text', value: e.text });
                 tx.addEventListener('keydown', function (ev) { ev.stopPropagation(); if (ev.key === 'Enter') tx.blur(); });

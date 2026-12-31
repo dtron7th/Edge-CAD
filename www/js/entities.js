@@ -96,6 +96,7 @@
             case 'hatch':
                 e.loops.forEach(function (lp) { pushPoly(out, lp.concat([lp[0]])); });
                 break;
+            case 'image': var ic = EdgeCAD.images.corners(e); pushPoly(out, ic.concat([ic[0]])); break;
             case 'elec': return E.elecPrims(e);
             case 'joint':
                 out.push(G.arcPrim(e.p.x, e.p.y, jointR(), 0, TAU, true));
@@ -166,6 +167,7 @@
             return jd;
         }
         if (e.type === 'elec') return E.elecHit(e, q);
+        if (e.type === 'image' && G.pointInPoly(q, EdgeCAD.images.corners(e))) return 0;
         if (e.type === 'text') {
             var lp = E.prims(e).map(function (p) { return p.a; });
             if (G.pointInPoly(q, lp)) return 0;
@@ -229,6 +231,7 @@
                 break;
             case 'point': add(e.p, 'node'); break;
             case 'text': add(e.p, 'ins'); break;
+            case 'image': EdgeCAD.images.corners(e).forEach(function (p) { add(p, 'end'); }); break;
             case 'dim': add(e.p1, 'node'); add(e.p2, 'node'); break;
             case 'joint': add(e.p, 'node'); if (e.p2) add(e.p2, 'node'); break;
         }
@@ -255,6 +258,7 @@
             case 'spline': e.pts.forEach(function (p, k) { add(p, 'v', k); }); break;
             case 'point': add(e.p, 'move'); break;
             case 'text': add(e.p, 'move'); break;
+            case 'image': var ic = EdgeCAD.images.corners(e); ic.forEach(function (p, k) { add(p, 'ic', k); }); add(G.mid(ic[0], ic[2]), 'move'); break;
             case 'dim': add(e.p1, 'p1'); add(e.p2, 'p2'); add(e.o, 'o'); break;
             case 'elec': if (e.pts) e.pts.forEach(function (p, k) { add(p, 'v', k); }); else add(e.p, 'move'); break;
             case 'joint': add(e.p, 'jp'); if (e.p2) add(e.p2, 'jp2'); break;
@@ -265,6 +269,10 @@
         var d = G.sub(p, grip.p);
         switch (grip.k) {
             case 'move': E.transform(e, G.mat.translate(d.x, d.y)); break;
+            case 'ic': // a corner of a picture: it keeps its proportions, and the corner across from it stays where it is
+                var far = EdgeCAD.images.corners(e)[(grip.i + 2) % 4], dg = G.sub(grip.p, far), kk = G.dot(G.sub(p, far), dg) / G.dot(dg, dg);
+                if (kk > 1e-4) E.transform(e, G.mat.scale(far, kk));
+                break;
             case 'a': e.a = { x: p.x, y: p.y }; break;
             case 'b': e.b = { x: p.x, y: p.y }; break;
             case 'radius': e.r = Math.max(1e-6, G.dist(e.c, p)); break;
@@ -322,6 +330,7 @@
                 }, box[0]);
                 e.p = { x: best.x, y: best.y }; e.h *= s; e.rot = rr;
                 break;
+            case 'image': e.rot = rotOf(e.rot || 0); A(e.p); e.w *= s; e.h *= s; if (flip) e.flip = !e.flip; break;
             case 'dim': A(e.p1); A(e.p2); A(e.o); e.h *= s; if (e.r) e.r *= s; break;
             case 'hatch': e.loops.forEach(function (lp) { lp.forEach(A); }); e.scale *= s; e.angle = G.deg(rotOf(G.rad(e.angle || 0))); break;
             case 'elec':
@@ -389,6 +398,6 @@
 
     E.typeName = {
         line: 'Line', circle: 'Circle', arc: 'Arc', pline: 'Polyline', ellipse: 'Ellipse', spline: 'Spline',
-        point: 'Point', text: 'Text', dim: 'Dimension', hatch: 'Hatch', joint: 'Joint', elec: 'Electrical part'
+        point: 'Point', text: 'Text', dim: 'Dimension', hatch: 'Hatch', joint: 'Joint', elec: 'Electrical part', image: 'Image reference'
     };
 })(window.E = window.E || {});

@@ -86,7 +86,9 @@
         x -= al === 'center' ? w / 2 : al === 'right' || al === 'end' ? w : 0; y += (b === 'middle' ? 0.34 : b === 'top' || b === 'hanging' ? 0.9 : b === 'bottom' ? -0.21 : 0) * z;
         var m = this.m, q = this.at(x, y); this.ops.push({ k: 'T', s: s, m: [m[0], m[1], m[2], m[3], q[0], q[1]], z: z, w: w, c: i.c, a: i.a, b: /bold|[6-9]00/.test(this.font.split('px')[0]) });
     };
-    ['strokeText', 'clearRect', 'drawImage', 'setTransform', 'resetTransform', 'putImageData'].forEach(function (k) { R[k] = function () { /* not part of a drawing on paper */ }; });
+    // pictures under the drawing; the glows that some parts draw as pictures have no width of their own here
+    R.drawImage = function (im, x, y, w, t) { if (!(im instanceof HTMLImageElement) || arguments.length !== 5 || !(this.globalAlpha > 0.003)) return; var m = this.m, q = this.at(x, y); this.ops.push({ k: 'I', im: im, m: [m[0], m[1], m[2], m[3], q[0], q[1]], w: w, h: t, a: Math.min(1, this.globalAlpha), g: this.black }); };
+    ['strokeText', 'clearRect', 'setTransform', 'resetTransform', 'putImageData'].forEach(function (k) { R[k] = function () { /* not part of a drawing on paper */ }; });
     R.createRadialGradient = R.createLinearGradient = function () { return { addColorStop: function () { /* glows are left out: they need light, not ink */ } }; }; R.createPattern = function () { return null; };
 
     // ================= what goes on the paper =================
@@ -101,7 +103,7 @@
             d.view = Object.assign({}, keepView, { cx: (b.x1 + b.x2) / 2, cy: (b.y1 + b.y2) / 2, scale: k }); A.cw = (b.x2 - b.x1) * k; A.ch = (b.y2 - b.y1) * k;
             A.css = Object.assign({}, A.css, { '--canvas': '#ffffff', '--text': '#000000', '--grid-minor': '#dddddd', '--grid-major': '#bbbbbb' }); A.lightCanvas = true;
             if (set.what === 'view') { r.beginPath(); r.rect(0, 0, A.cw, A.ch); r.clip(); }
-            d.ents.forEach(function (e) {
+            (A.images ? A.images.first(d.ents) : d.ents).forEach(function (e) {
                 if (!A.visible(e) || (set.what === 'sel' && d.sel.length && !sel[e.id])) return;
                 var n = r.stack.length; r.part = e.type === 'elec' || e.type === 'joint'; r.save();
                 try { A.drawEntity(r, P && P.active ? P.shown(e) : e); } catch (err) { console.warn('PDF: left out ' + e.type, err); }
@@ -131,6 +133,7 @@
         list.forEach(function (o) {
             if (o.k === 'q') { c.save(); return; } if (o.k === 'Q') { c.restore(); return; } if (o.k === 'W') { trace(c, o.p); c.clip(o.eo ? 'evenodd' : 'nonzero'); return; }
             c.globalAlpha = o.a; var col = 'rgb(' + o.c.join(',') + ')';
+            if (o.k === 'I') { c.save(); c.transform.apply(c, o.m); if (o.g) c.filter = 'grayscale(1)'; c.drawImage(o.im, 0, 0, o.w, o.h); c.restore(); return; }
             if (o.k === 'F') { trace(c, o.p); c.fillStyle = col; c.fill(o.eo ? 'evenodd' : 'nonzero'); }
             else if (o.k === 'S') { trace(c, o.p); c.strokeStyle = col; c.lineWidth = o.w; c.lineCap = o.cap; c.lineJoin = o.join; c.setLineDash(o.d); c.stroke(); }
             else { c.save(); c.transform.apply(c, o.m); var k = o.z / 100; c.font = (o.b ? 'bold ' : '') + '100px ' + FACE; var w = c.measureText(o.s).width || 1; c.scale(o.w / w, k); c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.fillStyle = col; c.fillText(o.s, 0, 0); c.restore(); }
@@ -154,7 +157,7 @@
     var N = function (v) { return String(+v.toFixed(3)); };
     X.make = async function () { // { data: Uint8Array, layout }
         var l = layout(); if (!l) throw new Error('The drawing is empty');
-        var K = 72 / IN, dots = LINES[set.lines], list = ops(l), z = K / dots, g0 = Math.max(0, l.m - 0.5), out = ['q ' + [N(g0 * K), N(g0 * K), N((l.W - 2 * g0) * K), N((l.H - 2 * g0) * K)].join(' ') + ' re W n'], objs = [], pics = [], gs = {}, last = {}, lasts = [];
+        var K = 72 / IN, dots = LINES[set.lines], list = ops(l), z = K / dots, g0 = Math.max(0, l.m - 0.5), out = ['q ' + [N(g0 * K), N(g0 * K), N((l.W - 2 * g0) * K), N((l.H - 2 * g0) * K)].join(' ') + ' re W n'], objs = [], pics = [], photos = [], gs = {}, last = {}, lasts = [];
         out.push([z.toFixed(6), 0, 0, (-z).toFixed(6), N(l.x * K), N((l.H - l.y) * K)].join(' ') + ' cm');
         var alpha = function (a) { var k = Math.round(a * 100), n = 'G' + k; gs[n] = k / 100; if (last.a !== n) { out.push('/' + n + ' gs'); last.a = n; } }, rgb = function (c, o) { var t = c.map(function (x) { return N(x / 255); }).join(' ') + ' ' + o; if (last[o] !== t) { out.push(t); last[o] = t; } };
         var path = function (p) {
@@ -168,6 +171,7 @@
             if (o.k === 'q') { out.push('q'); lasts.push(Object.assign({}, last)); }
             else if (o.k === 'Q') { out.push('Q'); last = lasts.pop() || {}; }
             else if (o.k === 'W') { if (o.p.length) { path(o.p); out.push(o.eo ? 'W* n' : 'W n'); } }
+            else if (o.k === 'I') { alpha(o.a); var u = o.m; photos.push(o); out.push('q ' + [u[0] * o.w, u[1] * o.w, -u[2] * o.h, -u[3] * o.h].map(N).join(' ') + ' ' + N(u[4] + u[2] * o.h) + ' ' + N(u[5] + u[3] * o.h) + ' cm /P' + photos.length + ' Do Q'); }
             else if (o.k === 'F') { alpha(o.a); rgb(o.c, 'rg'); path(o.p); out.push(o.eo ? 'f*' : 'f'); }
             else if (o.k === 'S') {
                 alpha(o.a); rgb(o.c, 'RG'); var d = o.d.some(function (x) { return x > 0; }) ? o.d : [], t = N(o.w) + ' w ' + ({ round: 1, square: 2 }[o.cap] || 0) + ' J ' + ({ round: 1, bevel: 2 }[o.join] || 0) + ' j [' + d.map(N).join(' ') + '] 0 d';
@@ -191,6 +195,12 @@
             var px = c.getImageData(0, 0, W, H).data, mask = new Uint8Array(W * H); for (var j = 0; j < mask.length; j++) mask[j] = px[j * 4 + 3];
             var sm = add(await stream('/Type /XObject /Subtype /Image /Width ' + W + ' /Height ' + H + ' /ColorSpace /DeviceGray /BitsPerComponent 8', mask));
             xo.push('/I' + (n + 1) + ' ' + add(await stream('/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8 /SMask ' + sm + ' 0 R', new Uint8Array(g.c))) + ' 0 R');
+        }
+        for (n = 0; n < photos.length; n++) { // see-through parts go in a mask of their own
+            var ph = photos[n], im = ph.im, pc = document.createElement('canvas'), pw = pc.width = im.naturalWidth || 1, pt = pc.height = im.naturalHeight || 1, px2 = pc.getContext('2d'); px2.drawImage(im, 0, 0, pw, pt);
+            var dt = px2.getImageData(0, 0, pw, pt), q2 = dt.data, sm2 = new Uint8Array(pw * pt), clear = false; for (j = 0; j < sm2.length; j++) { sm2[j] = q2[j * 4 + 3]; if (sm2[j] < 255) clear = true; q2[j * 4 + 3] = 255; if (ph.g) q2[j * 4] = q2[j * 4 + 1] = q2[j * 4 + 2] = 0.299 * q2[j * 4] + 0.587 * q2[j * 4 + 1] + 0.114 * q2[j * 4 + 2]; }
+            px2.putImageData(dt, 0, 0); var jpg = bytes(atob(pc.toDataURL('image/jpeg', 0.9).split(',')[1])), mk = clear ? add(await stream('/Type /XObject /Subtype /Image /Width ' + pw + ' /Height ' + pt + ' /ColorSpace /DeviceGray /BitsPerComponent 8', sm2)) : 0;
+            xo.push('/P' + (n + 1) + ' ' + add([bytes('<< /Type /XObject /Subtype /Image /Width ' + pw + ' /Height ' + pt + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode' + (mk ? ' /SMask ' + mk + ' 0 R' : '') + ' /Length ' + jpg.length + ' >>\nstream\n'), jpg, bytes('\nendstream')]) + ' 0 R');
         }
         var title = '<FEFF' + Array.from({ length: A.doc.name.length }, function (_, q) { return ('000' + A.doc.name.charCodeAt(q).toString(16)).slice(-4); }).join('') + '>', info = add('<< /Title ' + title + ' /Creator (Xuan CAD) /Producer (Xuan CAD) >>');
         objs[2] = [bytes('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + N(l.W * K) + ' ' + N(l.H * K) + '] /Contents ' + body + ' 0 R /Resources << /Font << /FN ' + fn + ' 0 R /FB ' + fb + ' 0 R >> /ExtGState << ' + Object.keys(gs).map(function (q) { return '/' + q + ' << /ca ' + gs[q] + ' /CA ' + gs[q] + ' >>'; }).join(' ') + ' >> /XObject << ' + xo.join(' ') + ' >> >> >>')];

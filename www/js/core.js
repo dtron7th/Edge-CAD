@@ -454,6 +454,7 @@
         c.setLineDash(o.dash || dash);
         if (e.type === 'joint') { if (App.physics) App.physics.drawJoint(c, e, o); return; }
         if (e.type === 'elec') { if (App.elec) App.elec.draw(c, e, col, o); return; }
+        if (e.type === 'image') { App.images.draw(c, e, col, o); return; }
         if (e.type === 'point' && e.particle && App.particleSim) { App.particleSim.drawEmitter(c, e, col, o); return; }
         if (e.type === 'point') {
             var p = App.w2s(e.p);
@@ -696,7 +697,7 @@
         if (sim) PH.drawGround(c);
         if (App.fuel) App.fuel.under(c); if (App.exo) App.exo.under(c); if (App.nuc) App.nuc.under(c); // radiation map, steam pipes
         if (App.mag) App.mag.under(c); // field map and field lines
-        d.ents.forEach(function (e) {
+        (App.images ? App.images.first(d.ents) : d.ents).forEach(function (e) {
             var L = App.layer(e.layer);
             if (L.on === false || held[e.id] || (App.unseen && App.mouse.inside && App.unseen[e.id])) return; // held ones are drawn in green below
             c.globalAlpha = L.locked ? 0.45 : 1;
@@ -1026,7 +1027,7 @@
 
     // ---------- hit testing ----------
     App.pickAt = function (sx, sy, filter) {
-        var w = App.s2w(sx, sy), tol = (App.mouse.touch ? 16 : 7) / App.doc.view.scale, best = null, bd = tol;
+        var w = App.s2w(sx, sy), tol = (App.mouse.touch ? 16 : 7) / App.doc.view.scale, best = null, bd = tol, under = null;
         var ents = App.doc.ents;
         for (var i = ents.length - 1; i >= 0; i--) {
             var e = ents[i];
@@ -1034,9 +1035,10 @@
             var b = E.bbox(e);
             if (w.x < b.x1 - tol || w.x > b.x2 + tol || w.y < b.y1 - tol || w.y > b.y2 + tol) continue;
             var d = E.hitDist(e, w);
+            if (e.type === 'image') { if (d < tol && !under) under = e; continue; } // a picture only when nothing drawn on it is under the finger
             if (d < bd) { bd = d; best = e; }
         }
-        return best;
+        return best || under;
     };
     App.gripAt = function (sx, sy) {
         var gs = App.settings.gripSize * (App.mouse.touch ? 2.6 : 1.2), sel = App.selected(), ag = App.arrays && App.arrays.gripAt(sx, sy, gs);
