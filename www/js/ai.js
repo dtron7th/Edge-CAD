@@ -104,7 +104,7 @@
     AI.markdown = markdown;
 
     // ================= the conversation =================
-    var turns = [], container = null, busy = null, lastTokens = 0, photo = null;
+    var turns = [], container = null, busy = null, lastTokens = 0, photos = [], loading = 0, batch = 0, pasteT = 0, MAX_PICS = 4;
     // turns: [{ messages: [...as Claude needs them...], said: what the person wrote, answer: Claude's words }]
     function history() { return turns.reduce(function (a, t) { return a.concat(t.messages); }, []); }
     // a finished turn as plain words: for turns that were cut short, and to shorten a long chat. Claude can read the drawing again.
@@ -113,7 +113,8 @@
         if (note) a += (a ? '\n\n' : '') + '[' + note + ']';
         t.messages = [{ role: 'user', content: [{ type: 'text', text: t.said }] }, { role: 'assistant', content: [{ type: 'text', text: a || '[Done.]' }] }];
     }
-    function newChat() { if (busy) stop(); turns = []; container = null; lastTokens = 0; photo = null; if (view.log) { view.log.innerHTML = ''; hello(); showPhoto(); } }
+    function pictures() { return JSON.stringify(history()).split('"type":"image"').length - 1; }
+    function newChat() { if (busy) stop(); turns = []; container = null; lastTokens = 0; photos = []; loading = 0; batch++; if (view.log) { view.log.innerHTML = ''; hello(); showPhotos(); } }
 
     // reads one streamed answer; ui gets the pieces as they come
     async function listen(r, ui) {
@@ -156,13 +157,15 @@
 
     async function ask(text) {
         text = (text || '').trim();
-        if (busy || (!text && !photo)) return;
+        if (busy || loading || (!text && !photos.length)) return;
         if (U.blocked()) { U.open(); return; }
         if (lastTokens > 120000) { turns = turns.slice(-12); turns.forEach(function (t) { plain(t); }); container = null; }
-        var ctl = new AbortController(), pic = photo, doc = A.doc, undo0 = doc.undo.length; busy = ctl; photo = null; showPhoto();
-        var turn = { said: text || 'Look at this photo.', answer: '', messages: [] }, ui = bubble(turn, pic), model = A.settings.aiModel || 'auto', steps = 0, again = false;
+        var ctl = new AbortController(), pics = photos, doc = A.doc, undo0 = doc.undo.length; busy = ctl; photos = []; showPhotos();
+        // the server takes 30 pictures in one chat: the oldest turns that have some become plain words first
+        for (var old = 0; old < turns.length && pictures() + pics.length > 20; old++) plain(turns[old]);
+        var turn = { said: text || (pics.length > 1 ? 'Look at these pictures.' : 'Look at this picture.'), answer: '', messages: [] }, ui = bubble(turn, pics), model = A.settings.aiModel || 'auto', steps = 0, again = false;
         var content = [{ type: 'text', text: '<xuan_cad_context>' + JSON.stringify(T.context()) + '</xuan_cad_context>' }];
-        if (pic) content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: pic.split(',')[1] } });
+        pics.forEach(function (p) { content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: p.split(',')[1] } }); });
         content.push({ type: 'text', text: turn.said });
         turn.messages.push({ role: 'user', content: content });
         turns.push(turn); T.edited = false; setBusy(true);
@@ -227,6 +230,9 @@
 
     // ================= the panel =================
     var view = {}, root = h('div', { class: 'AI_Root' }), home = null;
+    var hasFiles = function (e) { return !!view.pic && !!e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') >= 0; };
+    root.addEventListener('dragover', function (e) { if (hasFiles(e)) { e.preventDefault(); e.stopPropagation(); } });
+    root.addEventListener('drop', function (e) { if (hasFiles(e)) { e.preventDefault(); e.stopPropagation(); addFiles(e.dataTransfer.files); } });
     var btn = function (ic, title, fn, cls) { return h('button', { class: cls || 'Icon_Button Small', title: title, 'aria-label': title, html: I[ic] || '', onclick: fn }); };
     AI.mount = function (el) { // move the chat into another window
         var head = el.querySelector('.Ch_AI_Head'); el.innerHTML = ''; if (head) el.appendChild(head);
@@ -256,29 +262,61 @@
     function chatPage() {
         view.log = h('div', { class: 'AI_Log' });
         view.pic = h('div', { class: 'AI_Pic', hidden: true });
-        view.text = h('textarea', { class: 'Ch_Input AI_Text', rows: '2', placeholder: 'Ask Xuan AI to draw, simulate, research…', 'aria-label': 'Message Xuan AI' });
+        view.text = h('textarea', { class: 'Ch_Input AI_Text', rows: '2', placeholder: 'Ask Xuan AI, or paste a picture…', 'aria-label': 'Message Xuan AI' });
         view.text.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } });
+        // Android gives no paste event at all when only a picture was copied, so look a moment after Ctrl+V
+        view.text.addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'v') { clearTimeout(pasteT); pasteT = setTimeout(function () { pastePicture(true); }, 250); } });
+        view.text.addEventListener('paste', onPaste);
         view.text.addEventListener('input', grow);
         view.send = btn('send', 'Send', function () { if (busy) stop(); else submit(); }, 'Ch_Send AI_Send');
-        var file = h('input', { type: 'file', accept: 'image/*', hidden: true });
-        file.addEventListener('change', function () { if (file.files[0]) loadPhoto(file.files[0]); file.value = ''; });
+        var file = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
+        file.addEventListener('change', function () { addFiles(file.files); file.value = ''; });
         var model = h('select', { class: 'AI_Model', title: 'Which Claude model answers', 'aria-label': 'Claude model' }, [['auto', 'Auto'], ['sonnet', 'Sonnet 5.6 · fast'], ['opus', 'Opus 5.6 · deep']].map(function (m) { return h('option', { value: m[0], text: m[1] }); }));
         model.value = A.settings.aiModel || 'auto';
         model.addEventListener('change', function () { A.settings.aiModel = model.value; A.saveSettings(); });
         root.appendChild(view.log);
-        root.appendChild(h('div', { class: 'AI_Compose' }, [view.pic, view.text, h('div', { class: 'AI_Tools' }, [file, btn('plus', 'Add a photo or a sketch', function () { file.click(); }), model, h('span', { class: 'AI_Gap' }), view.send])]));
-        hello(); setBusy(!!busy); showPhoto();
+        root.appendChild(h('div', { class: 'AI_Compose' }, [view.pic, view.text, h('div', { class: 'AI_Tools' }, [file, btn('plus', 'Add pictures', function (e) { UI.menu(e.currentTarget, [{ label: 'Choose pictures', icon: 'plus', fn: function () { file.click(); } }, { label: 'Paste picture', icon: 'clippaste', key: 'Ctrl+V', fn: function () { pastePicture(); } }]); }), model, h('span', { class: 'AI_Gap' }), view.send])]));
+        hello(); setBusy(!!busy); showPhotos();
     }
-    function submit() { var t = view.text.value; if (busy || (!t.trim() && !photo)) return; if (U.blocked()) { U.open(); return; } view.text.value = ''; grow(); ask(t); }
+    function submit() { var t = view.text.value; if (busy || loading || (!t.trim() && !photos.length)) return; if (U.blocked()) { U.open(); return; } view.text.value = ''; grow(); ask(t); }
     function grow() { view.text.style.height = 'auto'; view.text.style.height = Math.min(140, view.text.scrollHeight + 2) + 'px'; }
     function setBusy(on) { if (!view.send) return; view.send.innerHTML = on ? I.stop : I.send; view.send.title = on ? 'Stop' : 'Send'; view.send.setAttribute('aria-label', view.send.title); view.send.classList.toggle('Stop', on); }
-    function loadPhoto(f) {
-        var url = URL.createObjectURL(f), im = new Image();
-        im.onload = function () { var k = Math.min(1, 1500 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height); photo = c.toDataURL('image/jpeg', 0.85); URL.revokeObjectURL(url); showPhoto(); };
-        im.onerror = function () { URL.revokeObjectURL(url); A.toast('That picture could not be opened', 'warn'); };
-        im.src = url;
+    // ----- pictures: from the + button, pasted, or dropped on the chat -----
+    function addFiles(list) { Array.prototype.slice.call(list || []).filter(function (f) { return /^image\//.test(f.type); }).forEach(function (f) { var url = URL.createObjectURL(f); addPicture(url, function () { URL.revokeObjectURL(url); }); }); }
+    function addPicture(src, done) {
+        if (photos.length + loading >= MAX_PICS) { if (done) done(); A.toast('You can add up to ' + MAX_PICS + ' pictures to a message', 'warn'); return; }
+        var im = new Image(), mine = batch, end = function () { if (mine === batch) loading--; if (done) done(); }; loading++;
+        im.onload = function () {
+            var k = Math.min(1, 1500 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
+            var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+            end(); if (mine === batch) { photos.push(c.toDataURL('image/jpeg', 0.85)); showPhotos(); }
+        };
+        im.onerror = function () { end(); A.toast('That picture could not be opened', 'warn'); };
+        im.src = src;
     }
-    function showPhoto() { if (!view.pic) return; view.pic.hidden = !photo; view.pic.innerHTML = ''; if (photo) { view.pic.appendChild(h('img', { src: photo, alt: 'Your picture' })); view.pic.appendChild(btn('close', 'Remove the picture', function () { photo = null; showPhoto(); })); } }
+    // Android does not hand copied pictures to a web page, so the app reads them (ClipImagePlugin.java); quiet: say nothing when there is none
+    async function pastePicture(quiet) {
+        var Cap = window.Capacitor, P = Cap && Cap.isNativePlatform && Cap.isNativePlatform() && Cap.Plugins && Cap.Plugins.ClipImage, none = 'Copy a picture first, then paste it here';
+        try {
+            if (P) { var r = await P.read(); if (r.data) { addPicture(r.data); return; } }
+            else if (navigator.clipboard && navigator.clipboard.read) {
+                var items = await navigator.clipboard.read();
+                for (var i = 0; i < items.length; i++) { var t = items[i].types.filter(function (x) { return /^image\//.test(x); })[0]; if (t) { addFiles([await items[i].getType(t)]); return; } }
+            } else none = 'Pasting pictures is blocked here. Use Choose pictures instead';
+        } catch (e) { none = P ? 'That picture could not be opened' : 'Pasting pictures is blocked here. Use Choose pictures instead'; }
+        if (!quiet) A.toast(none, 'warn');
+    }
+    function onPaste(e) {
+        clearTimeout(pasteT); var d = e.clipboardData, files = d ? Array.prototype.filter.call(d.files, function (f) { return /^image\//.test(f.type); }) : [];
+        if (d && d.getData('text/plain')) return; // words, also when they come with a picture of themselves (Word, Excel)
+        e.preventDefault();
+        if (files.length) addFiles(files); else pastePicture();
+    }
+    function showPhotos() {
+        if (!view.pic) return;
+        view.pic.hidden = !photos.length; view.pic.innerHTML = '';
+        photos.forEach(function (p) { view.pic.appendChild(h('div', { class: 'AI_Pic_One' }, [h('img', { src: p, alt: 'Your picture' }), btn('close', 'Remove the picture', function () { photos = photos.filter(function (x) { return x !== p; }); showPhotos(); })])); });
+    }
     var IDEAS = [['Draw a bracket', 'Draw a wall bracket: 80 × 60 mm plate, 6 mm corner radius, four 6 mm mounting holes, with dimensions'], ['Crank and piston', 'Build a working crank, connecting rod and piston with joints, then test that it runs'], ['Boil water', 'Make a small tank with water over a burner and simulate it until it boils'], ['Estimate cost', 'Estimate what this drawing would cost to make'], ['Review my design', 'Review this drawing and tell me what to fix first']];
     function hello() {
         view.log.appendChild(h('div', { class: 'AI_Hello' }, [h('b', { text: 'What are you working on?' }), h('div', { class: 'Ch_Chips' }, IDEAS.map(function (x) { return h('button', { class: 'Ch_Chip', text: x[0], title: x[1], onclick: function () { view.text.value = x[1]; grow(); view.text.focus(); } }); }))]));
@@ -287,10 +325,10 @@
     function bottom(force) { if (view.log && (force || stick)) view.log.scrollTop = view.log.scrollHeight; }
 
     // one question and its answer in the log
-    function bubble(turn, pic) {
+    function bubble(turn, pics) {
         var log = view.log, hi = log.querySelector('.AI_Hello'); if (hi) hi.remove();
         log.onscroll = function () { stick = log.scrollHeight - log.scrollTop - log.clientHeight < 40; }; stick = true;
-        log.appendChild(h('div', { class: 'Ch_Msg Me' }, [pic ? h('img', { src: pic, alt: 'Your picture' }) : null, h('div', { text: turn.said })]));
+        log.appendChild(h('div', { class: 'Ch_Msg Me' }, pics.map(function (p) { return h('img', { src: p, alt: 'Your picture' }); }).concat(h('div', { text: turn.said }))));
         var box = h('div', { class: 'AI_Bot' }), wait = h('div', { class: 'AI_Wait', role: 'status' }, [h('i'), h('span', { text: 'Thinking…' })]), cur = null, raf = 0, src = [], steps = {}, who = '';
         box.appendChild(wait); log.appendChild(box); bottom(true);
         var paint = function () { raf = 0; if (cur) { cur.el.innerHTML = markdown(cur.text, src); bottom(); } };

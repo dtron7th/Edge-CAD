@@ -25,6 +25,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ApkUpdatePlugin.class);
         registerPlugin(StartWindowPlugin.class);
         registerPlugin(AccountPlugin.class);
+        registerPlugin(ClipImagePlugin.class);
         super.onCreate(savedInstanceState);
         // the start window floats over the home screen (the theme AppTheme.StartWindow makes the app see-through)
         // Capacitor switched to its own theme above, and repaints the window with that theme's background a moment later

@@ -771,9 +771,11 @@ body.P_Thermo_Cur #cv { cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://
 .AI_Model option { background: var(--panel2); color: var(--text); }
 .AI_Send { width: 34px; height: 32px; }
 .AI_Send.Stop { background: var(--border); }
-.AI_Pic { position: relative; padding: 8px 8px 0; }
-.AI_Pic img { max-height: 70px; max-width: 100%; border-radius: 6px; display: block; }
-.AI_Pic button { position: absolute; left: 12px; top: 12px; background: var(--bg); border-radius: 50%; }
+.AI_Pic { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 8px 0; }
+.AI_Pic[hidden] { display: none; }
+.AI_Pic_One { position: relative; }
+.AI_Pic img { width: 48px; height: 48px; object-fit: cover; border-radius: 6px; display: block; }
+.AI_Pic button.Icon_Button { position: absolute; right: -4px; top: -4px; width: 22px; height: 22px; min-width: 0; padding: 0; background: var(--bg); border-radius: 50%; }
 .AI_Sign { flex: 1; overflow-y: auto; touch-action: pan-y; padding: 8px 14px 16px; display: flex; flex-direction: column; gap: 9px; align-items: stretch; }
 .AI_Sign h3 { font-size: 14px; font-weight: 600; }
 .AI_Sign p { color: var(--text-dim); font-size: 12px; line-height: 1.45; }

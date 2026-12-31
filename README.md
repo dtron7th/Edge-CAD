@@ -36,6 +36,7 @@ Xuan AI is the chat beside the drawing and in the Chemistry window. It draws and
 - `www/js/splash.js` is the start window: updates, the Pro key, then the drawing. On a tablet it floats over the home screen (`StartWindowPlugin.java`, and the theme `AppTheme.StartWindow`).
 - `Update Xuan AI Server.bat` sends the newest code in `server/` to Firebase. Run it after a change there.
 - `server/` is the Firebase server. It keeps the Claude API key, checks Pro keys (made for each account with Xuan CAD Pro, shown on `xuan-cad.html`), and enforces the hourly and weekly usage.
+- Pictures: up to 4 in a message, from the + button, pasted or dropped on the chat (`addPicture` in `ai.js`). Android does not give copied pictures to a web page, so `ClipImagePlugin.java` reads them from the clipboard.
 - `server/functions/prompt.js` holds Claude's instructions, and `tools.js` describes the tools to it. A new tool needs both `tools.js` and `ai-tools.js`.
 - **The Claude API key must never be put in this repo or in the app.** Anyone could take it out of the APK and spend your money.
 
