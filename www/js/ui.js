@@ -235,7 +235,7 @@
         File: [
             { label: 'New drawing', icon: 'newfile', cmd: 'NEW', key: 'Ctrl+N' }, { label: 'Open from tablet...', icon: 'open', cmd: 'OPEN', key: 'Ctrl+O' }, '-',
             { label: 'Save', icon: 'save', cmd: 'SAVE', key: 'Ctrl+S' }, { label: 'Save As...', icon: 'save', cmd: 'SAVEAS', key: 'Ctrl+Shift+S' }, '-',
-            { label: 'Export DXF (AutoCAD)', icon: 'export', cmd: 'EXPORTDXF' }, { label: 'Export PNG image', icon: 'export', cmd: 'EXPORTPNG' },
+            { label: 'Export DXF (AutoCAD)', icon: 'export', cmd: 'EXPORTDXF' }, { label: 'Export PNG image', icon: 'export', cmd: 'EXPORTPNG' }, { label: 'PDF and Print...', icon: 'pdf', cmd: 'EXPORTPDF' },
             { label: 'Share drawing...', icon: 'share', cmd: 'SHARE' }, '-', { label: 'Close drawing', icon: 'close', cmd: 'CLOSE', key: 'Ctrl+W' }
         ],
         Edit: [
@@ -463,7 +463,8 @@
             { title: 'Export', items: [
                 { large: 'EXPORTDXF', label: 'DXF for AutoCAD', icon: 'export' }, { large: 'EXPORTPNG', label: 'PNG Image', icon: 'export' },
                 { large: 'SHARE', label: 'Share', icon: 'share' }
-            ] }
+            ] },
+            { title: 'Print', items: [{ large: 'EXPORTPDF', label: 'PDF and Print', icon: 'pdf' }] }
         ] }
     ];
     // ---------- human references: a button that opens the figures, all drawn at the same scale ----------

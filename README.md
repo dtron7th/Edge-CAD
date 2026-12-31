@@ -73,6 +73,11 @@ Built from the document "Electricity Physics Engine Specification". It runs with
 - `www/js/convert.js` turns a group of drawn objects into a part of the Physics tab. The part keeps the drawing in `e.look`, and `e.fx`, `e.fy` stretch the preset (its terminals and outline) to the box of the drawing. Use `L.map(e)` for places on a part, never `e.s` alone, so converted parts work too.
 - A new section of parts is added to `X.SECTIONS` there.
 
+## PDF and Print (Output tab)
+- `www/js/pdf.js` records the drawing once with `A.drawEntity` and makes both the preview and the PDF from that recording, so they always match. The PDF is lines and text, not a picture. A new canvas call used by a part's drawing code has to be added to the recorder there.
+- Paper sizes are in `X.PAPERS`, the five snap places in `X.SNAPS`. Drawings are in millimetres, so scales on paper are true.
+- `PrintPdfPlugin.java` hands the PDF to Android's print window, which lists the printers. In a browser the browser's print window opens.
+
 ## Estimated cost and Market (left bar)
 - `www/js/cost-data.js` holds the starting prices (typical US retail, with the date) for materials, parts, wires and joints. Never add a part number there that was not checked.
 - `www/js/cost.js` counts the drawing, shows the Cost panel and the Market window, and searches online prices through Xuan AI (`A.ai.lookup`, Pro key). Only links and prices the search returned are kept, for two weeks, on the device.

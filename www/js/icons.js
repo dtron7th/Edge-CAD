@@ -108,6 +108,8 @@ window.ICONS = (function () {
         newfile: s('<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/><path class="a" d="M12 11v6M9 14h6"/>'),
         open: s('<path d="M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>'),
         save: s('<path d="M5 3h11l5 5v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><rect class="a" x="8" y="13" width="8" height="8"/><path d="M8 3v5h7"/>'),
+        pdf: s('<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/><path class="a" d="M8.500 17.500v-5h1.500a1.500 1.500 0 0 1 0 3H8.500M13 12.500v5h.5a2.500 2.500 0 0 0 0-5z"/>'),
+        print: s('<path d="M7 8V3h10v5M7 17H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-3"/><rect class="a" x="7" y="14" width="10" height="7"/>'),
         export: s('<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path class="a" d="M12 17v-7M9 13l3-3 3 3"/>'),
         share: s('<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path class="a" d="M8.2 10.8l7.6-4.6M8.2 13.2l7.6 4.6"/>'),
         message: s('<path d="M4 5h16v11H10l-5 4v-4H4z"/><path class="a" d="M8 9h8M8 12h5"/>'),
