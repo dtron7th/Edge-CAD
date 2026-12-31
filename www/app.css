@@ -1101,6 +1101,9 @@ button.People_Who:hover { background: var(--panel2); }
 .Cost_Color i.Line { height: 5px; border-radius: 3px; }
 .Cost_Color select { flex: 1; min-width: 0; height: 32px; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel2); font-size: 12px; }
 .Cost_Edit { margin-top: 0; }
+.Cost_Bar .Button:disabled { opacity: 0.5; }
+.Cost_Final { display: flex; justify-content: space-between; align-items: baseline; margin: 8px 14px 4px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 13px; font-weight: 600; }
+.Cost_Final b { font-size: 18px; font-variant-numeric: tabular-nums; }
 .Cost_Group { display: flex; justify-content: space-between; padding: 12px 14px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-dim); }
 .Cost_Row { width: 100%; display: flex; gap: 10px; padding: 6px 14px; text-align: left; align-items: flex-start; }
 .Cost_Row:hover, .Cost_Row:focus-visible { background: var(--panel2); }
