@@ -315,8 +315,10 @@
     function showPhotos() {
         if (!view.pic) return;
         view.pic.hidden = !photos.length; view.pic.innerHTML = '';
-        photos.forEach(function (p) { view.pic.appendChild(h('div', { class: 'AI_Pic_One' }, [h('img', { src: p, alt: 'Your picture' }), btn('close', 'Remove the picture', function () { photos = photos.filter(function (x) { return x !== p; }); showPhotos(); })])); });
+        photos.forEach(function (p) { view.pic.appendChild(h('div', { class: 'AI_Pic_One' }, [pic(p), btn('close', 'Remove the picture', function () { photos = photos.filter(function (x) { return x !== p; }); showPhotos(); })])); });
     }
+    var pic = function (p) { return h('img', { src: p, alt: 'Your picture. Tap to see it bigger', title: 'Tap to see it bigger', role: 'button', tabindex: '0', onclick: function () { A.viewer.picture(p); }, onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); A.viewer.picture(p); } } }); };
+    var words = function () { return !!String(window.getSelection()); }; // some words are being picked: that is not a tap
     var IDEAS = [['Draw a bracket', 'Draw a wall bracket: 80 × 60 mm plate, 6 mm corner radius, four 6 mm mounting holes, with dimensions'], ['Crank and piston', 'Build a working crank, connecting rod and piston with joints, then test that it runs'], ['Boil water', 'Make a small tank with water over a burner and simulate it until it boils'], ['Estimate cost', 'Estimate what this drawing would cost to make'], ['Review my design', 'Review this drawing and tell me what to fix first']];
     function hello() {
         view.log.appendChild(h('div', { class: 'AI_Hello' }, [h('b', { text: 'What are you working on?' }), h('div', { class: 'Ch_Chips' }, IDEAS.map(function (x) { return h('button', { class: 'Ch_Chip', text: x[0], title: x[1], onclick: function () { view.text.value = x[1]; grow(); view.text.focus(); } }); }))]));
@@ -328,7 +330,9 @@
     function bubble(turn, pics) {
         var log = view.log, hi = log.querySelector('.AI_Hello'); if (hi) hi.remove();
         log.onscroll = function () { stick = log.scrollHeight - log.scrollTop - log.clientHeight < 40; }; stick = true;
-        log.appendChild(h('div', { class: 'Ch_Msg Me' }, pics.map(function (p) { return h('img', { src: p, alt: 'Your picture' }); }).concat(h('div', { text: turn.said }))));
+        var mine = turn.said, full = function () { A.viewer.text('Your message', mine); };
+        log.appendChild(h('div', { class: 'Ch_Msg Me' }, pics.map(pic).concat(h('div', { class: 'AI_Said', text: mine, title: 'Tap to see it bigger', onclick: function () { if (mine && !words()) full(); } }))));
+        log.appendChild(h('div', { class: 'AI_Acts AI_Mine' }, [mine ? h('button', { class: 'AI_Link', text: 'Copy text', onclick: function () { A.viewer.copyText(mine); } }) : null].concat(pics.map(function (p, i) { return h('button', { class: 'AI_Link', text: 'Copy picture' + (pics.length > 1 ? ' ' + (i + 1) : ''), onclick: function () { A.viewer.copyPicture(p); } }); }))));
         var box = h('div', { class: 'AI_Bot' }), wait = h('div', { class: 'AI_Wait', role: 'status' }, [h('i'), h('span', { text: 'Thinking…' })]), cur = null, raf = 0, src = [], steps = {}, who = '';
         box.appendChild(wait); log.appendChild(box); bottom(true);
         var paint = function () { raf = 0; if (cur) { cur.el.innerHTML = markdown(cur.text, src); bottom(); } };
@@ -336,6 +340,10 @@
         var put = function (el) { box.insertBefore(el, wait); bottom(); };
         var say = function (t) { wait.hidden = !t; if (t) wait.lastChild.textContent = t; bottom(); };
         var row = function (b) { var L = T.label(b.name, b.input), s = steps[b.id]; if (!s) { flush(); cur = null; s = steps[b.id] = h('div', { class: 'AI_Step' }, [h('i'), h('span')]); put(s); } s.lastChild.textContent = L[0]; return s; };
+        var answer = function () { // the words as they look, without the ** and # marks
+            var d = h('div', { class: 'AI_Md', html: markdown(turn.answer.replace(CITE, ''), []), style: 'position:fixed;left:-9999px;top:0;width:700px' }); document.body.appendChild(d); var t = d.innerText.trim(); d.remove(); return t;
+        }, read = function () { A.viewer.text('Xuan AI', answer(), markdown(turn.answer, src)); }, over = false;
+        box.addEventListener('click', function (e) { if (over && e.target.closest('.AI_Md') && !e.target.closest('a, button') && !words()) read(); });
         return {
             model: function (l) { who = l; },
             start: function (b) {
@@ -354,7 +362,7 @@
             done: function (b, r) { var s = steps[b.id]; if (s) { s.className = 'AI_Step ' + (r.is_error ? 'Bad' : 'Ok'); s.lastChild.textContent = r.is_error ? 'Trying another way' : s.dataset.after; if (r.is_error) s.title = String(r.content); } say('Thinking…'); },
             note: function (t, act) { flush(); cur = null; put(h('div', { class: 'AI_Note' }, [h('span', { text: t }), act ? h('button', { class: 'AI_Link', text: act[0], onclick: act[1] }) : null])); },
             end: function (change) {
-                flush(); wait.remove();
+                flush(); wait.remove(); over = true;
                 Object.keys(steps).forEach(function (k) { if (!/Ok|Bad/.test(steps[k].className)) steps[k].className = 'AI_Step Bad'; });
                 if (src.length) box.appendChild(h('details', { class: 'AI_Src' }, [h('summary', { text: src.length + ' source' + (src.length > 1 ? 's' : '') })].concat(src.map(function (s, i) { return h('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer', text: (i + 1) + '. ' + (s.title || s.url) }); }))));
                 var acts = h('div', { class: 'AI_Acts' });
@@ -365,7 +373,8 @@
                     this.remove();
                 } }));
                 if (turn.answer) {
-                    acts.appendChild(h('button', { class: 'AI_Link', text: 'Copy', onclick: function () { navigator.clipboard.writeText(turn.answer.replace(CITE, '')).then(function () { A.toast('Copied'); }, function () { A.toast('Copying is blocked here', 'warn'); }); } }));
+                    acts.appendChild(h('button', { class: 'AI_Link', text: 'Copy', onclick: function () { A.viewer.copyText(answer()); } }));
+                    acts.appendChild(h('button', { class: 'AI_Link', text: 'Full view', onclick: read }));
                     acts.appendChild(h('button', { class: 'AI_Link', text: 'Report', title: 'Tell Sozin-X about a wrong or harmful answer', onclick: async function () {
                         var b = this, why = await UI.promptDialog('What is wrong with this answer?', '', 'Send report'); if (!why) return;
                         try { await api('POST', '/report', { reason: why, answer: turn.answer }); b.textContent = 'Reported'; b.disabled = true; } catch (e) { A.toast(e.message, 'warn'); }

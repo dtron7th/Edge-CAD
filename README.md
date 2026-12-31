@@ -73,6 +73,9 @@ Built from the document "Electricity Physics Engine Specification". It runs with
 - `www/js/convert.js` turns a group of drawn objects into a part of the Physics tab. The part keeps the drawing in `e.look`, and `e.fx`, `e.fy` stretch the preset (its terminals and outline) to the box of the drawing. Use `L.map(e)` for places on a part, never `e.s` alone, so converted parts work too.
 - A new section of parts is added to `X.SECTIONS` there.
 
+## Chat pictures and messages
+- `www/js/viewer.js` (`A.viewer`) shows a picture or a message from the Xuan AI chat full screen and copies it. In the Android app `ClipImagePlugin.write` puts the picture on the clipboard.
+
 ## PDF and Print (Output tab)
 - `www/js/pdf.js` records the drawing once with `A.drawEntity` and makes both the preview and the PDF from that recording, so they always match. The PDF is lines and text, not a picture. A new canvas call used by a part's drawing code has to be added to the recorder there.
 - Paper sizes are in `X.PAPERS`, the five snap places in `X.SNAPS`. Drawings are in millimetres, so scales on paper are true.
