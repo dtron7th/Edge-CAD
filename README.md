@@ -81,7 +81,7 @@ Built from the document "Electricity Physics Engine Specification". It runs with
 ## Estimated cost and Market (left bar)
 - `www/js/cost-data.js` holds the starting prices (typical US retail, with the date) for materials, parts, wires and joints. Never add a part number there that was not checked.
 - `www/js/cost.js` counts the drawing, shows the Cost panel and the Market window, and searches online prices through Xuan AI (`A.ai.lookup`, Pro key). Only links and prices the search returned are kept, for two weeks, on the device.
-- A shape's material is `e.mat = { id, as: 'solid' | 'frame', t: depth, w: line width }`, set in Properties or in the Cost panel. Shapes without one are never in the total. A new physics part needs a line in `D.PARTS`.
+- A shape's material is `e.mat = { id, as: 'solid' | 'frame', t: depth, w: line width }`, set in Properties or in the Cost panel. `{ id: 'skip' }` means not part of the build (outlines, scale bars). The Cost panel groups shapes without a material by color, with a first guess from the color. Shapes without one are never in the total. A new physics part needs a line in `D.PARTS`.
 
 - `www/js/pictures.js`: example photos from Wikimedia Commons (free licenses, credit shown when a picture is tapped; look at a file before adding it) and the shops' own product photos for online offers (Android app only).
 

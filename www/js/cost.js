@@ -55,24 +55,26 @@
     var isShape = X.isShape = function (e) { return !!SHAPES[e.type] && !e.human && !e.particle; };
     var closed = function (e) { return e.type === 'circle' || e.type === 'hatch' || (e.type === 'ellipse' && E.area(e)) || ((e.type === 'pline' || e.type === 'spline') && e.closed); };
     var matOf = function (e) { var m = e.mat; return m && MAT[m.id] ? { id: m.id, as: closed(e) && m.as !== 'frame' ? 'solid' : 'frame', t: +m.t > 0 ? +m.t : MAT[m.id].t, w: +m.w > 0 ? +m.w : MAT[m.id].w } : null; };
+    var skipped = function (e) { return !!e.mat && e.mat.id === 'skip'; }; // marked as not part of the build: outlines, scale bars, notes
+    var idOf = function (e) { return e.mat && (MAT[e.mat.id] || skipped(e)) ? e.mat.id : ''; };
     function volume(e, m) { // m3
         if (m.as === 'solid') { var a = E.area(e); return a ? a.area * m.t * 1e-9 : 0; }
         return (e.type === 'hatch' ? 0 : E.length(e)) * m.w * m.t * 1e-9;
     }
     X.estimate = function () {
-        var rows = {}, order = [], bare = [], skip = 0;
+        var rows = {}, order = [], bare = [], out = [], skip = 0;
         var add = function (it, qty, e, show) { var r = rows[it.key]; if (!r) { r = rows[it.key] = { item: it, qty: 0, ids: [], show: show }; order.push(r); } r.qty += qty; r.ids.push(e.id); };
         A.doc.ents.forEach(function (e) {
             if (!A.visible(e)) return;
             if (e.type === 'elec') { if (e.kind === 'wire') add(wireItem(L.params(e)), L.length(e), e, long); else add(partItem(e.kind, L.params(e)), 1, e, String); }
             else if (e.type === 'joint') { if (D.JOINTS[e.kind]) add(jointItem(e.kind), 1, e, String); }
-            else if (isShape(e)) { var m = matOf(e); if (!m) { bare.push(e); return; } var it = matItem(m.id), v = volume(e, m); add(it, it.per === 'kg' ? v * MAT[m.id].kg3 : v, e, it.per === 'kg' ? heavy : bulk); }
+            else if (isShape(e)) { if (skipped(e)) { out.push(e); return; } var m = matOf(e); if (!m) { bare.push(e); return; } var it = matItem(m.id), v = volume(e, m); add(it, it.per === 'kg' ? v * MAT[m.id].kg3 : v, e, it.per === 'kg' ? heavy : bulk); }
             else if (e.particle) skip++;
         });
         var t = [0, 0, 0], none = [];
         order.forEach(function (r) { if (!r.item.usd) { none.push(r); return; } r.usd = r.item.usd.map(function (v) { return v * r.qty; }); r.usd.forEach(function (v, i) { t[i] += v; }); });
         order = order.filter(function (r) { return r.usd; }).sort(function (a, b) { return b.usd[0] - a.usd[0]; });
-        return { rows: order, none: none, bare: bare, particles: skip, total: t, live: order.filter(function (r) { return r.item.on; }).length };
+        return { rows: order, none: none, bare: bare, out: out, particles: skip, total: t, live: order.filter(function (r) { return r.item.on; }).length };
     };
 
     // ================= the online search =================
@@ -114,7 +116,7 @@
     X.busy = function () { return !!busy; };
 
     // ================= the Cost panel (left bar) =================
-    var est = null, note = '', bad = false, AUTO = 10, body = null, pick = { id: 'pine', as: 'solid' };
+    var est = null, note = '', bad = false, AUTO = 10, body = null;
     function status(t, b) { note = t; bad = !!b; paint(); }
     async function online(items) {
         var r = await search(items, function (i, n) { status('Searching online: ' + Math.min(i + 1, n) + (n > i + 1 ? ' to ' + Math.min(i + MAX, n) : '') + ' of ' + n + '\u2026'); });
@@ -132,63 +134,96 @@
     function panel() {
         var top = body.parentNode ? body.parentNode.scrollTop : 0; body.innerHTML = '';
         body.appendChild(h('div', { class: 'Cost_Bar' }, [btn('Estimate cost', null, X.run, 'Primary'), btn('Market', 'market', function () { X.market(); })]));
-        if (!est) { body.appendChild(h('p', { class: 'Cost_Text', text: 'Adds up everything in this drawing: parts, wires, joints and shapes with a material. Market lists real products with their part numbers.' })); return; }
-        est = X.estimate();
+        if (!A.doc) return; est = X.estimate();
         var pro = A.ai && A.ai.state && A.ai.state() === 'pro', o = old(est.rows);
         body.appendChild(h('div', { class: 'Cost_Total' }, [h('small', { text: 'Estimated cost' }), h('b', { text: money(est.total[0]) }), h('span', { text: money(est.total[1]) + ' to ' + money(est.total[2]) })]));
         if (note || busy) body.appendChild(h('div', { class: 'Cost_Note' + (bad ? ' Bad' : ''), role: 'status' }, [h('span', { text: note || 'Searching online\u2026' }), busy ? h('button', { class: 'AI_Link', text: 'Stop', onclick: X.stop }) : null]));
         else if (!pro && o.length) body.appendChild(h('div', { class: 'Cost_Note' }, [h('span', { text: 'Built-in US prices from ' + D.date + '. Searching online for today\u2019s prices is part of Xuan AI and needs your Pro key.' }), h('button', { class: 'AI_Link', text: 'Enter Pro key', onclick: function () { UI.showAI(); } })]));
         else if (pro && o.length) body.appendChild(h('div', { class: 'Cost_Note' }, [h('span', { text: o.length + (o.length > 1 ? ' prices are' : ' price is') + ' still built-in (' + D.date + ').' }), h('button', { class: 'AI_Link', text: 'Search online', onclick: function () { online(o.slice(0, AUTO)); } })]));
-        if (est.bare.length) bare();
+        if (est.bare.length) groups(); if (A.doc.ents.some(isShape)) adder();
         X.SECTIONS.forEach(function (s) {
             var rows = est.rows.filter(function (r) { return r.item.section === s; }); if (!rows.length) return;
             var sum = rows.reduce(function (t, r) { return t + r.usd[0]; }, 0);
             body.appendChild(h('div', { class: 'Cost_Group' }, [h('span', { text: s }), h('span', { text: money(sum) })]));
             rows.forEach(function (r) {
                 var i = r.item;
-                body.appendChild(h('button', { class: 'Cost_Row', title: 'Select in the drawing', onclick: function () { A.setSel(r.ids.map(A.byId).filter(function (e) { return e && A.pickable(e); })); } }, [
+                body.appendChild(h('button', { class: 'Cost_Row', title: 'Select in the drawing', onclick: function () { A.setSel(r.ids.map(A.byId).filter(function (e) { return e && A.pickable(e); })); if (i.mat) { edit = edit === i.mat ? '' : i.mat; paint(); } } }, [
                     h('span', { class: 'Cost_Name' }, [h('b', { text: i.name }), h('small', { text: i.mat ? r.show(r.qty) + ' \u00d7 ' + unitPrice(MAT[i.mat], i.usd[0]) : i.wire ? r.show(r.qty) + ' \u00d7 ' + (imp() ? money(i.usd[0] / 3.28084) + ' / ft' : money(i.usd[0]) + ' / m') : r.qty + ' \u00d7 ' + money(i.usd[0]) })]),
                     h('span', { class: 'Cost_Sum' }, [h('b', { text: money(r.usd[0]) }), h('small', { class: i.on ? 'Live' : '', text: i.on ? 'online' : i.rough ? 'rough guess' : 'built-in' })])]));
+                if (i.mat && edit === i.mat) editor(r);
             });
         });
-        if (!est.rows.length && !est.bare.length) body.appendChild(h('p', { class: 'Cost_Text', text: 'Nothing to price yet. Draw something or place a part.' }));
+        if (est.out.length) body.appendChild(h('div', { class: 'Cost_Note' }, [h('span', { text: count(est.out.length) + ' not part of the build.' }), h('button', { class: 'AI_Link', text: 'Show', onclick: function () { A.setSel(est.out.filter(A.pickable)); } }), h('button', { class: 'AI_Link', text: 'Put back', onclick: function () { A.snapshot(); est.out.forEach(function (e) { delete e.mat; }); done(); } })]));
+        if (!est.rows.length && !est.bare.length && !est.out.length) body.appendChild(h('p', { class: 'Cost_Text', text: 'Nothing to price yet. Draw something or place a part.' }));
         if (est.none.length) { body.appendChild(h('div', { class: 'Cost_Group' }, [h('span', { text: 'Not for sale' })])); est.none.forEach(function (r) { body.appendChild(h('p', { class: 'Cost_Text', text: r.item.name + ': ' + r.item.none + '.' })); }); }
         if (est.particles) body.appendChild(h('p', { class: 'Cost_Text', text: 'Particle emitters are not priced.' }));
         body.appendChild(h('p', { class: 'Cost_Text', text: 'US dollars, before tax, delivery and labor. An estimate, not a quote: check prices before you buy.' }));
         if (est.rows.length) body.appendChild(h('div', { class: 'Cost_Bar' }, [btn('Save report', 'export', X.report)]));
         if (body.parentNode) body.parentNode.scrollTop = top;
     }
-    function options() { return Object.keys(MAT).map(function (k) { return h('option', { value: k, text: MAT[k].name }); }); }
-    function bare() { // shapes that have no material yet
-        var n = est.bare.length, shut = est.bare.filter(closed).length, m = h('select', { 'aria-label': 'Material' }, options()), as = h('select', { 'aria-label': 'Solid or outline' }, [h('option', { value: 'solid', text: 'Solid' }), h('option', { value: 'frame', text: 'Outline only' })]), t = h('input', { type: 'text', 'aria-label': 'Depth' }), w = h('input', { type: 'text', 'aria-label': 'Wall or bar width' });
-        var defs = function () { t.value = E.len(MAT[m.value].t, 4); w.value = E.len(MAT[m.value].w, 4); }, wRow;
-        m.value = pick.id; as.value = pick.as; defs(); [t, w].forEach(function (i) { i.addEventListener('keydown', function (e) { e.stopPropagation(); }); });
-        var show = function () { wRow.hidden = shut === n && as.value === 'solid'; };
-        m.addEventListener('change', function () { pick.id = m.value; defs(); }); as.addEventListener('change', function () { pick.as = as.value; show(); });
-        var row = function (l, c) { return h('div', { class: 'Prop_Row' }, [h('label', { text: l }), c]); };
-        wRow = row('Line width', w); show();
-        body.appendChild(h('div', { class: 'Cost_Bare' }, [h('b', { text: n + (n > 1 ? ' shapes have' : ' shape has') + ' no material' }), h('small', { text: 'They are not in the total yet. Choose what they are made of.' }),
-            row('Material', m), shut ? row('Closed shapes', as) : null, row('Depth', t), wRow,
-            h('div', { class: 'Cost_Bar' }, [btn('Use for ' + (n > 1 ? 'all ' + n : 'it'), null, function () {
-                var T = A.units.parse(t.value), W = A.units.parse(w.value); if (!(T > 0) || !(W > 0)) { A.toast('Enter a depth and a width above 0', 'warn'); return; }
-                A.snapshot(); est.bare.forEach(function (e) { e.mat = { id: m.value, as: as.value, t: T, w: W }; }); A.changed();
-            }), btn('Show them', null, function () { A.setSel(est.bare.filter(A.pickable)); })])]));
+    // ---------- materials: as many as the drawing needs ----------
+    var choice = {}, adding = null, edit = ''; // choice: what is picked for each color, until it is used
+    var count = function (n) { return n + (n === 1 ? ' shape' : ' shapes'); }, done = function () { A.changed(); paint(); };
+    function options(first) { return first.concat(Object.keys(MAT).map(function (k) { return [k, MAT[k].name]; })).map(function (o) { return h('option', { value: o[0], text: o[1] }); }); }
+    var propRow = function (l, c) { return h('div', { class: 'Prop_Row' }, [h('label', { text: l }), c]); };
+    function field(label, mm, fn) { // a length to type; fn gets millimetres above 0
+        var i = h('input', { type: 'text', 'aria-label': label, value: mm == null ? '' : E.len(mm, 4), placeholder: mm == null ? 'varies' : '' }), was = i.value;
+        i.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') i.blur(); });
+        i.addEventListener('change', function () { var v = A.units.parse(i.value); if (v > 0) fn(v); else { A.toast('Enter a length above 0', 'warn'); i.value = was; } }); return i;
     }
+    function guess(hex, fill, fills) { // a first idea from the color; the person decides
+        var n = parseInt(String(hex).slice(1), 16) || 0, r = n >> 16 & 255, g = n >> 8 & 255, b = n & 255, hi = Math.max(r, g, b), lo = Math.min(r, g, b), sat = hi ? (hi - lo) / hi : 0, d = hi - lo, hue = !d ? 0 : hi === r ? ((g - b) / d + 6) % 6 * 60 : hi === g ? (b - r) / d * 60 + 120 : (r - g) / d * 60 + 240;
+        if (fills && !fill) return 'skip'; // the lines around filled shapes are only their edges
+        if (sat < 0.22) return hi > 246 || hi < 60 ? (fill && fills ? 'skip' : '') : fill ? 'steel' : '';
+        if (hue >= 10 && hue < 40) return hi < 190 ? 'oak' : hue < 28 ? 'copper' : 'pine';
+        return hue >= 40 && hue < 58 && hi > 120 ? 'brass' : '';
+    }
+    function groups() { // shapes without a material, one line for each color
+        var by = {}, list = [], fills = est.bare.some(function (e) { return e.type === 'hatch'; }) || A.doc.ents.some(function (e) { return e.type === 'hatch' && idOf(e) && isShape(e); });
+        est.bare.forEach(function (e) { var c = String(A.effColor(e) || '#ffffff').toLowerCase(), f = e.type === 'hatch', k = (f ? 'f' : 'l') + c, g = by[k]; if (!g) { g = by[k] = { k: k, c: c, f: f, l: [] }; list.push(g); } g.l.push(e); });
+        list.sort(function (a, b) { return b.f - a.f || b.l.length - a.l.length; });
+        var picked = function (g) { return choice[g.k] != null ? choice[g.k] : guess(g.c, g.f, fills); }, ready = function () { return list.filter(picked); }, use = btn('', null, function () {
+            var l = ready(); if (!l.length) return; A.snapshot(); l.forEach(function (g) { var id = picked(g); g.l.forEach(function (e) { give(e, id); }); }); choice = {}; done();
+        }, 'Primary'), say = function () { var n = ready().reduce(function (t, g) { return t + g.l.length; }, 0); use.lastChild.textContent = n ? 'Use for ' + count(n) : 'Choose a material'; use.disabled = !n; };
+        var box = h('div', { class: 'Cost_Bare' }, [h('b', { text: count(est.bare.length) + ' without a material' }), h('small', { text: 'Grouped by color. The materials are a first guess: change any of them, then press Use.' })]), wrap = h('div', { class: 'Cost_Colors' });
+        list.forEach(function (g) {
+            var m = h('select', { 'aria-label': 'Material' }, options([['', 'Choose\u2026'], ['skip', 'Not part of the build']])); m.value = picked(g); m.addEventListener('change', function () { choice[g.k] = m.value; say(); });
+            wrap.appendChild(h('div', { class: 'Cost_Color' }, [h('button', { title: 'Show them in the drawing', onclick: function () { A.setSel(g.l.filter(A.pickable)); } }, [h('i', { class: g.f ? '' : 'Line', style: 'background:' + g.c }), h('span', { text: g.l.length + (g.f ? ' filled' : g.l.length === 1 ? ' line' : ' lines') })]), m]));
+        });
+        box.appendChild(wrap); box.appendChild(h('div', { class: 'Cost_Bar' }, [use])); say(); body.appendChild(box);
+    }
+    function give(e, id, t, w, as) { e.mat = id === 'skip' ? { id: 'skip' } : { id: id, as: as || 'solid', t: t || MAT[id].t, w: w || MAT[id].w }; }
+    function adder() { // a material for the shapes that are tapped in the drawing
+        if (!adding) { body.appendChild(h('div', { class: 'Cost_Bar' }, [btn('Add material', 'plus', function () { adding = { id: 'pine', as: 'solid', t: MAT.pine.t, w: MAT.pine.w }; paint(); })])); return; }
+        var l = A.selected().filter(isShape), m = h('select', { 'aria-label': 'Material' }, options([])), as = h('select', { 'aria-label': 'Closed shapes' }, [h('option', { value: 'solid', text: 'Solid' }), h('option', { value: 'frame', text: 'Outline only' })]);
+        m.value = adding.id; as.value = adding.as; m.addEventListener('change', function () { adding.id = m.value; adding.t = MAT[m.value].t; adding.w = MAT[m.value].w; paint(); }); as.addEventListener('change', function () { adding.as = as.value; paint(); });
+        var add = btn(l.length ? 'Add to ' + count(l.length) : 'Tap shapes', null, function () { A.snapshot(); l.forEach(function (e) { give(e, adding.id, adding.t, adding.w, adding.as); }); adding = null; A.clearSel(); done(); }, 'Primary'); add.disabled = !l.length;
+        body.appendChild(h('div', { class: 'Cost_Bare' }, [h('b', { text: 'Add a material' }), h('small', { text: 'Tap the shapes in the drawing that are made of it. It replaces the material they have now.' }), propRow('Material', m), propRow('Closed shapes', as), propRow('Depth', field('Depth', adding.t, function (v) { adding.t = v; })),
+            adding.as === 'frame' || l.some(function (e) { return !closed(e); }) ? propRow('Line width', field('Line width', adding.w, function (v) { adding.w = v; })) : null, h('div', { class: 'Cost_Bar' }, [add, btn('Cancel', null, function () { adding = null; paint(); })])]));
+    }
+    function editor(r) { // opened by tapping a material in the list
+        var id = r.item.mat, l = r.ids.map(A.byId).filter(Boolean), same = function (k) { var v = matOf(l[0])[k]; return l.every(function (e) { return matOf(e)[k] === v; }) ? v : null; }, set = function (o) { A.snapshot(); l.forEach(function (e) { e.mat = Object.assign({}, matOf(e), { as: e.mat.as || 'solid' }, o); }); done(); };
+        var m = h('select', { 'aria-label': 'Material' }, options([['skip', 'Not part of the build']])); m.value = id; m.addEventListener('change', function () { var v = m.value; A.snapshot(); l.forEach(function (e) { give(e, v, 0, 0, e.mat.as); }); edit = v === 'skip' ? '' : v; done(); });
+        var shut = l.filter(closed), as = h('select', { 'aria-label': 'Closed shapes' }, [h('option', { value: 'solid', text: 'Solid' }), h('option', { value: 'frame', text: 'Outline only' })]); if (shut.length) as.value = shut.every(function (e) { return matOf(e).as === 'frame'; }) ? 'frame' : 'solid'; as.addEventListener('change', function () { set({ as: as.value }); });
+        body.appendChild(h('div', { class: 'Cost_Bare Cost_Edit' }, [h('small', { text: count(l.length) + '. Depth is how thick they are, and it changes the price the most.' }), propRow('Material', m), shut.length ? propRow('Closed shapes', as) : null, propRow('Depth', field('Depth', same('t'), function (v) { set({ t: v }); })),
+            l.some(function (e) { return matOf(e).as === 'frame'; }) ? propRow('Line width', field('Line width', same('w'), function (v) { set({ w: v }); })) : null, h('div', { class: 'Cost_Bar' }, [btn('Remove', null, function () { A.snapshot(); l.forEach(function (e) { delete e.mat; }); edit = ''; done(); }), btn('Done', null, function () { edit = ''; paint(); })])]));
+    }
+    A.on('sel', function () { if (adding && body && body.isConnected) panel(); });
     X.report = function () {
         var q = function (v) { v = String(v == null ? '' : v); if (/^[=+\-@]/.test(v)) v = '\u2019' + v; return '"' + v.replace(/"/g, '""') + '"'; }, e = X.estimate(), out = [['Section', 'Item', 'Description', 'Product', 'Part number', 'Quantity', 'Typical total (USD)', 'Low (USD)', 'High (USD)', 'Price from', 'Link']];
         e.rows.forEach(function (r) { var i = r.item, o = X.product(i); out.push([i.section, i.name, i.spec, o ? ((o.maker || '') + ' ' + o.name).trim() : '', o ? o.pn : '', r.show(r.qty), r.usd[0].toFixed(2), r.usd[1].toFixed(2), r.usd[2].toFixed(2), i.on ? 'Online, ' + new Date(i.on.at).toLocaleDateString() : i.rough ? 'Rough guess' : 'Built-in, ' + D.date, (o && o.url) || i.url || '']); });
         out.push(['', 'Total', '', '', '', '', e.total[0].toFixed(2), e.total[1].toFixed(2), e.total[2].toFixed(2), '', '']);
-        if (e.bare.length) out.push(['', e.bare.length + ' shapes without a material are not counted']); out.push(['', 'Before tax, delivery and labor. An estimate, not a quote.']);
+        if (e.bare.length) out.push(['', count(e.bare.length) + ' without a material: not counted']); if (e.out.length) out.push(['', count(e.out.length) + ' not part of the build: not counted']); out.push(['', 'Before tax, delivery and labor. An estimate, not a quote.']);
         A.files.exportFile(A.doc.name.replace(/\.\w+$/, '').replace(/[^\w -]+/g, '') + ' cost.csv', '\ufeff' + out.map(function (l) { return l.map(q).join(','); }).join('\r\n'), 'text/csv');
     };
 
     // ================= material of the selected shapes (Properties) =================
     X.shapeRows = function (sel, r) {
         var s = sel.filter(isShape); if (!s.length) return;
-        var a = s[0], id0 = a.mat && MAT[a.mat.id] ? a.mat.id : '', same = s.every(function (e) { return (e.mat && MAT[e.mat.id] ? e.mat.id : '') === id0; }), m = same ? matOf(a) : null;
+        var a = s[0], id0 = idOf(a), same = s.every(function (e) { return idOf(e) === id0; }), m = same ? matOf(a) : null;
         var set = function (o) { s.forEach(function (e) { e.mat = Object.assign({}, matOf(e) || {}, o); }); };
-        var g = [r.row('Material', r.sel((same ? [] : [['?', '*varies*']]).concat([['', 'None']], Object.keys(MAT).map(function (k) { return [k, MAT[k].name]; })), same ? id0 : '?', function (v) {
-            if (v === '?') return; A.snapshot(); s.forEach(function (e) { if (v) e.mat = { id: v, as: e.mat && e.mat.as || 'solid', t: MAT[v].t, w: MAT[v].w }; else delete e.mat; }); A.changed();
+        var g = [r.row('Material', r.sel((same ? [] : [['?', '*varies*']]).concat([['', 'None'], ['skip', 'Not part of the build']], Object.keys(MAT).map(function (k) { return [k, MAT[k].name]; })), same ? id0 : '?', function (v) {
+            if (v === '?') return; A.snapshot(); s.forEach(function (e) { if (v) give(e, v, 0, 0, e.mat && e.mat.as); else delete e.mat; }); A.changed();
         }))];
         if (m) {
             if (s.some(closed)) g.push(r.row('Shape is', r.sel([['solid', 'Solid'], ['frame', 'Outline only']], a.mat.as === 'frame' ? 'frame' : 'solid', function (v) { A.snapshot(); set({ as: v }); A.changed(); })));
@@ -286,7 +321,7 @@
     A.define('COST', ['ESTIMATE', 'BOM'], function () { X.run(); }, { instant: true, label: 'Estimate cost' });
     A.define('MARKET', ['PRICES'], function () { X.market(true); }, { instant: true, label: 'Market' });
     var timer = 0; A.on('change', function () { clearTimeout(timer); timer = setTimeout(function () { if (body && body.isConnected && est && !body.contains(document.activeElement)) panel(); if (win && view.sec === 'In this drawing') table(); }, 250); });
-    A.on('doc', function () { est = est && A.doc ? X.estimate() : null; note = ''; paint(); });
+    A.on('doc', function () { est = null; note = ''; choice = {}; adding = null; edit = ''; paint(); });
     document.addEventListener('keydown', function (e) { if (win && e.key === 'Escape' && !(e.target.closest && e.target.closest('input, textarea, .Modal'))) { e.preventDefault(); e.stopPropagation(); if (!shut()) X.market(false); } }, true);
     var shut = function () { var v = win && win.querySelector('.Market_View'); if (v) v.remove(); return !!v; };
     var back = UI.closeWindow; UI.closeWindow = function () { if (win) { if (!shut()) X.market(false); return true; } return back.apply(this, arguments); };
