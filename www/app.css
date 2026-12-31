@@ -1122,6 +1122,10 @@ button.People_Who:hover { background: var(--panel2); }
 .Market_Row b { display: block; font-weight: 500; overflow-wrap: anywhere; }
 .Market_Row small { display: block; font-size: 11px; line-height: 1.35; color: var(--text-dim); }
 .Market_Row a { color: var(--icon-accent); overflow-wrap: anywhere; }
+.Market_Miss { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 18px 16px; }
+.Market_Miss small { font-size: 11px; color: var(--text-dim); }
+.Market_Miss_List { display: flex; flex-wrap: wrap; gap: 6px; }
+.Market_Miss .Market_Chip:disabled { opacity: 0.5; }
 .Market_Pic { width: 64px; height: 52px; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 6px; color: var(--text); }
 .Market button.Market_Pic:disabled { opacity: 1; cursor: default; }
 .Market_Pic.Photo, .Market_Big.Photo { background: #fff; }

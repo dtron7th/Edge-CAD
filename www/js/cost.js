@@ -25,26 +25,30 @@
     // ================= the price of one thing =================
     var sectionOf = function (k) { var m = M[k]; return m.comp ? 'Computing' : m.mag ? 'Magnetism' : m.nuc ? 'Nuclear' : m.exo ? 'Exotic' : 'Electricity'; };
     X.SECTIONS = ['Materials', 'Electricity', 'Computing', 'Magnetism', 'Nuclear', 'Exotic', 'Hardware'];
-    var id = function (t) { return 'XC-' + t.toUpperCase(); };
+    // the real product for a thing: a checked one from cost-data.js, unless a placed part has settings that it does not fit
+    var realOf = function (key, p) { var r = D.PRODUCTS[key]; return r && (!p || !r.when || r.when(p)) ? r : null; };
     function fresh(key) { var v = live[key]; return v && Date.now() - v.at < KEEP ? v : null; }
     function matItem(k) {
         var m = MAT[k], key = 'mat:' + k, on = fresh(key);
-        return { key: key, id: id(k), name: m.name, section: 'Materials', mat: k, per: m.per, usd: on ? on.usd : m.usd, on: on, url: m.url, spec: (m.find.charAt(0).toUpperCase() + m.find.slice(1)).replace(/ \(use .*\)/, ''), ask: m.find + '. Give the price for one ' + (m.per === 'kg' ? 'kilogram' : 'cubic meter') };
+        return { key: key, real: realOf(key), name: m.name, section: 'Materials', mat: k, per: m.per, usd: on ? on.usd : m.usd, on: on, url: m.url, spec: (m.find.charAt(0).toUpperCase() + m.find.slice(1)).replace(/ \(use .*\)/, ''), ask: m.find + '. Give the price for one ' + (m.per === 'kg' ? 'kilogram' : 'cubic meter') };
     }
     function rawCost(k, m3) { var it = matItem(k), u = it.per === 'kg' ? m3 * MAT[k].kg3 : m3; return it.usd.map(function (v) { return v * u; }); }
     function partItem(kind, params) {
         var b = D.PARTS[kind] || {}, p = Object.assign({}, M[kind].params, params), spec = typeof b.spec === 'function' ? b.spec(p) : b.spec || M[kind].name, key = 'part:' + kind + ':' + spec, on = fresh(key), usd = null;
-        if (b.none) return { key: key, id: id(kind), name: M[kind].name, section: sectionOf(kind), kind: kind, usd: null, none: b.none, spec: b.none };
+        if (b.none) return { key: key, name: M[kind].name, section: sectionOf(kind), kind: kind, usd: null, none: b.none, spec: b.none };
         if (b.stock) { var c = b.stock(p, rawCost); usd = typeof c === 'number' ? [c, c * 0.5, c * 3] : c; if (p.material) { key += ':' + p.material; on = fresh(key); } }
         else { var x = b.x ? b.x(p) : 1; if (!isFinite(x) || x <= 0) x = 1; usd = b.usd.map(function (v) { return v * x; }); }
-        var ok = !b.when || b.when(p);
-        return { key: key, id: id(kind), name: M[kind].name, section: sectionOf(kind), kind: kind, usd: on ? on.usd : usd, on: on, rough: b.rough && !on, spec: spec.charAt(0).toUpperCase() + spec.slice(1), maker: ok ? b.maker : null, pn: ok ? b.pn : null, seller: ok ? b.seller : null, url: ok ? b.url : null, ask: b.rough ? null : spec + (p.material ? ' made of ' + p.material : '') + '. Give the price for one' };
+        return { key: key, real: realOf('part:' + kind, params && p), name: M[kind].name, section: sectionOf(kind), kind: kind, usd: on ? on.usd : usd, on: on, rough: b.rough && !on, spec: spec.charAt(0).toUpperCase() + spec.slice(1), url: b.url, ask: b.rough ? null : spec + (p.material ? ' made of ' + p.material : '') + '. Give the price for one' };
     }
-    function jointItem(k) { var j = D.JOINTS[k], key = 'joint:' + k, on = fresh(key); return { key: key, id: id('J-' + k), name: j.name, section: 'Hardware', joint: k, usd: on ? on.usd : j.usd, on: on, spec: j.spec.charAt(0).toUpperCase() + j.spec.slice(1), ask: j.spec + '. Give the price for one' }; }
+    function jointItem(k) { var j = D.JOINTS[k], key = 'joint:' + k, on = fresh(key); return { key: key, real: realOf(key), name: j.name, section: 'Hardware', joint: k, usd: on ? on.usd : j.usd, on: on, spec: j.spec.charAt(0).toUpperCase() + j.spec.slice(1), ask: j.spec + '. Give the price for one' }; }
     function wireItem(p) {
         var a = +p.area || 2.5, al = /^alumin/.test(p.material), key = 'wire:' + (al ? 'al' : 'cu') + ':' + a, on = fresh(key), v = D.wire(p);
-        return { key: key, id: id('wire-' + (al ? 'al' : 'cu') + '-' + a), name: (al ? 'Aluminum' : 'Copper') + ' wire, ' + a + ' mm\u00b2', section: 'Electricity', wire: true, usd: on ? on.usd : [v, v * 0.6, v * 1.8], on: on, spec: 'Insulated ' + (al ? 'aluminum' : 'copper') + ' building wire, ' + a + ' mm\u00b2', ask: 'insulated ' + (al ? 'aluminum' : 'copper') + ' building wire with a ' + a + ' mm2 conductor (nearest AWG size). Give the price for one meter' };
+        return { key: key, real: realOf(key), name: (al ? 'Aluminum' : 'Copper') + ' wire, ' + a + ' mm\u00b2', section: 'Electricity', wire: true, usd: on ? on.usd : [v, v * 0.6, v * 1.8], on: on, spec: 'Insulated ' + (al ? 'aluminum' : 'copper') + ' building wire, ' + a + ' mm\u00b2', ask: 'insulated ' + (al ? 'aluminum' : 'copper') + ' building wire with a ' + a + ' mm2 conductor (nearest AWG size). Give the price for one meter' };
     }
+
+    X.product = function (i) { // the product to show for a thing: found online with a part number, else the checked one, else what was found
+        var o = i.on && i.on.offers[0]; return o && (o.pn || !i.real) ? o : i.real || null;
+    };
 
     // ================= the drawing =================
     var SHAPES = { line: 1, pline: 1, circle: 1, arc: 1, ellipse: 1, spline: 1, hatch: 1 };
@@ -84,6 +88,7 @@
             var key = r && keys[r.n - 1]; if (!key) return;
             var offers = (Array.isArray(r.offers) ? r.offers : []).map(function (o) { return { name: txt(o && o.name, 120), maker: txt(o && o.maker, 50), pn: txt(o && o.part_number, 50), usd: num(o && o.price), seller: txt(o && o.seller, 50), url: o && /^https?:\/\//.test(o.url || '') && seen[host(o.url)] ? String(o.url).slice(0, 500) : '' }; }).filter(function (o) { return o.name && o.usd && o.url; }).slice(0, 5);
             var t = num(r.typical), lo = num(r.low), hi = num(r.high); if (!t || !offers.length) return;
+            offers.sort(function (a, b) { return !a.pn - !b.pn; }); // the ones with a part number first
             lo = Math.min(lo || t, t); hi = Math.max(hi || t, t); out[key] = { at: Date.now(), usd: [t, lo, hi], offers: offers };
         });
         return out;
@@ -96,7 +101,7 @@
             var part = items.slice(i, i + MAX); if (tell) tell(i, items.length);
             try {
                 var r = await ai.lookup('This is an automatic price check from the Cost panel. Search the web for current US retail prices, in US dollars, of these things:\n' + part.map(function (x, k) { return (k + 1) + '. ' + x.ask + '.'; }).join('\n') +
-                    '\n\nUse at most one web_search for each. Do not open pages unless a price is missing. Do not change the drawing. Answer with only a JSON array and nothing else, one entry for each thing you found prices for:\n[{"n":1,"typical":12.5,"low":9,"high":20,"offers":[{"name":"exact product name","maker":"brand","part_number":"maker\'s part or model number, or empty","price":12.5,"seller":"shop","url":"page where you saw this price"}]}]\n"typical", "low" and "high" are for the unit asked for (convert if needed); "price" is what the shop asks for the product as sold. Give 2 to 4 offers. Copy names, part numbers, prices and links only from the search results. Leave a field empty, or leave the thing out, rather than guessing.', ctl.signal);
+                    '\n\nUse at most one web_search for each. Do not open pages unless a price is missing. Do not change the drawing. Answer with only a JSON array and nothing else, one entry for each thing you found prices for:\n[{"n":1,"typical":12.5,"low":9,"high":20,"offers":[{"name":"exact product name","maker":"brand","part_number":"maker\'s part or model number, or empty","price":12.5,"seller":"shop","url":"page where you saw this price"}]}]\n"typical", "low" and "high" are for the unit asked for (convert if needed); "price" is what the shop asks for the product as sold. Give 2 to 4 offers of real products that are on sale now, first the ones whose part or model number you saw. Copy names, part numbers, prices and links only from the search results. Leave a field empty, or leave the thing out, rather than guessing.', ctl.signal);
                 var got = X.read(r.text, r.urls, part.map(function (x) { return x.key; })); Object.keys(got).forEach(function (k) { live[k] = got[k]; found++; }); keep(); paint(); photos(got);
             } catch (e) { error = ctl.signal.aborted ? 'Stopped.' : e.message; }
         }
@@ -127,7 +132,7 @@
     function panel() {
         var top = body.parentNode ? body.parentNode.scrollTop : 0; body.innerHTML = '';
         body.appendChild(h('div', { class: 'Cost_Bar' }, [btn('Estimate cost', null, X.run, 'Primary'), btn('Market', 'market', function () { X.market(); })]));
-        if (!est) { body.appendChild(h('p', { class: 'Cost_Text', text: 'Adds up everything in this drawing: parts, wires, joints and shapes with a material. Market shows the price of every part and material.' })); return; }
+        if (!est) { body.appendChild(h('p', { class: 'Cost_Text', text: 'Adds up everything in this drawing: parts, wires, joints and shapes with a material. Market lists real products with their part numbers.' })); return; }
         est = X.estimate();
         var pro = A.ai && A.ai.state && A.ai.state() === 'pro', o = old(est.rows);
         body.appendChild(h('div', { class: 'Cost_Total' }, [h('small', { text: 'Estimated cost' }), h('b', { text: money(est.total[0]) }), h('span', { text: money(est.total[1]) + ' to ' + money(est.total[2]) })]));
@@ -170,9 +175,9 @@
             }), btn('Show them', null, function () { A.setSel(est.bare.filter(A.pickable)); })])]));
     }
     X.report = function () {
-        var q = function (v) { v = String(v == null ? '' : v); if (/^[=+\-@]/.test(v)) v = '\u2019' + v; return '"' + v.replace(/"/g, '""') + '"'; }, e = X.estimate(), out = [['Section', 'Item', 'Description', 'Part number or ID', 'Quantity', 'Typical total (USD)', 'Low (USD)', 'High (USD)', 'Price from', 'Link']];
-        e.rows.forEach(function (r) { var i = r.item, o = i.on && i.on.offers[0]; out.push([i.section, i.name, i.spec, (o && o.pn) || i.pn || i.id, r.show(r.qty), r.usd[0].toFixed(2), r.usd[1].toFixed(2), r.usd[2].toFixed(2), i.on ? 'Online, ' + new Date(i.on.at).toLocaleDateString() : i.rough ? 'Rough guess' : 'Built-in, ' + D.date, (o && o.url) || i.url || '']); });
-        out.push(['', 'Total', '', '', '', e.total[0].toFixed(2), e.total[1].toFixed(2), e.total[2].toFixed(2), '', '']);
+        var q = function (v) { v = String(v == null ? '' : v); if (/^[=+\-@]/.test(v)) v = '\u2019' + v; return '"' + v.replace(/"/g, '""') + '"'; }, e = X.estimate(), out = [['Section', 'Item', 'Description', 'Product', 'Part number', 'Quantity', 'Typical total (USD)', 'Low (USD)', 'High (USD)', 'Price from', 'Link']];
+        e.rows.forEach(function (r) { var i = r.item, o = X.product(i); out.push([i.section, i.name, i.spec, o ? ((o.maker || '') + ' ' + o.name).trim() : '', o ? o.pn : '', r.show(r.qty), r.usd[0].toFixed(2), r.usd[1].toFixed(2), r.usd[2].toFixed(2), i.on ? 'Online, ' + new Date(i.on.at).toLocaleDateString() : i.rough ? 'Rough guess' : 'Built-in, ' + D.date, (o && o.url) || i.url || '']); });
+        out.push(['', 'Total', '', '', '', '', e.total[0].toFixed(2), e.total[1].toFixed(2), e.total[2].toFixed(2), '', '']);
         if (e.bare.length) out.push(['', e.bare.length + ' shapes without a material are not counted']); out.push(['', 'Before tax, delivery and labor. An estimate, not a quote.']);
         A.files.exportFile(A.doc.name.replace(/\.\w+$/, '').replace(/[^\w -]+/g, '') + ' cost.csv', '\ufeff' + out.map(function (l) { return l.map(q).join(','); }).join('\r\n'), 'text/csv');
     };
@@ -208,21 +213,21 @@
         if (on === false || (on == null && win)) { if (win) { win.remove(); win = tb = null; if (watch) watch.disconnect(); watch = null; } return; }
         if (win) return;
         view.q = ''; view.sec = 'All'; say = '';
-        var q = h('input', { type: 'text', placeholder: 'Search parts and materials', 'aria-label': 'Search the market', autocomplete: 'off', spellcheck: 'false', value: view.q });
+        var q = h('input', { type: 'text', placeholder: 'Search products and part numbers', 'aria-label': 'Search the market', autocomplete: 'off', spellcheck: 'false', value: view.q });
         q.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Escape') { if (q.value) { q.value = view.q = ''; table(); } else X.market(false); } if (e.key === 'Enter') { var f = shown(); if (!f.length && view.q.trim()) find(); } });
         q.addEventListener('input', function () { view.q = q.value; table(); });
         var chips = h('div', { class: 'Market_Chips' }, ['All', 'In this drawing'].concat(X.SECTIONS).map(function (s) { return h('button', { class: 'Market_Chip' + (view.sec === s ? ' On' : ''), 'data-s': s, text: s, onclick: function () { view.sec = s; chips.querySelectorAll('button').forEach(function (b) { b.classList.toggle('On', b.dataset.s === s); }); win.querySelector('.Market_List').scrollTop = 0; table(); } }); }));
         tb = h('div', { class: 'Market_List' });
         win = h('section', { class: 'Market', role: 'dialog', 'aria-label': 'Market' }, [
             h('div', { class: 'Market_Head' }, [icon('market'), h('h2', { text: 'Market' }), h('div', { class: 'Market_Find' }, [icon('search'), q]), h('button', { class: 'Icon_Button', title: 'Close', 'aria-label': 'Close', onclick: function () { X.market(false); } }, [icon('close')])]), chips,
-            h('div', { class: 'Market_Say', role: 'status' }), h('div', { class: 'Market_Row Market_Top' }, ['', 'Name', 'Part number or ID', 'Cost', 'From', ''].map(function (t) { return h('span', { text: t }); })), tb]);
+            h('div', { class: 'Market_Say', role: 'status' }), h('div', { class: 'Market_Row Market_Top' }, ['', 'Product', 'Part number', 'Price', 'Sold by', ''].map(function (t) { return h('span', { text: t }); })), tb]);
         document.querySelector('.Body').appendChild(win); if (document.body.classList.contains('Narrow')) { A.settings.side = null; UI.layout(); }
         PIC.load().then(function (ok) { if (ok && win) table(); });
         place(); if (window.ResizeObserver) { watch = new ResizeObserver(place); watch.observe(document.querySelector('.Center')); } table();
     };
     function shown() {
         var q = view.q.trim().toLowerCase().split(/\s+/).filter(Boolean), here = view.sec === 'In this drawing' ? X.estimate() : null, list = here ? here.rows.concat(here.none).map(function (r) { return r.item; }) : catalog();
-        return list.filter(function (i) { if (!here && view.sec !== 'All' && i.section !== view.sec) return false; var t = [i.name, i.spec, i.id, i.pn, i.maker, i.section].concat(i.on ? i.on.offers.map(function (o) { return o.name + ' ' + o.pn; }) : []).join(' ').toLowerCase(); return q.every(function (w) { return t.indexOf(w) >= 0; }); });
+        return list.filter(function (i) { if (!here && view.sec !== 'All' && i.section !== view.sec) return false; var t = [i.name, i.spec, i.section].concat(i.real ? [i.real.name, i.real.pn, i.real.maker, i.real.seller] : []).concat(i.on ? i.on.offers.map(function (o) { return o.name + ' ' + o.pn; }) : []).join(' ').toLowerCase(); return q.every(function (w) { return t.indexOf(w) >= 0; }); });
     }
     var say = '', sayBad = false;
     async function look(items) {
@@ -247,24 +252,30 @@
     }
     var priceOf = function (i, v) { return i.mat ? unitPrice(MAT[i.mat], v) : i.wire ? (imp() ? money(v / 3.28084) + ' / ft' : money(v) + ' / m') : money(v); };
     function table() {
-        if (!win) return; var list = shown(), s = win.querySelector('.Market_Say'), top = tb.scrollTop, words = view.q.trim(), hit = words && fresh('q:' + words.toLowerCase()); s.innerHTML = ''; tb.innerHTML = '';
-        if (say === 'key') { s.appendChild(h('span', { text: 'Searching online is part of Xuan AI and needs your Pro key. The prices below are built-in.' })); s.appendChild(h('button', { class: 'AI_Link', text: 'Enter Pro key', onclick: function () { say = ''; X.market(false); UI.showAI(); } })); }
+        if (!win) return; var all = shown(), list = all.filter(X.product), miss = all.filter(function (i) { return !X.product(i) && i.ask; }), s = win.querySelector('.Market_Say'), top = tb.scrollTop, words = view.q.trim(), hit = words && fresh('q:' + words.toLowerCase()); s.innerHTML = ''; tb.innerHTML = '';
+        if (say === 'key') { s.appendChild(h('span', { text: 'Searching online is part of Xuan AI and needs your Pro key.' })); s.appendChild(h('button', { class: 'AI_Link', text: 'Enter Pro key', onclick: function () { say = ''; X.market(false); UI.showAI(); } })); }
         else if (say) { s.appendChild(h('span', { class: sayBad ? 'Bad' : '', text: say })); if (busy) s.appendChild(h('button', { class: 'AI_Link', text: 'Stop', onclick: X.stop })); }
-        else s.appendChild(h('span', { text: list.length + (list.length === 1 ? ' item' : ' items') + '. Built-in US prices are from ' + D.date + '; Search finds today\u2019s prices and real part numbers. XC numbers are Xuan CAD\u2019s own IDs. Photos are examples: tap one to see it bigger.' }));
+        else s.appendChild(h('span', { text: list.length + (list.length === 1 ? ' real product' : ' real products') + ', with the shop\u2019s own part or model number. US prices from the day shown; Search finds today\u2019s. Photos are examples: tap one to see it bigger.' }));
         if (words) { tb.appendChild(h('div', { class: 'Market_Web' }, [h('span', { text: 'Search all shops for \u201c' + words + '\u201d' }), h('button', { class: 'Button', text: hit ? 'Search again' : 'Search online', disabled: busy ? true : null, onclick: find })])); if (hit) offers({ on: hit }); }
         list.forEach(function (i) {
             var pic = picture(i.kind ? A.elecSvg(i.kind, 40) : window.ICONS[i.mat ? 'cube' : i.wire ? 'elwire' : { hinge: 'jhinge', motor: 'jmotor', spring: 'jspring', slider: 'jslider', rope: 'jrope', fixate: 'jfixate', glue: 'jglue' }[i.joint]] || '', i.name, (i.on ? i.on.offers.map(shot) : []).concat(PIC.example(i)));
             var acts = [i.ask ? h('button', { class: 'Icon_Button Small', title: i.on ? 'Search online again' : 'Search online', 'aria-label': 'Search online for ' + i.name, disabled: busy ? true : null, onclick: function () { look([i]); } }, [icon('search')]) : null,
                 i.kind ? h('button', { class: 'Icon_Button Small', title: 'Place in the drawing', 'aria-label': 'Place ' + i.name, onclick: function () { X.market(false); A.run('ELECPLACE', i.kind); } }, [icon('plus')]) : null];
-            var o = i.on && i.on.offers[0], pn = (o && o.pn) || i.pn;
-            tb.appendChild(h('div', { class: 'Market_Row' }, [pic, h('span', { class: 'Market_Name' }, [h('b', { text: i.name }), h('small', { text: i.spec })]),
-                h('span', { class: 'Market_Id' }, [h('b', { text: pn || i.id }), h('small', { text: pn ? ((o && o.pn ? o.maker : i.maker) || '') + ' \u00b7 ' + i.id : 'Xuan CAD ID' })]),
-                h('span', { class: 'Market_Cost' }, i.usd ? [h('b', { text: priceOf(i, i.usd[0]) }), h('small', { text: priceOf(i, i.usd[1]).replace(/ \/ .*/, '') + ' to ' + priceOf(i, i.usd[2]).replace(/ \/ .*/, '') })] : [h('small', { text: 'Not for sale' })]),
-                h('span', { class: 'Market_From' }, i.on ? [h('button', { class: 'AI_Link', text: i.on.offers.length + (i.on.offers.length > 1 ? ' offers' : ' offer'), onclick: function () { view.open[i.key] = !view.open[i.key]; table(); } }), h('small', { class: 'Live', text: 'online, ' + new Date(i.on.at).toLocaleDateString() })] : i.none ? [] : i.url ? [link(i.url, i.seller), h('small', { text: 'checked ' + D.date })] : [h('small', { text: i.rough ? 'rough guess' : 'typical price' })]),
+            var o = X.product(i), web = i.on && o === i.on.offers[0], cost = money(o.usd);
+            tb.appendChild(h('div', { class: 'Market_Row' }, [pic, h('span', { class: 'Market_Name' }, [h('b', { text: (o.maker && o.name.toLowerCase().indexOf(o.maker.toLowerCase()) < 0 ? o.maker + ' ' : '') + o.name }), h('small', { text: i.name })]),
+                h('span', { class: 'Market_Id' }, [h('b', { text: o.pn || '\u2014' }), h('small', { text: o.pn ? o.maker || o.seller : 'No part number listed' })]),
+                h('span', { class: 'Market_Cost' }, [h('b', { text: cost }), h('small', { text: web ? 'as sold' : o.per })]),
+                h('span', { class: 'Market_From' }, [link(o.url, o.seller || null), web ? h('small', { class: 'Live', text: 'online, ' + new Date(i.on.at).toLocaleDateString() }) : h('small', { text: 'seen ' + o.seen }), i.on && i.on.offers.length > 1 ? h('button', { class: 'AI_Link', text: view.open[i.key] ? 'Hide offers' : i.on.offers.length + ' offers', onclick: function () { view.open[i.key] = !view.open[i.key]; table(); } }) : null]),
                 h('span', { class: 'Market_Acts' }, acts)]));
             if (i.on && view.open[i.key]) offers(i);
         });
-        if (!list.length && !hit) tb.appendChild(h('p', { class: 'Cost_Text', text: view.sec === 'In this drawing' && !words ? 'Nothing in this drawing has a price yet.' : 'Nothing here matches.' }));
+        if (miss.length) { // things without a checked product: no row and no made-up number, only a way to find one
+            var some = miss.slice(0, AUTO);
+            tb.appendChild(h('div', { class: 'Market_Miss' }, [h('b', { text: miss.length + (miss.length === 1 ? ' thing has' : ' things have') + ' no product yet' }), h('small', { text: 'Tap one to find a real product for it online.' }),
+                h('div', { class: 'Market_Miss_List' }, miss.map(function (i) { return h('button', { class: 'Market_Chip', text: i.name, disabled: busy ? true : null, onclick: function () { look([i]); } }); })),
+                miss.length > 1 ? h('button', { class: 'Button', text: 'Find ' + (some.length < miss.length ? 'the first ' + some.length : 'all ' + some.length), disabled: busy ? true : null, onclick: function () { look(some); } }) : null]));
+        }
+        if (!list.length && !hit && !miss.length) tb.appendChild(h('p', { class: 'Cost_Text', text: view.sec === 'In this drawing' && !words ? 'Nothing in this drawing has a price yet.' : 'Nothing here matches.' }));
         tb.scrollTop = top;
     }
     function offers(i) {
