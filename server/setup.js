@@ -4,7 +4,7 @@ const { spawnSync } = require('child_process');
 const fs = require('fs'), path = require('path'), readline = require('readline/promises');
 const HERE = __dirname, FUNCS = path.join(HERE, 'functions'), CONFIG = path.join(HERE, '..', 'www', 'js', 'ai-config.js'), RC = path.join(HERE, '.firebaserc');
 const SITE = path.join(HERE, '..', '..', 'DaryleCoin', 'xuan-cad-config.js'); // the website, if its folder is beside this one
-const REGION = 'us-central1';
+const REGION = 'us-central1', PRODUCTS = Object.values(require('./functions/products'));
 
 const quote = (a) => /^[\w@:.,\/=-]+$/.test(a) ? a : '"' + a + '"';
 function run(cmd, args, { cwd = HERE, read = false, ok = false, input } = {}) {
@@ -22,14 +22,18 @@ async function stripe(sk, method, route, body) {
     if (!r.ok) throw new Error('Stripe said: ' + (d.error ? d.error.message : r.status));
     return d;
 }
-// the $30 a month price, the messages Stripe sends to the server, and the page where people manage their plan
+// the monthly price of every app in functions/products.js; the ones that are already there stay as they are
+async function prices(sk) {
+    for (const p of PRODUCTS) {
+        if ((await stripe(sk, 'GET', '/prices', { lookup_keys: [p.price], active: true })).data.length) { console.log('The ' + p.name + ' price is already there.'); continue; }
+        await stripe(sk, 'POST', '/prices', { currency: 'usd', unit_amount: p.cents, recurring: { interval: 'month' }, lookup_key: p.price, product_data: { name: p.name } });
+        console.log('Made ' + p.name + ': $' + (p.cents / 100).toFixed(2) + ' a month.');
+    }
+}
+// the prices, the messages Stripe sends to the server, and the page where people manage their plan
 async function setUpStripe(sk, hook, hookSecret, saveHookSecret) {
     const EVENTS = ['checkout.session.completed', 'customer.subscription.created', 'customer.subscription.updated', 'customer.subscription.deleted', 'customer.subscription.paused', 'customer.subscription.resumed'];
-    if ((await stripe(sk, 'GET', '/prices', { lookup_keys: ['xuan_cad_pro_monthly'], active: true })).data.length) console.log('The Xuan CAD Pro price is already there.');
-    else {
-        await stripe(sk, 'POST', '/prices', { currency: 'usd', unit_amount: 3000, recurring: { interval: 'month' }, lookup_key: 'xuan_cad_pro_monthly', product_data: { name: 'Xuan CAD Pro' } });
-        console.log('Made Xuan CAD Pro: $30.00 a month.');
-    }
+    await prices(sk);
     // Stripe shows a webhook's secret only once, when it is made. The mode is kept beside it so a test one is never used live.
     const mode = /_live_/.test(sk) ? 'live' : 'test', mark = path.join(HERE, '.stripe-mode');
     const mine = (await stripe(sk, 'GET', '/webhook_endpoints', { limit: 100 })).data.filter((w) => w.url === hook);
@@ -65,6 +69,7 @@ async function claudeKey(P) { // '' when there is none; otherwise the saved key,
     if (!key) return { saved: false };
     try { const t = await fetch('https://api.anthropic.com/v1/models?limit=1', { headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' } }); return { saved: true, refused: t.status === 401 || t.status === 403 }; } catch (e) { return { saved: true, refused: false }; }
 }
+const savedSecret = (name, P) => { const r = fb(['functions:secrets:access', name, ...P], { read: true, ok: true }); const m = /\b(?:sk|rk|whsec)_\w+/.exec(r.status === 0 ? r.stdout : ''); return m ? m[0] : ''; };
 const step = (n, t) => console.log('\n[' + n + '/8] ' + t);
 
 (async () => {
@@ -75,12 +80,16 @@ const step = (n, t) => console.log('\n[' + n + '/8] ' + t);
         let id = ''; try { id = JSON.parse(fs.readFileSync(RC, 'utf8')).projects.default || ''; } catch (e) { /* not set up */ }
         if (!id) throw new Error('Run "Set Up Xuan AI.bat" first.');
         const P = ['--project', id], server = 'https://' + REGION + '-' + id + '.cloudfunctions.net/xuanai';
-        console.log('[1/3] Checking your Claude key');
+        console.log('[1/4] Checking your Claude key');
         const k = await claudeKey(P);
         if (!k.saved || k.refused) throw new Error((k.saved ? 'Claude refused the saved key.' : 'No Claude key is saved, or you need to sign in to Google again.') + ' Run "Set Up Xuan AI.bat" and paste your key at step 4.');
-        console.log('It works.\n\n[2/3] Sending the newest server to Firebase (this takes a few minutes)');
+        console.log('It works.\n\n[2/4] Checking the Pro prices in Stripe');
+        const sk = savedSecret('STRIPE_SECRET_KEY', P);
+        if (!sk) throw new Error('No Stripe key is saved. Run "Set Up Xuan AI.bat".');
+        await prices(sk);
+        console.log('Stripe is in ' + (/_live_/.test(sk) ? 'LIVE' : 'TEST') + ' mode.\n\n[3/4] Sending the newest server to Firebase (this takes a few minutes)');
         send(P);
-        console.log('\n[3/3] Checking the server');
+        console.log('\n[4/4] Checking the server');
         if (!await answers(server)) throw new Error('The server did not answer at ' + server + '. Wait a few minutes and run this again.');
         console.log('\nDone. The server is up to date and checks Pro keys.');
         return;
@@ -119,7 +128,7 @@ const step = (n, t) => console.log('\n[' + n + '/8] ' + t);
 
     step(5, 'Xuan CAD Pro payments (Stripe)');
     const server = 'https://' + REGION + '-' + id + '.cloudfunctions.net/xuanai';
-    const secret = (name) => { const r = fb(['functions:secrets:access', name, ...P], { read: true, ok: true }); const m = /\b(?:sk|rk|whsec)_\w+/.exec(r.status === 0 ? r.stdout : ''); return m ? m[0] : ''; };
+    const secret = (name) => savedSecret(name, P);
     let sk = secret('STRIPE_SECRET_KEY');
     if (sk) console.log('A ' + (/_live_/.test(sk) ? 'LIVE' : 'TEST') + ' Stripe key is saved.');
     if (!sk || /^y/i.test(await ask('Change the Stripe key? (y/N) '))) {

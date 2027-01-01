@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const { SYSTEM } = require('./prompt');
 const { clientTools, serverTools } = require('./tools');
 const EARTH = require('./earth');
+const PRODUCTS = require('./products');
 const { createBilling } = require('./billing');
 const { createKeys } = require('./keys');
 const { isSozin, sozinAccount } = require('./accounts');
@@ -48,9 +49,10 @@ class Fail extends Error {
 function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecret = () => '', env, log, now = Date.now, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
     const usd = (k, d) => { const v = parseFloat(env[k]); return v >= 0 ? v : d; };
     const LIMIT = { hour: usd('HOURLY_USD', 0.75), week: usd('WEEKLY_USD', 4) }, TOTAL = usd('DAILY_TOTAL_USD', 50);
-    const billing = createBilling({ db, fetch, stripeKey, hookSecret, now, Fail, log }), keys = createKeys({ db });
+    // what belongs to one app: its plans, its keys and its usage
+    const SHOP = {}; Object.values(PRODUCTS).forEach((product) => { SHOP[product.id] = { product, billing: createBilling({ db, fetch, stripeKey, hookSecret, now, Fail, log, product }), keys: createKeys({ db, product }) }; });
     const dayRef = () => db.collection('edgeTotals').doc(new Date(now()).toISOString().slice(0, 10));
-    const useRef = (user) => db.collection('edgeUsage').doc(user.email ? usageId(user.email) : user.uid); // Sozin-X accounts have no email
+    const useRef = (user) => db.collection(user.shop.product.usage).doc(user.email ? usageId(user.email) : user.uid); // Sozin-X accounts have no email
 
     function fresh(d) { // windows whose time is up start again from zero
         const t = now(), o = { hourUsd: 0, hourReset: 0, weekUsd: 0, weekReset: 0, busyUntil: 0, busyId: '', ...(d || {}) };
@@ -66,9 +68,9 @@ function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecr
         await db.runTransaction(async (tx) => {
             const [u, t] = await Promise.all([tx.get(useRef(user)), tx.get(dayRef())]);
             const o = fresh(u.data());
-            if (((t.data() || {}).usd || 0) >= TOTAL) throw new Fail(429, 'paused', 'Xuan AI has reached its limit for today. It opens again tomorrow.');
-            if (o.hourUsd >= LIMIT.hour || o.weekUsd >= LIMIT.week) throw new Fail(429, 'limit', 'You have used up your Xuan AI usage for now.', { usage: shown(o) });
-            if (o.busyUntil > now()) throw new Fail(409, 'busy', 'Xuan AI is still working on your last message.');
+            if (((t.data() || {}).usd || 0) >= TOTAL) throw new Fail(429, 'paused', user.shop.product.ai + ' has reached its limit for today. It opens again tomorrow.');
+            if (o.hourUsd >= LIMIT.hour || o.weekUsd >= LIMIT.week) throw new Fail(429, 'limit', 'You have used up your AI usage for now.', { usage: shown(o) });
+            if (o.busyUntil > now()) throw new Fail(409, 'busy', user.shop.product.ai + ' is still working on your last message.');
             if (!o.hourReset) o.hourReset = now() + WINDOW.hour;
             if (!o.weekReset) o.weekReset = now() + WINDOW.week;
             o.busyUntil = now() + LOCK_MS; o.busyId = id;
@@ -94,7 +96,7 @@ function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecr
 
     async function signedIn(req) {
         const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
-        if (!m) throw new Fail(401, 'signin', 'Sign in to use Xuan AI.');
+        if (!m) throw new Fail(401, 'signin', 'Sign in to use the AI.');
         if (isSozin(m[1])) {
             let u;
             try { u = await sozinAccount(fetch, m[1]); } catch (e) { log.error('Sozin-X login', e.message); throw new Fail(503, 'accounts', 'Your Sozin-X login could not be checked just now. Try again in a minute.'); }
@@ -103,15 +105,19 @@ function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecr
         }
         let t;
         try { t = await auth.verifyIdToken(m[1]); } catch (e) { throw new Fail(401, 'signin', 'Please sign in again.'); }
-        if (!t.email) throw new Fail(401, 'signin', 'Sign in with an email address to use Xuan AI.');
+        if (!t.email) throw new Fail(401, 'signin', 'Sign in with an email address to use the AI.');
         return t;
     }
+    // which app is this about? The apps and pages say so; copies from before Open Earth Pro do not, and mean Xuan CAD
+    const asked = (req) => { const a = (req.body && req.body.app) || (req.query && req.query.app); return a === 'earth' ? 'earth' : a ? 'cad' : ''; };
+    const member = async (req) => Object.assign(await signedIn(req), { shop: SHOP[asked(req) || 'cad'] });
     async function person(req) { // the app sends a Pro key; the website a sign-in
         const m = /^Key (.+)$/.exec(req.headers.authorization || '');
-        if (!m) return signedIn(req);
-        const u = await keys.find(m[1]);
-        if (!u) throw new Fail(401, 'key', 'That Pro key is not right. Copy it again from your Xuan CAD page.');
-        return u;
+        if (!m) return member(req);
+        const app = asked(req), shop = SHOP[app || (/^\s*EARTH/i.test(m[1]) ? 'earth' : 'cad')], u = await shop.keys.find(m[1]);
+        if (u) return { ...u, shop };
+        const other = Object.values(SHOP).find((s) => s !== shop && new RegExp('^\\s*' + s.product.prefix, 'i').test(m[1]));
+        throw new Fail(401, 'key', other ? 'This is a key for ' + other.product.app + '. ' + shop.product.app + ' needs its own key, from ' + shop.product.name + '.' : 'That Pro key is not right. Copy it again from your ' + shop.product.app + ' page.');
     }
     const verified = (t) => { if (!t.email_verified) throw new Fail(403, 'verify', 'Confirm your email address first: open the link we sent you.'); return t; };
 
@@ -163,8 +169,8 @@ function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecr
             if (r.status === 400 && body.container && /container/i.test(msg)) { delete body.container; continue; } // it expired
             if ((r.status === 429 || r.status >= 500) && tries < 2) { await wait(1500 * (tries + 1)); continue; }
             log.error('Claude API', r.status, msg);
-            if (r.status === 401 || r.status === 403) throw new Fail(503, 'setup', 'Xuan AI is not set up correctly yet (its Claude key was refused).');
-            if (r.status === 400 && /credit|billing/i.test(msg)) throw new Fail(503, 'setup', 'Xuan AI is paused: its Claude account needs credit.');
+            if (r.status === 401 || r.status === 403) throw new Fail(503, 'setup', 'The AI is not set up correctly yet (its Claude key was refused).');
+            if (r.status === 400 && /credit|billing/i.test(msg)) throw new Fail(503, 'setup', 'The AI is paused: its Claude account needs credit.');
             if (r.status === 400) throw new Fail(422, 'history', 'Claude could not read this chat.');
             if (r.status === 413) throw new Fail(413, 'long', 'This chat is too long. Start a new chat.');
             throw new Fail(503, 'overloaded', 'Claude is busy right now. Try again in a minute.');
@@ -172,9 +178,10 @@ function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecr
     }
 
     async function chat(req, res) {
-        const user = verified(await person(req)), plan = await billing.read(user.uid);
-        if (!billing.isPro(plan)) throw new Fail(402, 'pro', plan && ['past_due', 'unpaid'].includes(plan.status) ? 'Your last Xuan CAD Pro payment did not go through.' : 'Xuan AI is part of Xuan CAD Pro.', { plan: billing.shown(plan) });
-        const ask = readChat(req.body), id = await begin(user);
+        const user = verified(await person(req)), { billing, product } = user.shop, plan = await billing.read(user.uid);
+        if (!billing.isPro(plan)) throw new Fail(402, 'pro', plan && ['past_due', 'unpaid'].includes(plan.status) ? 'Your last ' + product.name + ' payment did not go through.' : product.ai + ' is part of ' + product.name + '.', { plan: billing.shown(plan) });
+        const ask = readChat(req.body); ask.app = product.id; // the plan decides, so one app's key never opens the other's AI
+        const id = await begin(user);
         const stop = new AbortController(), usage = {}; let outChars = 0, finalOut = false, spent = 0, started = false, gone = false;
         res.on('close', () => { gone = true; stop.abort(); });
         const send = (event, data) => { if (!gone) res.write('event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n'); };
@@ -228,27 +235,32 @@ function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecr
         try {
             const path = req.method + ' ' + (req.path || '/').replace(/^\/xuanai(?=\/|$)/, '').replace(/\/+$/, '');
             if (path === 'POST /chat') await chat(req, res);
-            else if (path === 'GET /usage') { const u = await person(req); res.json({ usage: shown(fresh((await useRef(u).get()).data())), plan: billing.shown(await billing.read(u.uid)), apps: ['cad', 'earth'] }); }
-            else if (path === 'POST /subscribe') res.json({ url: await billing.subscribe(verified(await signedIn(req)), site(origin)) });
-            else if (path === 'POST /portal') res.json({ url: await billing.portal(await signedIn(req), site(origin)) });
-            else if (path === 'POST /sync') { const u = await person(req); res.json({ plan: billing.shown(await billing.sync(u.uid)) }); }
+            else if (path === 'GET /usage') { const u = await person(req); res.json({ usage: shown(fresh((await useRef(u).get()).data())), plan: u.shop.billing.shown(await u.shop.billing.read(u.uid)), apps: ['cad', 'earth'], sold: Object.keys(PRODUCTS) }); }
+            else if (path === 'POST /subscribe') { const u = verified(await member(req)); res.json({ url: await u.shop.billing.subscribe(u, site(origin)) }); }
+            else if (path === 'POST /portal') { const u = await member(req); res.json({ url: await u.shop.billing.portal(u, site(origin)) }); }
+            else if (path === 'POST /sync') { const u = await person(req); res.json({ plan: u.shop.billing.shown(await u.shop.billing.sync(u.uid)) }); }
             else if (path === 'POST /key') { // the website's side panel shows this
-                const u = verified(await signedIn(req));
-                if (!billing.isPro(await billing.read(u.uid))) throw new Fail(402, 'pro', 'A Pro key comes with Xuan CAD Pro.');
+                const u = verified(await member(req)), { billing, keys, product } = u.shop;
+                if (!billing.isPro(await billing.read(u.uid))) throw new Fail(402, 'pro', 'A Pro key comes with ' + product.name + '.');
                 res.json({ key: await keys.get(u, !!(req.body && req.body.fresh)) });
             }
-            else if (path === 'POST /stripe') { await billing.hook(req.rawBody, req.headers['stripe-signature']); res.json({ received: true }); }
+            else if (path === 'POST /stripe') { for (const s of Object.values(SHOP)) await s.billing.hook(req.rawBody, req.headers['stripe-signature']); res.json({ received: true }); }
             else if (path === 'POST /report') {
                 const u = verified(await person(req)), b = req.body || {};
-                await db.collection('edgeReports').add({ uid: u.uid, at: new Date(now()).toISOString(), reason: String(b.reason || '').slice(0, 1000), answer: String(b.answer || '').slice(0, 8000) });
+                await db.collection('edgeReports').add({ uid: u.uid, app: u.shop.product.id, at: new Date(now()).toISOString(), reason: String(b.reason || '').slice(0, 1000), answer: String(b.answer || '').slice(0, 8000) });
                 res.json({ ok: true });
             }
-            else if (path === 'POST /delete') { const u = await signedIn(req); await billing.close(u.uid); await keys.drop(u.uid); if (!u.sozin) await auth.deleteUser(u.uid); res.json({ ok: true }); }
+            else if (path === 'POST /delete') { // a Sozin-X account loses only the data of the app it asked about; an account made by Firebase goes as a whole, with every plan
+                const u = await member(req), all = u.sozin ? [u.shop] : Object.values(SHOP);
+                for (const s of all) { await s.billing.close(u.uid); await s.keys.drop(u.uid); }
+                if (!u.sozin) await auth.deleteUser(u.uid);
+                res.json({ ok: true });
+            }
             else throw new Fail(404, 'missing', 'Not found.');
         } catch (e) {
             if (!(e instanceof Fail)) log.error(e);
             if (res.headersSent) { res.end(); return; }
-            const f = e instanceof Fail ? e : new Fail(500, 'server', 'Xuan AI had a problem. Try again.');
+            const f = e instanceof Fail ? e : new Fail(500, 'server', 'The AI had a problem. Try again.');
             res.status(f.status).json({ error: { code: f.code, message: f.message, ...(f.extra || {}) } });
         }
     };

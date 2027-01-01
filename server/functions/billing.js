@@ -1,7 +1,7 @@
-// Xuan CAD Pro: the monthly subscription, sold on sozin-x.com through Stripe. Card details only ever go to Stripe.
+// The monthly subscriptions (products.js): Xuan CAD Pro and Open Earth Pro, sold on sozin-x.com through Stripe. Card details only ever go to Stripe.
 // Stripe is asked for the truth every time something changes, so late, repeated or out-of-order messages do no harm.
 const crypto = require('crypto');
-const PRICE = 'xuan_cad_pro_monthly'; // the price's lookup key in Stripe ("Set Up Xuan AI.bat" makes it: $30 a month)
+// product.price is the price's lookup key in Stripe. setup.js makes the prices: $30 a month each
 const VERSION = '2025-03-31.basil';
 const GOOD = ['active', 'trialing'];
 
@@ -13,8 +13,8 @@ function signed(raw, header, secret, now) { // is this message really from Strip
     return parts.some((p) => { if (p[0] !== 'v1') return false; const got = Buffer.from(p[1] || '', 'hex'); return got.length === want.length && crypto.timingSafeEqual(got, want); });
 }
 
-function createBilling({ db, fetch, stripeKey, hookSecret, now, Fail, log }) {
-    const ref = (uid) => db.collection('edgePlans').doc(uid);
+function createBilling({ db, fetch, stripeKey, hookSecret, now, Fail, log, product }) {
+    const ref = (uid) => db.collection(product.plans).doc(uid);
     const live = () => /_live_/.test(stripeKey()); // plans bought with test cards stop counting once a live key is in use
     let price = null;
 
@@ -50,29 +50,29 @@ function createBilling({ db, fetch, stripeKey, hookSecret, now, Fail, log }) {
 
     async function subscribe(user, site, gone) {
         // test cards are for trying it out on your own computer: on the public site they would give Pro away
-        if (!live() && !/^https?:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(site)) throw new Fail(503, 'soon', 'Xuan CAD Pro opens soon.');
+        if (!live() && !/^https?:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(site)) throw new Fail(503, 'soon', product.name + ' opens soon.');
         try {
             let p = gone ? null : await read(user.uid);
             if (p) p = await update(user.uid);
-            if (isPro(p)) throw new Fail(409, 'already', 'You already have Xuan CAD Pro.');
+            if (isPro(p)) throw new Fail(409, 'already', 'You already have ' + product.name + '.');
             if (p && ['past_due', 'unpaid'].includes(p.status)) return portal(user, site); // fix the card on the plan they have, not a second plan
             if (!p) {
-                const c = await stripe('POST', '/customers', { email: user.email || undefined, name: user.name || undefined, metadata: { uid: user.uid } }, 'customer-' + user.uid + (gone || ''));
+                const c = await stripe('POST', '/customers', { email: user.email || undefined, name: user.name || undefined, metadata: { uid: user.uid, product: product.id } }, 'customer-' + (product.id === 'cad' ? '' : product.id + '-') + user.uid + (gone || ''));
                 p = { customer: c.id, live: live(), status: 'none', subscription: '', until: 0, ending: false };
                 await ref(user.uid).set(p);
             }
-            const back = site + '/xuan-cad.html';
+            const back = site + product.page;
             const open = (await stripe('GET', '/checkout/sessions', { customer: p.customer, status: 'open', limit: 10 })).data.find((s) => String(s.success_url).startsWith(back));
             if (open) return open.url; // the same checkout in two tabs, never two subscriptions
             if (!price) {
-                const found = (await stripe('GET', '/prices', { lookup_keys: { 0: PRICE }, active: true, limit: 1 })).data[0];
-                if (!found) throw new Error('no active price with lookup key ' + PRICE);
+                const found = (await stripe('GET', '/prices', { lookup_keys: { 0: product.price }, active: true, limit: 1 })).data[0];
+                if (!found) throw new Error('no active price with lookup key ' + product.price);
                 price = found.id;
             }
             return (await stripe('POST', '/checkout/sessions', {
                 mode: 'subscription', customer: p.customer, client_reference_id: user.uid,
                 line_items: { 0: { price, quantity: 1 } }, allow_promotion_codes: true, payment_method_collection: 'if_required',
-                subscription_data: { metadata: { uid: user.uid } },
+                subscription_data: { metadata: { uid: user.uid, product: product.id } },
                 success_url: back + '?pro=done', cancel_url: back + '?pro=back'
             })).url;
         } catch (e) {
@@ -87,7 +87,7 @@ function createBilling({ db, fetch, stripeKey, hookSecret, now, Fail, log }) {
         try {
             // a page made by the setup script is not Stripe's "default" one, so name it
             const pages = (await stripe('GET', '/billing_portal/configurations', { active: true, limit: 100 })).data, page = pages.find((c) => c.is_default) || pages[0];
-            return (await stripe('POST', '/billing_portal/sessions', { customer: p.customer, configuration: page && page.id, return_url: site + '/xuan-cad.html?pro=back' })).url;
+            return (await stripe('POST', '/billing_portal/sessions', { customer: p.customer, configuration: page && page.id, return_url: site + product.page + '?pro=back' })).url;
         } catch (e) { return down(e); }
     }
     async function sync(uid) { try { return await update(uid); } catch (e) { return down(e); } }
@@ -96,7 +96,7 @@ function createBilling({ db, fetch, stripeKey, hookSecret, now, Fail, log }) {
         if (!signed(raw, header, hookSecret(), now())) throw new Fail(400, 'signature', 'Not from Stripe.');
         const ev = JSON.parse(raw), o = ev.data.object;
         if (!/^(checkout\.session\.completed|customer\.subscription\.)/.test(ev.type) || ev.livemode !== live()) return;
-        const uid = (o.metadata && o.metadata.uid) || o.client_reference_id;
+        const uid = (o.metadata && o.metadata.uid) || o.client_reference_id; // every product gets to see the message; only the one whose customer it is acts
         if (uid) { const p = await read(uid); if (p && p.customer === o.customer) await update(uid); }
     }
     async function close(uid) { // the account is being deleted: stop charging first
@@ -111,4 +111,4 @@ function createBilling({ db, fetch, stripeKey, hookSecret, now, Fail, log }) {
     }
     return { read, isPro, shown, subscribe, portal, sync, hook, close };
 }
-module.exports = { createBilling, signed, PRICE };
+module.exports = { createBilling, signed };

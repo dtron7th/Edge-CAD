@@ -203,7 +203,7 @@ test('a Sozin-X login buys Pro, gets a key and uses Xuan AI, without an email', 
 });
 
 test('Open Earth gets its own instructions and tools, Xuan CAD keeps its own', async () => {
-    const EARTH = require('./earth'), caps = CLIENT.concat(EARTH.CLIENT).map((t) => t.name), s = setup();
+    const EARTH = require('./earth'), caps = CLIENT.concat(EARTH.CLIENT).map((t) => t.name), s = setup(); s.db.data['earthPlans/u1'] = s.db.data['edgePlans/u1'];
     const r = await s.call('POST', '/chat', { ...hi, caps, app: 'earth' }); assert.match(r.out, /"app":"earth"/);
     const q = s.sent[0].body; assert.match(q.system[0].text, /^You are the AI in Open Earth/); assert.deepEqual(q.tools.slice(3).map((t) => t.name), EARTH.CLIENT.map((t) => t.name));
     await s.call('POST', '/chat', { ...hi, caps, app: 'other' });
@@ -211,7 +211,27 @@ test('Open Earth gets its own instructions and tools, Xuan CAD keeps its own', a
     assert.deepEqual((await s.call('GET', '/usage')).body.apps, ['cad', 'earth']);
 });
 test('the Open Earth context does not decide which model answers', async () => {
-    const s = setup(), ask = (t) => s.call('POST', '/chat', { app: 'earth', messages: [{ role: 'user', content: [{ type: 'text', text: '<open_earth_context>{"note":"price analysis"}</open_earth_context>' }, { type: 'text', text: t }] }] });
+    const s = setup(); s.db.data['earthPlans/u1'] = s.db.data['edgePlans/u1'];
+    const ask = (t) => s.call('POST', '/chat', { app: 'earth', messages: [{ role: 'user', content: [{ type: 'text', text: '<open_earth_context>{"note":"price analysis"}</open_earth_context>' }, { type: 'text', text: t }] }] });
     await ask('build a red barn'); assert.equal(s.sent[0].body.model, 'claude-sonnet-5-6');
     await ask('estimate the cost of a red barn'); assert.equal(s.sent[1].body.model, 'claude-opus-5-6');
+});
+
+test('Open Earth Pro and Xuan CAD Pro are bought, used and cancelled apart from each other', async () => {
+    const st = fakeStripe(), s = setup({ plan: false, stripe: st.fetch }), E = { app: 'earth' };
+    await s.call('POST', '/subscribe', {}); await s.call('POST', '/subscribe', E); const [cad, earth] = st.sessions;
+    assert.notEqual(cad.customer, earth.customer); assert.match(cad.success_url, /xuan-cad\.html/); assert.match(earth.success_url, /open-earth\.html/);
+    const sub = st.pay(earth, s.t + MONTH); await event(s, 'customer.subscription.created', sub);
+    assert.equal((await s.call('POST', '/sync', E)).body.plan.pro, true); assert.equal((await s.call('POST', '/sync', {})).body.plan.pro, false, 'Xuan CAD stays closed');
+    assert.equal((await s.call('POST', '/key', {})).code, 402); const { key } = (await s.call('POST', '/key', E)).body; assert.match(key, /^EARTH(-[0-9A-HJKMNP-TV-Z]{5}){5}$/);
+    const as = { headers: { authorization: 'Key ' + key } }, chat = { ...hi, ...E };
+    const r = await s.call('POST', '/chat', chat, '', null, as); assert.equal(r.code, 200); assert.match(s.sent[0].body.system[0].text, /^You are the AI in Open Earth/);
+    assert.ok(Object.keys(s.db.data).some((k) => /^earthUsage/.test(k)) && !Object.keys(s.db.data).some((k) => /^edgeUsage/.test(k)), 'its own usage');
+    const no = await s.call('POST', '/chat', { ...hi, app: 'cad' }, '', null, as); assert.equal(no.code, 401); assert.match(no.body.error.message, /key for Open Earth/);
+    st.pay(cad, s.t + MONTH); assert.equal((await s.call('POST', '/sync', {})).body.plan.pro, true);
+    const xuan = (await s.call('POST', '/key', {})).body.key, wrong = await s.call('POST', '/chat', chat, '', null, { headers: { authorization: 'Key ' + xuan } });
+    assert.equal(wrong.code, 401); assert.match(wrong.body.error.message, /key for Xuan CAD\. Open Earth needs its own key/);
+    assert.equal((await s.call('POST', '/chat', hi, '', null, { headers: { authorization: 'Key ' + xuan } })).code, 200, 'Xuan CAD as it was, without saying which app');
+    sub.status = 'canceled'; await event(s, 'customer.subscription.deleted', sub);
+    assert.equal((await s.call('POST', '/chat', chat, '', null, as)).body.error.message, 'The AI is part of Open Earth Pro.'); assert.equal((await s.call('GET', '/usage')).body.plan.pro, true);
 });
