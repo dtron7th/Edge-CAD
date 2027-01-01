@@ -201,3 +201,17 @@ test('a Sozin-X login buys Pro, gets a key and uses Xuan AI, without an email', 
     mode = 'down'; assert.equal((await s.call('GET', '/usage', null, tok)).code, 503); mode = 'ok';
     assert.equal((await s.call('POST', '/delete', {}, tok)).code, 200); assert.equal(sub.status, 'canceled'); assert.equal((await s.call('GET', '/usage', null, '', null, as)).code, 401);
 });
+
+test('Open Earth gets its own instructions and tools, Xuan CAD keeps its own', async () => {
+    const EARTH = require('./earth'), caps = CLIENT.concat(EARTH.CLIENT).map((t) => t.name), s = setup();
+    const r = await s.call('POST', '/chat', { ...hi, caps, app: 'earth' }); assert.match(r.out, /"app":"earth"/);
+    const q = s.sent[0].body; assert.match(q.system[0].text, /^You are the AI in Open Earth/); assert.deepEqual(q.tools.slice(3).map((t) => t.name), EARTH.CLIENT.map((t) => t.name));
+    await s.call('POST', '/chat', { ...hi, caps, app: 'other' });
+    const c = s.sent[1].body; assert.match(c.system[0].text, /^You are Xuan AI/); assert.deepEqual(c.tools.slice(3).map((t) => t.name), CLIENT.map((t) => t.name));
+    assert.deepEqual((await s.call('GET', '/usage')).body.apps, ['cad', 'earth']);
+});
+test('the Open Earth context does not decide which model answers', async () => {
+    const s = setup(), ask = (t) => s.call('POST', '/chat', { app: 'earth', messages: [{ role: 'user', content: [{ type: 'text', text: '<open_earth_context>{"note":"price analysis"}</open_earth_context>' }, { type: 'text', text: t }] }] });
+    await ask('build a red barn'); assert.equal(s.sent[0].body.model, 'claude-sonnet-5-6');
+    await ask('estimate the cost of a red barn'); assert.equal(s.sent[1].body.model, 'claude-opus-5-6');
+});

@@ -98,6 +98,6 @@ const serverTools = (model) => [
     { type: 'code_execution_20260521', name: 'code_execution' }
 ];
 // an older copy of the app may not know every tool yet: it only gets the ones it says it has
-const clientTools = (caps) => CLIENT.filter((t) => caps.includes(t.name));
+const clientTools = (caps, list = CLIENT) => list.filter((t) => caps.includes(t.name));
 
 module.exports = { CLIENT, OPS, clientTools, serverTools };

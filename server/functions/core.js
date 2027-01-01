@@ -2,6 +2,7 @@
 const crypto = require('crypto');
 const { SYSTEM } = require('./prompt');
 const { clientTools, serverTools } = require('./tools');
+const EARTH = require('./earth');
 const { createBilling } = require('./billing');
 const { createKeys } = require('./keys');
 const { isSozin, sozinAccount } = require('./accounts');
@@ -132,21 +133,21 @@ function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecr
         if (chars > 900000 || images > 30) throw new Fail(413, 'long', 'This chat is too long. Start a new chat.');
         const lastText = [...messages].reverse().find((m) => m.role === 'user' && m.content.some((c) => c.type === 'text'));
         return {
-            messages,
-            model: pickModel(b.model, lastText ? lastText.content.filter((c) => c.type === 'text' && !/^<xuan_cad_context>/.test(c.text || '')).map((c) => c.text).join(' ') : ''),
+            messages, app: b.app === 'earth' ? 'earth' : 'cad', // Open Earth has its own instructions and tools
+            model: pickModel(b.model, lastText ? lastText.content.filter((c) => c.type === 'text' && !/^<(xuan_cad|open_earth)_context>/.test(c.text || '')).map((c) => c.text).join(' ') : ''),
             caps: Array.isArray(b.caps) ? b.caps.map(String) : [],
             container: typeof b.container === 'string' && /^[\w-]{1,100}$/.test(b.container) ? b.container : null
         };
     }
 
     async function askClaude(chat, signal) {
-        const m = MODELS[chat.model];
+        const m = MODELS[chat.model], earth = chat.app === 'earth';
         const body = {
             model: m.id, max_tokens: m.maxTokens, stream: true,
             thinking: { type: 'adaptive' }, output_config: { effort: m.effort },
             cache_control: { type: 'ephemeral' },
-            system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
-            tools: serverTools(m).concat(clientTools(chat.caps)),
+            system: [{ type: 'text', text: earth ? EARTH.SYSTEM : SYSTEM, cache_control: { type: 'ephemeral' } }],
+            tools: serverTools(m).concat(clientTools(chat.caps, earth ? EARTH.CLIENT : undefined)),
             messages: chat.messages
         };
         if (chat.container) body.container = chat.container;
@@ -183,7 +184,7 @@ function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecr
             started = true;
             res.status(200).set({ 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no' });
             if (res.flushHeaders) res.flushHeaders();
-            send('edge_start', { model: ask.model, label: MODELS[ask.model].label });
+            send('edge_start', { app: ask.app, model: ask.model, label: MODELS[ask.model].label });
             beat = setInterval(() => { if (!gone) res.write(': keep-alive\n\n'); }, 15000);
             const dec = new TextDecoder(); let buf = '';
             for await (const part of up.body) {
@@ -227,7 +228,7 @@ function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecr
         try {
             const path = req.method + ' ' + (req.path || '/').replace(/^\/xuanai(?=\/|$)/, '').replace(/\/+$/, '');
             if (path === 'POST /chat') await chat(req, res);
-            else if (path === 'GET /usage') { const u = await person(req); res.json({ usage: shown(fresh((await useRef(u).get()).data())), plan: billing.shown(await billing.read(u.uid)) }); }
+            else if (path === 'GET /usage') { const u = await person(req); res.json({ usage: shown(fresh((await useRef(u).get()).data())), plan: billing.shown(await billing.read(u.uid)), apps: ['cad', 'earth'] }); }
             else if (path === 'POST /subscribe') res.json({ url: await billing.subscribe(verified(await signedIn(req)), site(origin)) });
             else if (path === 'POST /portal') res.json({ url: await billing.portal(await signedIn(req), site(origin)) });
             else if (path === 'POST /sync') { const u = await person(req); res.json({ plan: billing.shown(await billing.sync(u.uid)) }); }

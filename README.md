@@ -38,6 +38,7 @@ Xuan AI is the chat beside the drawing and in the Chemistry window. It draws and
 - `server/` is the Firebase server. It keeps the Claude API key, checks Pro keys (made for each account with Xuan CAD Pro, shown on `xuan-cad.html`), and enforces the hourly and weekly usage.
 - Pictures: up to 4 in a message, from the + button, pasted or dropped on the chat (`addPicture` in `ai.js`). Android does not give copied pictures to a web page, so `ClipImagePlugin.java` reads them from the clipboard.
 - `server/functions/prompt.js` holds Claude's instructions, and `tools.js` describes the tools to it. A new tool needs both `tools.js` and `ai-tools.js`.
+- `server/functions/earth.js` is the same for Open Earth: that app uses this server too, with its own instructions and tools. Both apps share the Pro key and the usage limits.
 - **The Claude API key must never be put in this repo or in the app.** Anyone could take it out of the APK and spend your money.
 
 Set it up once, or again after changing anything in `server/`: double-click `Set Up Xuan AI.bat`, then commit and push so the app gets the new `ai-config.js`.
