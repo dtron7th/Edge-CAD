@@ -120,8 +120,14 @@
         T.baked().forEach(function (q) {
             var me = mine(q); if (!me && T.ctx) return; var P = q.b.P.map(T.project), hitE = function (e) { var p = P[e.a], r = P[e.b]; return (inn(p) && inn(r)) || (cross && p.z > 0 && r.z > 0 && G.segRect(p, r, R)); };
             if (!me) { if (cross ? q.mesh.e.some(hitE) : P.every(inn)) s.i.add(q.inst.id); return; }
-            q.mesh.e.forEach(function (e) { if (!e.s && !e.hide && hitE(e)) s.e.add(e.i); });
-            q.mesh.f.forEach(function (f) { var l = f.o; if (cross ? l.some(function (i, k) { return inn(P[i]) || G.segRect(P[i], P[l[(k + 1) % l.length]], R); }) : l.every(function (i) { return inn(P[i]); })) s.f.add(f.i); });
+            var whole = function (l, hit) { return cross ? l.some(hit) : l.every(hit); }, curves = new Map(); // a curve, or a rounded side, is taken as one thing, never a piece of it
+            q.mesh.e.forEach(function (e) { if (e.s || e.hide) return; var k = e.c ? 'c' + e.c : 'e' + e.i; if (curves.has(k)) curves.get(k).push(e); else curves.set(k, [e]); });
+            curves.forEach(function (l) { if (whole(l, hitE)) l.forEach(function (e) { s.e.add(e.i); }); });
+            var hitF = function (f) { var l = f.o; return cross ? l.some(function (i, k) { return inn(P[i]) || G.segRect(P[i], P[l[(k + 1) % l.length]], R); }) : l.every(function (i) { return inn(P[i]); }); };
+            var up = new Map(), top = function (i) { while (up.has(i)) i = up.get(i); return i; }, soft = new Map(), sides = new Map(); q.mesh.e.forEach(function (e) { if (e.s) soft.set(key(e.a, e.b), null); });
+            if (soft.size) q.mesh.f.forEach(function (f) { K.loops(f).forEach(function (l) { l.forEach(function (x, i) { var k = key(x, l[(i + 1) % l.length]), o = soft.get(k); if (o === undefined) return; if (o === null) { soft.set(k, f.i); return; } var a = top(o), b = top(f.i); if (a !== b) up.set(b, a); }); }); });
+            q.mesh.f.forEach(function (f) { var k = top(f.i); if (sides.has(k)) sides.get(k).push(f); else sides.set(k, [f]); });
+            sides.forEach(function (l) { if (whole(l, hitF)) l.forEach(function (f) { s.f.add(f.i); }); });
         });
         if (!T.ctx) {
             if (!T.hide2) A.doc.ents.forEach(function (e) { if (!A.pickable(e) || A.doc.sel.indexOf(e.id) >= 0) return; var l = E.samples(e).map(A.w2s); if (cross ? l.some(function (p, i) { return G.inRect(p, R) || (i > 0 && G.segRect(l[i - 1], p, R)); }) : l.length && l.every(function (p) { return G.inRect(p, R); })) A.doc.sel.push(e.id); });
