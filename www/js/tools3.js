@@ -1,5 +1,5 @@
 /* Xuan CAD 3D: the SketchUp tools. Each is one round of asking for places (T.pt in three.js) and one change of the model.
-   Push/Pull, Offset, Follow Me and Make 3D also take the closed shapes of the 2D drawing (T.areas). */
+   Fillet, the booleans and the surfaces are in solidtools3.js. Push/Pull, Offset and Make 3D also take the closed shapes of the 2D drawing (T.areas). */
 (function (A, E, G, K) {
     'use strict';
     var T = A.three, V = K.V, X = K.X, UI = A.ui, TAU = Math.PI * 2, tool = T.define, COL = T.COL, len = T.len, L = T.line, ring = T.ring, path = T.path, mine = T.mine, ctx = T.open, inst = T.inst, WHITE = '#e8edf5', GRAY = '#9aa3b2', DASH = [4, 4], h = UI.h;
@@ -22,14 +22,14 @@
     T.boxes = (function () {
         var box = null, req = null, list = [], at = 0, B = {};
         var drop = function () { if (box) box.remove(); box = null; req = null; list = []; at = 0; };
-        var read = function (f) { var t = f.inp.value.trim(), v = f.ang ? (/^-?[\d.]+$/.test(t.replace('\u00b0', '')) ? parseFloat(t) : NaN) : A.units.parse(t); return isFinite(v) ? v : null; };
+        var read = function (f) { var t = f.inp.value.trim(), v = f.ang || f.plain ? (/^-?[\d.]+$/.test(t.replace('\u00b0', '')) ? parseFloat(t) : NaN) : A.units.parse(t); return isFinite(v) ? v : null; };
         var show = function (f) { return f.ang ? Math.abs(f.v).toFixed(1) + '\u00b0' : f.plain ? String(f.v) : len(Math.abs(f.v)); };
         var go = function (i) { at = (i + list.length) % list.length; list.forEach(function (f, k) { f.el.classList.toggle('On', k === at); }); list[at].inp.focus(); list[at].inp.select(); };
         B.held = function (o, hit) { var l = {}, any = false; list.forEach(function (f) { if (f.own) { var v = read(f); if (v != null) { l[f.k] = v; any = true; } } }); return any && hit && hit.p ? Object.assign(o.adjust(Object.assign({}, hit), l), { held: true }) : hit; };
-        var enter = function () { T.again(); var q = T.hit; if (A.req === req && q && q.p) A.finishReq(q); };
+        var enter = function () { T.again(); var q = T.hit; if (A.req === req && q && q.p) A.finishReq(Object.assign({}, q, { enter: true })); };
         function make(o, fs) {
             drop(); req = A.req; box = h('div', { class: 'V3_Boxes' }); list = fs.map(function (f, i) {
-                var inp = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', 'aria-label': f.name || f.label || f.k, inputmode: A.units.imperial() ? 'text' : 'decimal' }), el = h('label', { class: i ? '' : 'On' }, [f.label ? h('span', { text: f.label }) : null, inp]), z = { k: f.k, ang: f.ang, inp: inp, el: el, own: false };
+                var inp = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', 'aria-label': f.name || f.label || f.k, inputmode: A.units.imperial() ? 'text' : 'decimal' }), el = h('label', { class: i ? '' : 'On' }, [f.label ? h('span', { text: f.label }) : null, inp]), z = { k: f.k, ang: f.ang, plain: f.plain, inp: inp, el: el, own: false };
                 inp.addEventListener('focus', function () { at = list.indexOf(z); list.forEach(function (q) { q.el.classList.toggle('On', q === z); }); setTimeout(function () { if (!z.own) inp.select(); }, 0); }); inp.addEventListener('input', function () { z.own = inp.value.trim() !== ''; el.classList.toggle('Held', z.own); T.again(); });
                 inp.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); enter(); } else if (e.key === 'Tab') { e.preventDefault(); go(at + (e.shiftKey ? -1 : 1)); } else if (e.key === 'Escape') { inp.blur(); A.cancel(); } }); box.appendChild(el); return z;
             }); document.getElementById('viewport').appendChild(box);
@@ -37,7 +37,7 @@
         B.place = function () { // on every picture
             var o = A.req && A.req.kind === 'p3' ? A.req.opts : null, q = T.hit, fs = null; if (!o || !o.fields || !T.on) { drop(); return; } if (q && q.p && A.mouse.inside) { try { fs = o.fields(q); } catch (e) { fs = null; } } if (req !== A.req) { if (!fs) { drop(); return; } make(o, fs); } if (!fs) return;
             box.classList.toggle('Touch', A.mouse.touch); // a mouse clicks through the boxes, a finger can tap them
-            var k = A.canvas, used = []; list.forEach(function (z, i) { var f = fs[i]; if (!f) return; z.v = f.v; if (!z.own) { var t = show({ v: f.v, ang: z.ang }); if (z.inp.value !== t) { var foc = document.activeElement === z.inp; z.inp.value = t; if (foc) z.inp.select(); } } z.inp.style.width = Math.max(5, z.inp.value.length + 1) + 'ch'; var p = T.project(f.at), w = z.el.offsetWidth, x = Math.max(6, Math.min(k.clientWidth - w - 60, p.x - w / 2)), y = Math.max(60, Math.min(k.clientHeight - 130, p.y - 15)); if (Math.abs(p.x - A.mouse.sx) < w / 2 + 14 && Math.abs(p.y - A.mouse.sy) < 26) y = A.mouse.sy - 50; used.forEach(function (u) { if (Math.abs(u.x - x) < w + 6 && Math.abs(u.y - y) < 34) y = u.y + 36; }); used.push({ x: x, y: y }); z.el.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px)'; });
+            var k = A.canvas, used = []; list.forEach(function (z, i) { var f = fs[i]; if (!f) return; z.v = f.v; if (!z.own) { var t = show({ v: f.v, ang: z.ang, plain: z.plain }); if (z.inp.value !== t) { var foc = document.activeElement === z.inp; z.inp.value = t; if (foc) z.inp.select(); } } z.inp.style.width = Math.max(5, z.inp.value.length + 1) + 'ch'; var p = T.project(f.at), w = z.el.offsetWidth, x = Math.max(6, Math.min(k.clientWidth - w - 60, p.x - w / 2)), y = Math.max(60, Math.min(k.clientHeight - 130, p.y - 15)); if (Math.abs(p.x - A.mouse.sx) < w / 2 + 14 && Math.abs(p.y - A.mouse.sy) < 26) y = A.mouse.sy - 50; used.forEach(function (u) { if (Math.abs(u.x - x) < w + 6 && Math.abs(u.y - y) < 34) y = u.y + 36; }); used.push({ x: x, y: y }); z.el.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px)'; });
         };
         B.key = function (e) { if (!list.length || e.ctrlKey || e.metaKey || e.altKey) return false; if (e.key === 'Tab') { e.preventDefault(); go(document.activeElement === list[at].inp ? at + 1 : at); return true; } if (/^[\d.\-]$/.test(e.key)) { var z = list[at]; z.inp.focus(); z.inp.select(); return true; } return false; }; // the key itself lands in the box
         A.on('prompt', function (r) { if (!r || r !== req) drop(); }); return B;
@@ -245,7 +245,7 @@
         });
     });
 
-    // ================= offset, follow me =================
+    // ================= offset =================
     tool('3DOFFSET', ['O3'], 'Offset', async function () {
         var W = null, s = await T.pt('Offset: click a face or a closed 2D shape', { scan: function (x, y) { W = flatAt(x, y); return { p: W && W.p, k: 'scan' }; } }); if (!s) return false; if (!W) return true; T.busy = true; T.hot = null;
         var R = W.rims[0].filter(function (q, i, r) { var a = r[(i + r.length - 1) % r.length].p, b = r[(i + 1) % r.length].p; return V.len(V.cross(V.norm(V.sub(q.p, a)), V.norm(V.sub(b, q.p)))) > 1e-6; }), pts = R.map(function (q) { return q.p; }), B = K.basis(W.n), flat = function (p) { return [V.dot(p, B.u), V.dot(p, B.v)]; }, poly = pts.map(flat), d = 0, P2 = function (a) { return { x: a[0], y: a[1] }; }, whole = R.length > 8 && R.every(function (q) { return q.c && q.c === R[0].c; }) ? T.centerOf(pts.map(function (p, i) { return [p, pts[(i + 1) % pts.length]]; })) : null;
@@ -254,25 +254,8 @@
         if (!r) return true; if (r.typed) d = r.typed.d * (d < 0 ? -1 : 1); var off = function (d) { if (!whole) return K.offsetLoop(pts, W.n, d); var r = whole.r - d; return r > 0.01 ? pts.map(function (p) { return V.mad(whole.c, V.norm(V.sub(p, whole.c)), r); }) : null; }, out = off(d); if (!out || Math.abs(d) < 0.01) { A.toast('Nothing is left at that distance', 'warn'); return true; }
         T.drawIn(out.map(function (p, i) { var q = { a: p, b: out[(i + 1) % out.length] }; if (R[i].c) q.c = 'o' + R[i].c; return q; }), { p: pts[0], n: W.n }); T.say(len(Math.abs(d)), 'Offset'); return true;
     });
-    function chain(q, e0, among) { // the line an edge is a part of: a whole curve, or on through the corners until it forks
-        var P = q.b.P, by = {}, used = new Set([e0]), l = [e0.a, e0.b]; (among || q.mesh.e.filter(function (e) { return e0.c ? e.c === e0.c : !e.s; })).forEach(function (e) { (by[e.a] = by[e.a] || []).push(e); (by[e.b] = by[e.b] || []).push(e); });
-        [true, false].forEach(function (end) { for (;;) { var v = end ? l[l.length - 1] : l[0], n = by[v] || [], e = n.length === 2 ? n.filter(function (x) { return !used.has(x); })[0] : null; if (!e) return; used.add(e); var w = e.a === v ? e.b : e.a; if (end) l.push(w); else l.unshift(w); } });
-        var closed = l.length > 3 && l[0] === l[l.length - 1]; if (closed) l.pop(); return { pts: l.map(function (i) { return P[i]; }), closed: closed };
-    }
     function path2(e) { var s = T.outline(e), l = []; if (!s.length) return null; l.push(to3(s[0].a)); s.forEach(function (q) { l.push(to3(q.b)); }); var c = l.length > 3 && V.dist(l[0], l[l.length - 1]) < 0.01; if (c) l.pop(); return { pts: l, closed: c }; }
-    tool('3DFOLLOW', ['FOLLOWME', '3DSWEEP'], 'Follow Me', async function () {
-        var s0 = T.sel, way = null, W = null, q0 = T.baked().filter(mine)[0], one = A.selected(); // the path can be chosen first
-        if (s0.f.size === 1 && q0) { var f0 = q0.mesh.f.filter(function (f) { return s0.f.has(f.i); })[0]; way = { pts: f0.o.map(function (i) { return q0.b.P[i]; }), closed: true }; } else if (s0.e.size && q0) { var l0 = q0.mesh.e.filter(function (e) { return s0.e.has(e.i); }); way = chain(q0, l0[0], l0); } else if (one.length === 1 && flat2(one[0])) way = path2(one[0]);
-        var show = function () { return { lines: way ? (way.closed ? ring : path)(way.pts, '#ffd54f', 3) : [] }; }, pre = !!way;
-        var p = await T.pt(pre ? 'Follow Me: click the outline that goes along the yellow path' : 'Follow Me: click the outline (a flat face or a 2D shape)', { scan: function (x, y) { W = flatAt(x, y); return { p: W && W.p, k: 'scan' }; }, preview: show }); if (!p) return false; if (!W) return true; T.busy = true;
-        if (!pre) {
-            var r = await T.pt('Now click the path: an edge, a curve, a face to go around, or a 2D line', { scan: function (x, y) { way = null; T.hot = null; var w = T.pickAny(x, y, { notes: false }); if (w && w.hit && w.hit.edge) way = chain(w.hit.q, w.hit.edge); else if (w && w.k === 'face' && !(W.face && w.face.i === W.face.i)) way = { pts: w.face.o.map(function (i) { return w.hit.q.b.P[i]; }), closed: true }; else if (w && w.k === 'ent' && flat2(w.ent)) way = path2(w.ent); return { p: [0, 0, 0], k: 'scan' }; }, preview: show }); if (!r || !way) return true;
-        }
-        var res = K.follow(W.rims, W.n, way.pts, way.closed); if (!res || !res.f.length) { A.toast('The outline has to stand across the path', 'warn'); return true; }
-        A.snapshot(); var m = K.copy(T.mesh()), me = W.face && m.f.filter(function (f) { return f.i === W.face.i; })[0]; // an outline that stood on its own is used up
-        if (me && T.edgesOf(m, new Set([me.i])).every(function (e) { return T.facesOf(m, e).length === 1; })) { K.erase(m, new Set(T.edgesOf(m, new Set([me.i])).map(function (e) { return e.i; })), new Set([me.i])); T.setMesh(m); }
-        if (ctx()) { K.join(m, K.change(res, X.inv(ctx().m))); T.setMesh(m); T.clear(); } else { var lo = T.bake(res, null).b.lo; K.change(res, X.move(V.mul(lo, -1))); var gi = T.addGroup(res, 'Follow Me', false, X.move(lo)); T.setSel({ i: new Set([gi.id]) }); } T.done(); T.clear(); return true;
-    });
+    T.path2 = path2; T.flat2 = flat2; T.flatAt = flatAt; // for solidtools3.js
 
     // ================= the 2D drawing made 3D =================
     var colorOf = function (ents) { var n = {}, best; ents.forEach(function (e) { var c = A.effColor(e).toLowerCase(); if (/^#(fff|ffffff|000|000000)$/.test(c)) return; n[c] = (n[c] || 0) + 1; if (!best || n[c] > n[best]) best = c; }); return best; };

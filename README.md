@@ -131,9 +131,10 @@ Built from the document "Exotic, Hypermatter & Antimatter Physics Specification"
 
 ## 3D tab (SketchUp tools)
 The model is in the same file as the 2D drawing (`doc.m3`), with the same undo. The 2D drawing stands in the 3D view.
-- `www/js/mesh3.js` is the modelling engine, with no drawing in it: edges that close a flat loop get a face, Push/Pull adds or cuts, Follow Me, Offset, and `K.areas`, which finds the closed areas in 2D lines. After a change `replan` works out a plane again from its edges.
+- `www/js/mesh3.js` is the modelling engine, with no drawing in it: edges that close a flat loop get a face, Push/Pull adds or cuts, sweeping (`K.follow`), Offset, and `K.areas`, which finds the closed areas in 2D lines. After a change `replan` works out a plane again from its edges.
 - `www/js/view3.js` is the camera and the WebGL picture. While it is on, `A.w2s` and `A.s2w` go through the camera to the plane of the 2D drawing, so the 2D tools work there. Text, parts and simulations are drawn by their own 2D code on a picture (`sheetPicture`).
 - `www/js/three.js`: the model, choosing, snapping (`infer`), asking for places (`T.pt`) and the pointer. `TWIN` and `SAME` say which Home tools run a 3D version.
+- `www/js/solid3.js` makes solids and surfaces, also with no drawing in it: union, subtract and intersect (`K.bool`), `K.fillet` (also chamfers), loft, revolve, network, blend, patch, extend and offset. `www/js/solidtools3.js` holds their tools. They work on groups without opening them. Sweep is also what SketchUp calls Follow Me (`FOLLOWME` starts it). Lines and outlines that a new surface was made from are used up, the path of a sweep and 2D shapes stay.
 - `www/js/tools3.js` holds the tools, `www/js/tab3.js` the tab, icons, right-click menu and Properties.
 - Round shapes are curves of up to 120 straight pieces (`K.round`) that act as one: no corners to see or snap to, and `K.cylinder` and `K.setRadius` change their diameter.
 - Drawing works like Inventor: `T.boxes` shows the sizes next to the shape. A tool gives `fields` (the boxes) and `adjust` (how a typed size moves the pointer's place).

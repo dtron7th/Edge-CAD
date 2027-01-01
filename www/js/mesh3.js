@@ -332,7 +332,7 @@
 
     // ---------- follow me ----------
     // path: points. The outline keeps its place next to the piece of the path that it stands across
-    K.follow = function (rims, n, path, closed) {
+    K.follow = function (rims, n, path, closed, open) { // open: the outline is an open curve, which makes a surface
         path = path.filter(function (p, i) { return !i || V.dist(p, path[i - 1]) > EPS; }); if (closed && path.length > 1 && V.dist(path[0], path[path.length - 1]) <= EPS) path.pop(); var N = path.length, segs = closed ? N : N - 1, c = [0, 0, 0], r0 = rims[0]; if (segs < 1) return null; r0.forEach(function (x) { c = V.mad(c, x.p, 1 / r0.length); });
         var dir = function (i) { return V.norm(V.sub(path[(i + 1) % N], path[(i + N) % N])); }, best = -1, bs = Infinity;
         for (var i = 0; i < segs; i++) { var a = path[i], b = path[(i + 1) % N], d = V.sub(b, a), t = Math.max(0, Math.min(1, V.dot(V.sub(c, a), d) / V.dot(d, d))), al = Math.abs(V.dot(dir(i), n)), s = V.dist(c, V.mad(a, d, t)) * (1 + 4 * (1 - al)) + (al < 0.2 ? 1e9 : 0); if (s < bs) { bs = s; best = i; } }
@@ -344,9 +344,9 @@
         var m = K.mesh(), base = []; for (var r = 0; r < count; r++) { base[r] = m.v.length; ring[r].forEach(function (p) { m.v.push(p); }); }
         var bend = function (k) { if (!closed && (k === 0 || k === N - 1)) return 0; return V.dot(dir((k - 1 + segs) % segs), dir(k % segs)) > 0.8 ? 1 : 0; }, E2 = function (a2, b3, s2) { m.e.push(Object.assign({ i: m.n++, a: a2, b: b3 }, s2 ? { s: 1 } : {})); }, at = 0;
         rims.forEach(function (rm) {
-            var L = rm.length; for (var q = 0; q < L; q++) { var q2 = (q + 1) % L, soft = rm[(q + L - 1) % L].c && rm[(q + L - 1) % L].c === rm[q].c; for (var z = 0; z < count; z++) { E2(base[z] + at + q, base[z] + at + q2, bend(z)); if (z < segs) { var z2 = (z + 1) % N; E2(base[z] + at + q, base[z2] + at + q, soft); m.f.push({ i: m.n++, o: [base[z] + at + q, base[z] + at + q2, base[z2] + at + q2, base[z2] + at + q] }); } } } at += L;
+            var L = rm.length; for (var q = 0; q < L; q++) { var q2 = (q + 1) % L, soft = rm[(q + L - 1) % L].c && rm[(q + L - 1) % L].c === rm[q].c; var last = open && q === L - 1; for (var z = 0; z < count; z++) { if (!last) E2(base[z] + at + q, base[z] + at + q2, bend(z)); if (z < segs) { var z2 = (z + 1) % N; E2(base[z] + at + q, base[z2] + at + q, soft && !(open && !q) && !last); if (!last) m.f.push({ i: m.n++, o: [base[z] + at + q, base[z] + at + q2, base[z2] + at + q2, base[z2] + at + q] }); } } } at += L;
         });
-        if (!closed) [0, N - 1].forEach(function (z) { var o = [], p0 = 0; rims.forEach(function (rm) { o.push(rm.map(function (x, q) { return base[z] + p0 + q; })); p0 += rm.length; }); var f = { i: m.n++, o: o[0] }; if (o.length > 1) f.h = o.slice(1); if (z === 0) K.flip(f); m.f.push(f); });
+        if (!closed && !open) [0, N - 1].forEach(function (z) { var o = [], p0 = 0; rims.forEach(function (rm) { o.push(rm.map(function (x, q) { return base[z] + p0 + q; })); p0 += rm.length; }); var f = { i: m.n++, o: o[0] }; if (o.length > 1) f.h = o.slice(1); if (z === 0) K.flip(f); m.f.push(f); });
         K.weld(m); new Op(m).orient(); return m;
     };
 
