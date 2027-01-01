@@ -1425,3 +1425,9 @@ body.Narrow .Pdf_Head h2 { max-width: none; }
 .M3_Any { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; font-size: 13px; }
 .M3_Any input { width: 46px; height: 30px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: none; }
 body.Simulating .V3_Switch { top: 66px; }
+.V3_Boxes { position: absolute; inset: 0; z-index: 7; pointer-events: none; }
+.V3_Boxes label { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 4px; height: 30px; padding: 0 8px; border-radius: 6px; background: color-mix(in srgb, var(--panel) 94%, transparent); border: 1.5px solid var(--border); font-size: 13px; color: var(--text-dim); white-space: nowrap; }
+.V3_Boxes.Touch label { pointer-events: auto; }
+.V3_Boxes label.On { border-color: var(--accent); }
+.V3_Boxes label.Held { background: color-mix(in srgb, var(--accent) 24%, var(--panel)); }
+.V3_Boxes input { min-width: 5ch; padding: 0; border: 0; outline: none; background: none; color: var(--text); font: inherit; font-weight: 600; text-align: center; }

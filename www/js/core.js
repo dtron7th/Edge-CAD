@@ -417,7 +417,7 @@
         var v = App.doc.view, first = true, three = in3();
         prims.forEach(function (p) {
             if (three && p.t !== 'seg') { // a circle looks like an ellipse there
-                var sw = p.full ? TAU : G.sweep(p.a1, p.a2), n = Math.max(4, Math.ceil(sw / TAU * 48));
+                var sw = p.full ? TAU : G.sweep(p.a1, p.a2), n = Math.max(4, Math.ceil(sw / TAU * 96));
                 for (var i = 0; i <= n; i++) { var q = App.w2s(G.polar({ x: p.cx, y: p.cy }, p.rev ? p.a2 - sw * i / n : p.a1 + sw * i / n, p.r)); if (i || (!first && !p.full)) c.lineTo(q.x, q.y); else c.moveTo(q.x, q.y); }
                 first = false; return;
             }

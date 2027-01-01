@@ -227,6 +227,23 @@
         if (keep) plans[0].add = []; plans.forEach(function (g) { op.replan(g.pl, { add: g.add }); });
         op.tidy(ids, true); op.mark = null; op.straighten(); op.orient();
     }
+    // how many straight pieces a full round shape is made of: too many to see, fewer for very small ones
+    K.round = function (r) { return Math.max(12, Math.min(120, Math.floor(TAU * r / 0.02 / 4) * 4)); };
+    // a whole cylinder, round hole or loose circle around an edge or face: its vertices, center, axis and radius
+    K.cylinder = function (m, edge, face) {
+        var us = new Op(m).users(), set = new Set(), c = edge && edge.c, fs = face ? K.surface(m, face.i) : new Set(), n = null;
+        if (edge && !face) { if (!c) return null; var side = (us.get(ekey(edge.a, edge.b)) || []).filter(function (f) { return K.surface(m, f.i).size > 8; })[0]; if (side) fs = K.surface(m, side.i); }
+        if (fs.size > 8) m.f.forEach(function (f) { if (fs.has(f.i)) f.o.forEach(function (i) { set.add(i); }); }); else if (c) m.e.forEach(function (e) { if (e.c === c) { set.add(e.a); set.add(e.b); } }); else return null;
+        var rims = {}; m.e.forEach(function (e) { if (e.c && set.has(e.a) && set.has(e.b)) (rims[e.c] = rims[e.c] || []).push(e); }); var o = null, ok = false;
+        Object.keys(rims).forEach(function (k) { if (o || (edge && k !== String(c))) return; var l = rims[k], deg = {}; l.forEach(function (e) { deg[e.a] = (deg[e.a] || 0) + 1; deg[e.b] = (deg[e.b] || 0) + 1; }); if (!Object.keys(deg).every(function (i) { return deg[i] === 2; })) return; var ctr = [0, 0, 0], N = 0; Object.keys(deg).forEach(function (i) { ctr = V.add(ctr, m.v[i]); N++; }); ctr = V.mul(ctr, 1 / N); var a = m.v[l[0].a], best = null, bl = 0; l.forEach(function (e) { var x = V.cross(V.sub(a, ctr), V.sub(m.v[e.a], ctr)), q = V.len(x); if (q > bl) { bl = q; best = x; } }); if (best) o = { c: ctr, n: V.norm(best), r: V.dist(a, ctr), e: l }; });
+        if (!o) return null; n = o.n; ok = true; set.forEach(function (i) { var d = V.sub(m.v[i], o.c), rr = V.len(V.mad(d, n, -V.dot(d, n))); if (Math.abs(rr - o.r) > o.r * 1e-4 + EPS) ok = false; }); return ok ? { set: set, c: o.c, n: n, r: o.r, faces: fs } : null;
+    };
+    K.setRadius = function (m, cy, r) { // false when it does not fit
+        if (!(r > 0.01)) return false; cy.set.forEach(function (i) { var d = V.sub(m.v[i], cy.c), h = V.dot(d, cy.n), q = V.mad(d, cy.n, -h); m.v[i] = V.mad(V.mad(cy.c, cy.n, h), V.norm(q), r); });
+        return m.f.every(function (f) { // a hole has to stay inside its face, and a part on a face too
+            if (!loops(f).some(function (l) { return cy.set.has(l[0]); })) return true; if (!f.h) return true; var pl = facePlane(m, f), L = loops(f).map(function (l) { return l.map(function (i) { return flat(pl, m.v[i]); }); }); return L.slice(1).every(function (l, k) { return l.every(function (p) { return inPoly(p, L[0]) && !L.some(function (q, j) { return j > 0 && j !== k + 1 && inPoly(p, q); }); }); });
+        });
+    };
     // free: the face stands on its own, so it stays as the other end of the new solid
     K.isFree = function (m, f, dist) {
         var us = new Op(m).users(), n = V.mul(K.normal(m, f), dist < 0 ? -1 : 1), p = m.v[f.o[0]], one = false, back = false;
@@ -234,6 +251,9 @@
     };
     K.pushPull = function (m, id, dist, o) { // changes m. Gives the distance it really went
         o = o || {}; var f = m.f.filter(function (x) { return x.i === id; })[0]; if (!f || Math.abs(dist) < EPS * 2) return 0; var n = K.normal(m, f), free = K.isFree(m, f, dist), mat = f.m, op = new Op(m), rims = loops(f).map(function (l) { return K.rim(m, l); });
+        if (o.live && !o.copy && !free && dist > 0 && loops(f).every(function (l) { return l.every(function (x, i) { var u = op.us || (op.us = op.users()), g = u.get(ekey(x, l[(i + 1) % l.length])) || []; return g.length === 2 && Math.abs(V.dot(K.normal(m, g[0] === f ? g[1] : g[0]), n)) < 1e-6; }); })) { // while it is pulled: straight sides only get longer
+            loops(f).forEach(function (l) { l.forEach(function (i) { m.v[i] = V.mad(m.v[i], n, dist); }); }); return dist;
+        }
         if (!free && dist < 0) { // not past the other side
             var ls = loops(f).map(function (l) { return l.map(function (i) { return m.v[i]; }); }), pl = facePlane(m, f), sm = samples(ls.map(function (l) { return l.map(function (p) { return flat(pl, p); }); }))[0], from = V.add(V.add(V.mul(pl.u, sm[0]), V.mul(pl.v, sm[1])), V.mul(pl.n, pl.d)), deep = Infinity;
             m.f.forEach(function (g) { if (g === f) return; var q = facePlane(m, g); if (V.dot(q.n, n) > -0.99999) return; var t = pl.d - V.dot(n, m.v[g.o[0]]); if (t > EPS && t < deep && inLoops(flat(q, V.mad(from, n, -t)), loops(g).map(function (l) { return l.map(function (i) { return flat(q, m.v[i]); }); }))) deep = t; });

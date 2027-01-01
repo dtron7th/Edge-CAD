@@ -135,6 +135,8 @@ The model is in the same file as the 2D drawing (`doc.m3`), with the same undo. 
 - `www/js/view3.js` is the camera and the WebGL picture. While it is on, `A.w2s` and `A.s2w` go through the camera to the plane of the 2D drawing, so the 2D tools work there. Text, parts and simulations are drawn by their own 2D code on a picture (`sheetPicture`).
 - `www/js/three.js`: the model, choosing, snapping (`infer`), asking for places (`T.pt`) and the pointer. `TWIN` and `SAME` say which Home tools run a 3D version.
 - `www/js/tools3.js` holds the tools, `www/js/tab3.js` the tab, icons, right-click menu and Properties.
+- Round shapes are curves of up to 120 straight pieces (`K.round`) that act as one: no corners to see or snap to, and `K.cylinder` and `K.setRadius` change their diameter.
+- Drawing works like Inventor: `T.boxes` shows the sizes next to the shape. A tool gives `fields` (the boxes) and `adjust` (how a typed size moves the pointer's place).
 - Meshes are never changed in place: use `T.edit`. Groups and components are `defs` with `insts`.
 - DXF, PDF, Cost and physics only use the 2D drawing.
 

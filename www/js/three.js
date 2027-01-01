@@ -139,8 +139,13 @@
     };
     var spots = new WeakMap(); function spotsOf(q) { // endpoints, midpoints and centers of one shape
         var s = spots.get(q.b); if (s) return s; s = []; var P = q.b.P, seen = {}, cur = {};
-        q.mesh.e.forEach(function (e) { if (e.c) (cur[e.c] = cur[e.c] || []).push([P[e.a], P[e.b]]); if (e.s || e.hide) return; [e.a, e.b].forEach(function (i) { if (!seen[i]) { seen[i] = 1; s.push({ p: P[i], k: 'end' }); } }); if (!e.c) s.push({ p: V.lerp(P[e.a], P[e.b], 0.5), k: 'mid' }); });
-        Object.keys(cur).forEach(function (c) { var o = T.centerOf(cur[c]); if (o) s.push({ p: o.c, k: 'cen' }); }); spots.set(q.b, s); return s;
+        q.mesh.e.forEach(function (e) { if (e.c) (cur[e.c] = cur[e.c] || []).push([P[e.a], P[e.b]]); if (e.s || e.hide) return; [e.a, e.b].forEach(function (i) { var z = seen[i] || (seen[i] = []); z.push(e.c || 0); }); if (!e.c) s.push({ p: V.lerp(P[e.a], P[e.b], 0.5), k: 'mid' }); });
+        Object.keys(seen).forEach(function (i) { var z = seen[i]; if (!(z.length === 2 && z[0] && z[0] === z[1])) s.push({ p: P[i], k: 'end' }); }); // a round shape has no corners along the way
+        Object.keys(cur).forEach(function (c) {
+            var l = cur[c], o = T.centerOf(l), sum = [0, 0, 0], deg = {}, open = 0; l.forEach(function (e) { e.forEach(function (p) { var k = p.join(); deg[k] = (deg[k] || 0) + 1; }); sum = V.add(sum, e[0]); }); Object.keys(deg).forEach(function (k) { if (deg[k] === 1) open++; });
+            if (o) s.push({ p: o.c, k: 'cen' }); else if (!open && l.length > 20) s.push({ p: V.mul(sum, 1 / l.length), k: 'cen' });
+            if (open) { var m = l[Math.floor(l.length / 2)]; s.push({ p: l.length % 2 ? V.lerp(m[0], m[1], 0.5) : m[0], k: 'mid' }); } else if (o) { var b = K.basis(o.n); [V.mad(o.c, b.u, o.r), V.mad(o.c, b.u, -o.r), V.mad(o.c, b.v, o.r), V.mad(o.c, b.v, -o.r)].forEach(function (p) { if (l.some(function (e) { return V.dist(e[0], p) < 0.01; })) s.push({ p: p, k: 'quad' }); }); }
+        }); spots.set(q.b, s); return s;
     }
     var closest = T.closest = function (r, o, d) { var w = V.sub(o, r.o), b = V.dot(r.d, d), k = 1 - b * b; return k < 1e-7 ? 0 : (b * V.dot(r.d, w) - V.dot(d, w)) / k; }; // along the line o + d, where the pointer's ray passes nearest
     var step = T.step = function () { var s = A.settings; return s.lenSnap ? s.lenSnapStep : s.snap ? s.snapSpacing : 0; };
@@ -245,10 +250,11 @@
         A.mouse.sx = x; A.mouse.sy = y; A.mouse.inside = true; T.sync(x, y); var o = opts(), w;
         if (o) {
             if (o.hover) { w = T.pickAny(x, y); T.hot = w && w.k !== 'out' ? w : null; }
-            T.hit = o.scan ? o.scan(x, y) : infer(x, y, o); if (o.live && T.hit && (T.hit.p || T.hit.t != null)) { try { o.live(T.hit); } catch (e) { console.error(e); } }
+            T.hit = o.scan ? o.scan(x, y) : infer(x, y, o); if (o.fields && T.boxes) T.hit = T.boxes.held(o, T.hit); if (o.live && T.hit && (T.hit.p || T.hit.t != null)) { try { o.live(T.hit); } catch (e) { console.error(e); } }
         } else if (!A.cmd && !T.mode) { T.hit = null; w = A.mouse.touch ? null : T.pickAny(x, y); T.hot = w && w.k !== 'out' ? w : null; }
         A.emit('cursor', T.to2((T.hit && T.hit.p) || T.ground(x, y))); A.redraw();
     }
+    T.again = function () { if (T.on && opts()) feel(A.mouse.sx, A.mouse.sy); };
     T.ground = function (x, y) { var s = T.sheet(); return T.onPlane(T.ray(x, y), s.o, s.n) || [0, 0, 0]; };
     function place(x, y) { // a click for a tool
         feel(x, y); var r = A.req, q = T.hit; if (!r || r.kind !== 'p3' || !q || (r.opts.handles && !q.g)) return; if (r.opts.base) T.lock = null; A.finishReq(q);
@@ -318,7 +324,7 @@
         if (!T.on || A.tab !== 'doc' || document.body.classList.contains('Chem_Open') || (e.target.closest && e.target.closest('.Modal'))) return;
         if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && !(e.target.id === 'cmdInput' && !e.target.value)) return;
         var ax = { ArrowRight: 'x', ArrowLeft: 'y', ArrowUp: 'z', ArrowDown: 'z' }[e.key], stop = function () { e.preventDefault(); e.stopPropagation(); };
-        if (ax && (T.mode === 'walk' || T.mode === 'look')) { stop(); T.walkKey(e.key, true); return; } var o = opts(); if (!o) return;
+        if (ax && (T.mode === 'walk' || T.mode === 'look')) { stop(); T.walkKey(e.key, true); return; } var o = opts(); if (!o) return; if (o.fields && T.boxes.key(e)) { e.stopPropagation(); return; }
         if (ax) { stop(); T.lock = T.lock === ax ? null : ax; feel(A.mouse.sx, A.mouse.sy); } // arrow keys hold an axis
         else if (e.key === 'Shift' && !e.repeat && o.base && !o.plane && !o.line && T.hit && T.hit.p) { var d = V.norm(V.sub(T.hit.p, o.base)); if (V.len(d)) { T.lock = isAxis(T.hit.k) ? T.hit.k : { d: d }; T.shift = true; } } // Shift holds the direction
         else if (e.key === 'Control' && !e.repeat && o.ctrl) { o.ctrl(); feel(A.mouse.sx, A.mouse.sy); }
@@ -360,7 +366,7 @@
             var on = T.sel.n.has(n.id) || hv === n.id, col = on ? A.css['--select'] : fg, p, q, m;
             if (n.t === 'dim') {
                 var k = V.sub(n.o, n.a), b = V.add(n.b, k); [[n.a, n.o], [n.b, b]].forEach(function (z) { stroke(c, line2(z[0], V.mad(z[1], V.norm(k), 8 / T.pxAt(z[1])), col, 1)); }); stroke(c, line2(n.o, b, col, 1.3)); p = S(n.o); q = S(b); m = T.noteSpot(n); if (p.z <= 0 || q.z <= 0) return;
-                var a = Math.atan2(q.y - p.y, q.x - p.x); head(c, p, a, col); head(c, q, a + Math.PI, col); label(c, m.x, m.y, len(V.dist(n.a, n.b)), col, true);
+                var a = Math.atan2(q.y - p.y, q.x - p.x); head(c, p, a, col); head(c, q, a + Math.PI, col); label(c, m.x, m.y, (n.dia ? '\u2300' : '') + len(V.dist(n.a, n.b)), col, true);
             } else if (n.t === 'text') { stroke(c, line2(n.a, n.p, col, 1.2)); p = S(n.a); q = S(n.p); if (q.z <= 0) return; if (p.z > 0) { c.beginPath(); c.arc(p.x, p.y, 2.6, 0, TAU); c.fillStyle = col; c.fill(); } n.w = Math.round(label(c, q.x, q.y, n.s, col, false)); }
             else if (n.t === 'line') stroke(c, line2(V.mad(n.p, n.d, -1e5), V.mad(n.p, n.d, 1e5), on ? col : soft, 1, [8, 6]));
             else if (n.t === 'point') { if (n.a) stroke(c, line2(n.a, n.p, on ? col : soft, 1, [8, 6])); p = S(n.p); if (p.z <= 0) return; c.setLineDash([]); c.beginPath(); c.moveTo(p.x - 5, p.y); c.lineTo(p.x + 5, p.y); c.moveTo(p.x, p.y - 5); c.lineTo(p.x, p.y + 5); c.strokeStyle = on ? col : '#c7ccd6'; c.lineWidth = 1.5; c.stroke(); }
@@ -368,7 +374,7 @@
         });
     }
     T.overlay = function (c) {
-        c.save(); notes(c); T.gizmo(c); var o = opts(), q = T.hit, pv = null, p;
+        c.save(); notes(c); T.gizmo(c); if (T.boxes) T.boxes.place(); var o = opts(), q = T.hit, pv = null, p;
         if (o && !T.mode && (A.mouse.inside || o.handles)) {
             try { pv = o.preview && (q || o.handles) ? o.preview(q || {}) : null; } catch (e) { console.error(e); }
             if (pv) { (pv.lines || []).forEach(function (l) { stroke(c, l); }); (pv.dots || []).forEach(function (d) { var z = S(d.p); if (z.z <= 0) return; c.setLineDash([]); c.fillStyle = d.c; c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 1; c.beginPath(); c.rect(z.x - d.r, z.y - d.r, d.r * 2, d.r * 2); c.fill(); c.stroke(); }); }
@@ -393,7 +399,7 @@
         else if (hot && hot.k === 'set') { var red = T.rgb('#ff3b30'); qs.forEach(function (q) { var id = q.inst ? q.inst.id : null; if (id === me) edge(q, hot.e, red, 3.5); else if (hot.i.has(id)) edge(q, null, red, 2.5); }); }
         else if (hot && (hot.k === 'face' || hot.k === 'edge' || hot.k === 'inst')) qs.forEach(function (q) {
             var id = q.inst ? q.inst.id : null, want = hot.k === 'inst' ? hot.inst.id : me; if (id !== want) return;
-            if (hot.k === 'face') face(q, hot.one ? new Set([hot.face.i]) : K.surface(q.mesh, hot.face.i), sc, 0.2); else if (hot.k === 'edge') edge(q, new Set([hot.edge.i]), sc, 2.6); else if (!s.i.has(id)) cage(q, sc, 1.2);
+            if (hot.k === 'face') face(q, K.surface(q.mesh, hot.face.i), sc, 0.2); else if (hot.k === 'edge') edge(q, hot.edge.c ? new Set(q.mesh.e.filter(function (e) { return e.c === hot.edge.c; }).map(function (e) { return e.i; })) : new Set([hot.edge.i]), sc, 2.6); else if (!s.i.has(id)) cage(q, sc, 1.2);
         });
         return t.length || l.length ? { t: t, l: l } : null;
     };
@@ -404,7 +410,7 @@
     };
     var leave = T.leave; T.leave = function () { T.busy = false; T.mode = null; T.walk(null); T.sel = fresh(); T.ctx = null; leave(); T.tool = null; A.emit('sel'); A.emit('three'); };
     // the 3D version of a tool runs while the 3D view is on; Move, Copy... stay 2D while only 2D objects are selected. All others work on the 2D drawing
-    var TWIN = { LINE: '3DLINE', PLINE: '3DLINE', RECTANG: '3DRECT', CIRCLE: '3DCIRCLE', CIRCLECD: '3DCIRCLE', CIRCLE2P: '3DCIRCLE', CIRCLE3P: '3DCIRCLE', ARC: '3DARC', ARCSCE: '3DARC', ARCCSE: '3DARC', POLYGON: '3DPOLYGON', PAN: '3DPAN', ZOOM: '3DZOOM', ZOOMWINDOW: '3DZOOMWINDOW', DIST: '3DTAPE', DIMLINEAR: '3DDIM', DIMALIGNED: '3DDIM', SELECTALL: '3DSELECTALL' };
+    var TWIN = { LINE: '3DLINE', PLINE: '3DLINE', RECTANG: '3DRECT', CIRCLE: '3DCIRCLE', CIRCLECD: '3DCIRCLE', CIRCLE2P: '3DCIRCLE', CIRCLE3P: '3DCIRCLE3P', ELLIPSE: '3DELLIPSE', SPLINE: '3DSPLINE', ARC: '3DARC', ARCSCE: '3DARCCENTER', ARCCSE: '3DARCCENTER', POLYGON: '3DPOLYGON', PAN: '3DPAN', ZOOM: '3DZOOM', ZOOMWINDOW: '3DZOOMWINDOW', DIST: '3DTAPE', DIMLINEAR: '3DDIM', DIMALIGNED: '3DDIM', SELECTALL: '3DSELECTALL' };
     var SAME = { MOVE: '3DMOVE', COPY: '3DCOPY', ROTATE: '3DROTATE', SCALE: '3DSCALE', ERASE: '3DERASE', OFFSET: '3DOFFSET', GROUP: '3DGROUP', UNGROUP: '3DEXPLODE', EXPLODE: '3DEXPLODE' };
     var run = A.run; A.run = function (name, arg) {
         if (!T.on || A.tab !== 'doc') return run(name, arg); var c = A.commands[name] || {}, only2 = A.doc.sel.length > 0 && !T.any(), to = TWIN[name] || (!only2 && SAME[name]);

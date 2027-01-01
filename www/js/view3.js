@@ -171,7 +171,7 @@
     T.busy2 = function () { return !!(A.physics && A.physics.active) || !!(A.particleSim && (A.particleSim.active || A.particleSim.running)); };
     T.outline = function (e, out) { // pieces of a 2D object: [{ a, b, c }], c the same for pieces of one curve
         out = out || []; var n = 0; if (e.type === 'ellipse' || e.type === 'spline') { E.prims(e).forEach(function (p) { out.push({ a: [p.a.x, p.a.y], b: [p.b.x, p.b.y], c: e.id + '.' }); }); return out; }
-        E.prims(e).forEach(function (p) { n++; if (p.t === 'seg') { out.push({ a: [p.a.x, p.a.y], b: [p.b.x, p.b.y] }); return; } var sw = p.full ? TAU : G.sweep(p.a1, p.a2), k = Math.max(2, Math.ceil(sw / TAU * 48 - 1e-9)), q = null; for (var i = 0; i <= k; i++) { var w = p.a1 + sw * (i === k && p.full ? 0 : i) / k, z = [p.cx + p.r * Math.cos(w), p.cy + p.r * Math.sin(w)]; if (q) out.push({ a: q, b: z, c: e.id + '.' + n }); q = z; } }); return out;
+        E.prims(e).forEach(function (p) { n++; if (p.t === 'seg') { out.push({ a: [p.a.x, p.a.y], b: [p.b.x, p.b.y] }); return; } var sw = p.full ? TAU : G.sweep(p.a1, p.a2), k = Math.max(2, Math.ceil(sw / TAU * (A.doc.ents.length > 900 ? 48 : K.round(p.r)) - 1e-9)), q = null; for (var i = 0; i <= k; i++) { var w = p.a1 + sw * (i === k && p.full ? 0 : i) / k, z = [p.cx + p.r * Math.cos(w), p.cy + p.r * Math.sin(w)]; if (q) out.push({ a: q, b: z, c: e.id + '.' + n }); q = z; } }); return out;
     };
     function sheetLines() {
         var l = [], t = [], skip = T.held2 || {};

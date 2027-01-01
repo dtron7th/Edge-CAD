@@ -640,7 +640,7 @@
                     tb.addEventListener('click', function () { A.run(it.cmd); });
                     body.appendChild(tb);
                 } else if (it.split) {
-                    var main = h('button', { class: 'R_Large', title: it.label }, [icon(it.icon), h('span', { text: it.label })]);
+                    var main = h('button', { class: 'R_Large', 'data-cmd': it.split, title: it.label }, [icon(it.icon), h('span', { text: it.label })]);
                     var arrow = h('button', { class: 'R_Split_Arrow', title: it.label + ' options' }, [icon('chevdown')]);
                     main.addEventListener('click', function () { A.run(it.split); });
                     arrow.addEventListener('click', function () { UI.menu(arrow, it.menu.map(function (x) { return { cmd: x[0], label: x[1], icon: x[2] }; })); });
