@@ -153,6 +153,34 @@
         var c = await curves('Patch: click the rim of the hole to close', { how: 'rim', max: 1, ok: function (x) { if (!x.closed) A.toast('The rim has to go all the way around', 'warn'); return x.closed; } }); if (!c) return false; c = c[0]; var run = runOf(c), pts = c.pts.length < 40 || run ? K.steps(c, Math.max(48, c.pts.length + c.pts.length % 2)) : c.pts, out = run ? runAt(c, run, pts) : null; if (!out && K.isFlat(c.pts)) { add(K.patch(c.pts, null, 0), 'Patch', [c]); return true; }
         return shaping('Type how much the patch bulges, or click to take it', Object.assign(bulgy(pts[0]), { name: 'Patch', from: [c], make: function () { return K.patch(pts, out, T.bulge); }, preview: function () { return { lines: lines(c) }; } }));
     });
+    // like F in Blender. Edges chosen first are filled at once; else it asks for them and shows the face while they are picked
+    tool('3DFILL', ['FILL', 'FILLFACE', 'MAKEFACE'], 'Fill Face', async function () {
+        var front = function (r, to) { // a face with nothing around it looks to the camera
+            if (r.m && r.lone) { var i = to && T.inst(to), f0 = T.axesOf().f; r.m.f.forEach(function (f) { if (!r.f.has(f.i)) return; var n = K.newell(f.o.map(function (v) { return i ? X.on(i.m, r.m.v[v]) : r.m.v[v]; })); if (f0 && V.dot(n, f0) > 0) K.flip(f); }); } return r;
+        }, finish = function (to, r) { A.snapshot(); putMesh(to, r.m); if (to === T.ctx) T.setSel({ f: r.f }); else T.clear(); T.done(); A.log(K.solid(r.m) ? 'Filled. The shape is closed now, a solid' : 'Filled'); };
+        if (T.sel.e.size) { var r0 = front(K.fill(T.mesh(), T.sel.e), T.ctx); if (r0.err) A.toast(r0.err, 'warn'); else finish(T.ctx, r0); return false; }
+        T.clear(); return T.pulling(async function (back) {
+            var got = [], at = null, res = null, why = null, to = null, mix = false, M = T.model();
+            var make = function () { // all from one shape: the face goes in there. From more than one, or a 2D line: a new surface
+                back(); res = null; why = null; if (!got.length) return; to = got[0].q ? target(got[0].q) : null; mix = got.some(function (c) { return !c.q || target(c.q) !== to; });
+                if (!mix) { var ids = new Set(); got.forEach(function (c) { c.es.forEach(function (e) { ids.add(e.i); }); }); res = K.fill(meshOf(to), ids); if (res.m) putMesh(to, front(res, to).m); }
+                else { var m = K.mesh(); got.forEach(function (c) { var b = m.v.length, k = m.n++; c.pts.forEach(function (p, i) { m.v.push(p.slice()); if (i || c.closed) m.e.push(Object.assign({ i: m.n++, a: i ? b + i - 1 : b + c.pts.length - 1, b: b + i }, c.pts.length > 5 ? { c: k } : {})); }); }); K.weld(m); res = K.fill(m, new Set(m.e.map(function (e) { return e.i; }))); if (res.m) { M.defs = Object.assign({}, M.defs, { '~': { name: '', mesh: res.m } }); M.insts = M.insts.concat([{ id: '~', def: '~', m: X.I() }]); } }
+                if (res.err) { why = res.err; res = null; }
+            };
+            for (;;) {
+                var q = await T.pt('Fill Face: ' + (got.length ? 'click more edges, or Enter to fill' : 'click the edges around the opening'), {
+                    scan: function (x, y) {
+                        var w = T.pickAny(x, y, { notes: false }); at = null; T.hot = null;
+                        if (w && w.hit && w.hit.edge && reach(w.hit.q)) { var hq = w.hit.q, e = w.hit.edge; at = { q: hq, es: e.c ? hq.mesh.e.filter(function (o) { return o.c === e.c; }) : [e], key: target(hq) + ':' + (e.c ? 'c' + e.c : e.i) }; var ch = chain(hq, e, true, at.es); at.pts = ch.pts; at.closed = ch.closed; }
+                        else if (w && w.k === 'ent' && T.flat2(w.ent)) { at = T.path2(w.ent); at.key = '2:' + w.ent.id; } return { p: T.ground(x, y), k: 'scan' };
+                    }, preview: function () { return { lines: flatten(got.map(function (c) { return lines(c); })).concat(at ? lines(at, '#6aa2ff', 3.5) : []), tip: got.length > 1 && why ? why : '' }; }
+                });
+                if (!q) break; if (!at) { A.toast('Point at an edge, a curve or a 2D line', 'warn'); continue; } T.busy = true; var i = got.findIndex(function (c) { return c.key === at.key; }); if (i >= 0) got.splice(i, 1); else got.push(at); make();
+            }
+            var done = res; back(true); if (!got.length) return false; if (!done) { A.toast(why || 'That does not make a face', 'warn'); return true; }
+            if (mix) add(done.m, 'Filled face'); else finish(to, done); return true;
+        });
+    });
     tool('3DPLANAR', ['PLANESURF'], 'Planar', async function () {
         var c = await curves('Planar: click closed outlines in one flat plane. Ones inside become holes', { ok: function (x, got) { if (!x.closed || !K.isFlat(x.pts)) { A.toast(x.closed ? 'That outline is not flat. Use Patch for it' : 'The outline has to be closed', 'warn'); return false; } return true; } }); if (!c) return false;
         var n = V.norm(K.newell(c[0].pts)), B = K.planeOf(n, c[0].pts[0]), s = []; if (c.some(function (x) { return x.pts.some(function (p) { return Math.abs(V.dot(n, p) - B.d) > 0.01; }); })) { A.toast('The outlines are not all in one plane', 'warn'); return true; } c.forEach(function (x, k) { var r = rimOf(x); x.pts.forEach(function (p, i) { var z = { a: K.flat(B, p), b: K.flat(B, x.pts[(i + 1) % x.pts.length]) }; if (r[i].c) z.c = k + '.' + r[i].c; s.push(z); }); });

@@ -1,6 +1,7 @@
 /* Xuan CAD 3D: more of the modelling engine (mesh3.js), with no drawing in it.
      K.bool     union, subtract and intersect: every face is cut where it meets the other body, and each piece is kept or dropped
      K.fillet   rounds or chamfers edges: the two faces draw back from the edge and a strip fills the gap
+     K.fill     a face on chosen edges, like F in Blender
      K.sheet    a surface from rows of points. Loft, revolve, network, blend and patch make those rows
    Meshes are plain data as in mesh3.js. Lengths are mm. */
 (function (root) {
@@ -137,6 +138,66 @@
         m.e.forEach(function (e) { if (!sel.has(key(e.a, e.b)) && !(us.get(key(e.a, e.b)) || []).length) edge(P(e.a), P(e.b), e); }); // lines without a face
         out.n = m.n; E.forEach(function (x) { var i = put([x[0], x[1]]), e = { i: x[2].i || out.n++, a: i[0], b: i[1] }; if (x[2].s) e.s = 1; if (x[2].c) e.c = x[2].c; if (x[2].hide) e.hide = 1; out.e.push(e); }); var seen = new Set(); out.e.forEach(function (e) { if (seen.has(e.i)) e.i = out.n++; seen.add(e.i); });
         K.weld(out); new K.Op(out).orient(); if (closed && !K.solid(out)) return { err: BIG }; return { m: out };
+    };
+
+    // ================= fill: a face on chosen edges =================
+    // the triangles over a rim that is not flat, with the least area. P: its places in order. Gives [[i, j, k]]
+    function span(P) {
+        var n = P.length, c = [], at = [], i, j, k, out = [], todo = [[0, n - 1]];
+        for (i = 0; i < n; i++) { c.push(new Float64Array(n)); at.push(new Int32Array(n)); }
+        var cost = function (a, b, d) { var x = V.sub(b, a), y = V.sub(d, a), z = V.sub(d, b), A = V.len(V.cross(x, y)) / 2, r = V.dot(x, x) + V.dot(y, y) + V.dot(z, z); return A + r * 1e-3 + (A < Math.sqrt(r) * EPS ? r * 1e3 : 0); }; // a flat sliver is the last choice
+        for (var w = 2; w < n; w++) for (i = 0; i + w < n; i++) { j = i + w; var best = Infinity, b = i + 1; for (k = i + 1; k < j; k++) { var q = c[i][k] + c[k][j]; if (q >= best) continue; q += cost(P[i], P[k], P[j]); if (q < best) { best = q; b = k; } } c[i][j] = best; at[i][j] = b; }
+        while (todo.length) { var t = todo.pop(); if (t[1] - t[0] < 2) continue; k = at[t[0]][t[1]]; out.push([t[0], k, t[1]]); todo.push([t[0], k], [k, t[1]]); } return out;
+    }
+    // edges as runs: { l: vertices in order, closed }. null when they fork
+    function runs(es) {
+        var by = new Map(), seen = new Set(), out = [], fork = false, put = function (v, e) { var l = by.get(v); if (!l) by.set(v, l = []); l.push(e); if (l.length > 2) fork = true; }; es.forEach(function (e) { put(e.a, e); put(e.b, e); }); if (fork) return null;
+        var go = function (v) { var l = [v]; for (;;) { var e = by.get(v).filter(function (x) { return !seen.has(x); })[0]; if (!e) return l; seen.add(e); v = e.a === v ? e.b : e.a; l.push(v); } };
+        by.forEach(function (l, v) { if (l.length === 1 && !seen.has(l[0])) out.push({ l: go(v), closed: false }); }); es.forEach(function (e) { if (seen.has(e)) return; var l = go(e.a); l.pop(); out.push({ l: l, closed: true }); }); return out;
+    }
+    // ids: edges. Like F in Blender: a closed loop gets a face, a loop inside another in the same plane becomes a hole, open runs are joined
+    // at their ends first. One edge (or curve) alone stands for the flat opening it is on. Gives { m, f: the new faces } or { err: why not }
+    K.fill = function (src, ids) {
+        var m = K.copy(src), op = new K.Op(m), us = op.users(), es = m.e.filter(function (e) { return ids.has(e.i); }), P = function (i) { return m.v[i]; }, n = function (e) { return (us.get(key(e.a, e.b)) || []).length; }, pts = function (l) { return l.map(P); }, mades = []; if (!es.length) return { err: 'Pick the edges first' };
+        var there = function (l) { // is this flat loop filled already
+            var pl = K.planeOf(V.norm(K.newell(pts(l))), P(l[0])), s = K.samples([pts(l).map(function (p) { return flat(pl, p); })])[0]; return !s || op.inPlane(pl).some(function (x) { return K.inLoops(s, x.ls); });
+        };
+        var rs = runs(es); if (!rs) { [1, 0].some(function (k) { var some = es.filter(function (e) { return n(e) === k; }); rs = some.length ? runs(some) : null; return rs; }); if (!rs) return { err: 'Those edges fork. Pick only the ones around the opening' }; } // all of a shape: its open edges
+        var open = rs.filter(function (r) { return !r.closed; }), full = rs.filter(function (r) { return r.closed; }).map(function (r) { return r.l; });
+        if (rs.length === 1 && open.length && es.every(function (e) { return e === es[0] || (e.c && e.c === es[0].c); })) { // one edge: go around the opening
+            var k0 = n(es[0]), pool = k0 < 2 ? m.e.filter(function (e) { return !e.s && !e.hide && n(e) === k0; }) : [], by = {}; pool.forEach(function (e) { (by[e.a] = by[e.a] || []).push(e); (by[e.b] = by[e.b] || []).push(e); });
+            var l = open[0].l.slice(), on = new Set(es), v = l[l.length - 1]; for (;;) { var nx = (by[v] || []).filter(function (e) { return !on.has(e); }); if (nx.length !== 1) break; on.add(nx[0]); v = nx[0].a === v ? nx[0].b : nx[0].a; if (v === l[0]) break; l.push(v); }
+            if (v === l[0] && l.length > 2 && K.isFlat(pts(l)) && !there(l)) { full.push(l); open = []; } else if (open[0].l.length < 3) return { err: 'One edge is not enough there. Pick more edges around the opening' };
+        }
+        if (open.length) { // the end of one run goes on to the nearest end of the next
+            var far = function (a, b) { return V.dist(P(a), P(b)); }, loop = open.shift().l.slice(); while (open.length) {
+                var end = loop[loop.length - 1], best = Infinity, at = 0, rev = false; open.forEach(function (r, i) { [false, true].forEach(function (t) { var a = t ? r.l[r.l.length - 1] : r.l[0], z = t ? r.l[0] : r.l[r.l.length - 1], d = far(end, a) + (open.length === 1 ? far(z, loop[0]) : 0); if (d < best) { best = d; at = i; rev = t; } }); }); var g = open.splice(at, 1)[0].l; loop = loop.concat(rev ? g.slice().reverse() : g);
+            } if (loop.length < 3) return { err: 'Pick at least two edges' }; full.push(loop); mades.push(loop);
+        }
+        var out = [], err = null, flats = []; full.forEach(function (l) {
+            var q = pts(l), N = K.newell(q), L = 0; q.forEach(function (p) { L = Math.max(L, V.dist(p, q[0])); }); if (V.len(N) < L * EPS && q.every(function (p) { var d = V.norm(V.sub(q.reduce(function (a, b) { return V.dist(b, q[0]) > V.dist(a, q[0]) ? b : a; }, q[0]), q[0])); return V.len(V.cross(d, V.sub(p, q[0]))) < EPS * 3; })) { err = 'Those edges are all on one line'; return; }
+            if (!K.isFlat(q)) { flats.push({ l: l }); return; } var pl = K.planeOf(V.norm(N), q[0]), F = q.map(function (p) { return flat(pl, p); });
+            if (mades.indexOf(l) >= 0) { var X = function (a, b, c) { return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); }; F.forEach(function (a, i) { var b = F[(i + 1) % F.length]; if (op.em.has(key(l[i], l[(i + 1) % l.length]))) return; F.forEach(function (c, j) { var d = F[(j + 1) % F.length]; if (X(a, b, c) * X(a, b, d) < -1e-9 && X(c, d, a) * X(c, d, b) < -1e-9) err = 'The face would cross itself. Pick the edges all the way around'; }); }); }
+            flats.push({ l: l, pl: pl, F: F });
+        }); if (err) return { err: err };
+        flats.forEach(function (x) { // which loops lie inside this one
+            x.up = x.pl ? flats.filter(function (y) { return y !== x && y.pl && Math.abs(V.dot(x.pl.n, y.pl.n)) > 0.99999 && Math.abs(V.dot(y.pl.n, P(x.l[0])) - y.pl.d) < EPS * 3 && K.inLoops(flat(y.pl, P(x.l[0])), [y.F]); }) : [];
+        });
+        var add = function (l, h, mat) { var f = { i: m.n++, o: l.slice() }; if (h && h.length) f.h = h; if (mat) f.m = mat; m.f.push(f); out.push(f); };
+        flats.forEach(function (x) {
+            if (x.up.length % 2) return; var l = x.l, mats = new Set(), like = null; l.forEach(function (a, i) { (us.get(key(a, l[(i + 1) % l.length])) || []).forEach(function (f) { mats.add(f.m || ''); like = f.m; }); }); if (mats.size !== 1) like = null;
+            if (x.pl) {
+                var hs = flats.filter(function (y) { return y.up.length === x.up.length + 1 && y.up.indexOf(x) >= 0; }), pl = x.pl, s = K.samples([x.F].concat(hs.map(function (y) { return pts(y.l).map(function (p) { return flat(pl, p); }); })))[0]; if (!s || op.inPlane(pl).some(function (z) { return K.inLoops(s, z.ls); })) { err = 'There is already a face there'; return; }
+                add(l, hs.map(function (y) { return V.dot(y.pl.n, pl.n) > 0 ? y.l.slice().reverse() : y.l.slice(); }), like);
+            } else {
+                var q = pts(l), N = l.length, have = new Set(m.f.map(function (f) { return f.o.slice().sort().join(); })), tri; if (N <= 260) tri = span(q).map(function (t) { return t.map(function (i) { return l[i]; }); });
+                else { var c = m.v.push(q.reduce(function (a, p) { return V.mad(a, p, 1 / N); }, [0, 0, 0])) - 1; tri = l.map(function (a, i) { return [a, l[(i + 1) % N], c]; }); }
+                if (tri.every(function (t) { return have.has(t.slice().sort().join()); })) { err = 'There is already a face there'; return; } var rim = new Set(l.map(function (a, i) { return key(a, l[(i + 1) % N]); }));
+                tri.forEach(function (t) { add(t, null, like); t.forEach(function (a, i) { var b = t[(i + 1) % 3], k = key(a, b); if (!rim.has(k) && !op.em.has(k)) op.put(a, b, { s: 1 }); }); });
+            }
+            l.forEach(function (a, i) { var b = l[(i + 1) % l.length]; if (!op.em.has(key(a, b))) op.put(a, b); });
+        }); if (!out.length) return { err: err || 'That does not make a face' };
+        op.orient(); var ids2 = new Set(out.map(function (f) { return f.i; })), lone = out.every(function (f) { return K.loops(f).every(function (l) { return l.every(function (a, i) { return !us.has(key(a, l[(i + 1) % l.length])); }); }); }); op.done(); return { m: m, f: ids2, lone: lone };
     };
 
     // ================= surfaces =================

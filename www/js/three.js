@@ -425,7 +425,7 @@
     };
     // SketchUp's letters, then Enter
     var KEYS = { L: '3DLINE', R: '3DRECT', C: '3DCIRCLE', A: '3DARC', M: '3DMOVE', Q: '3DROTATE', S: '3DSCALE', F: '3DOFFSET', P: '3DPUSH', E: '3DERASE', B: '3DPAINT', T: '3DTAPE', O: '3DORBIT', H: '3DPAN', Z: '3DZOOM', G: '3DCOMPONENT' }, res = A.resolveCmd;
-    A.resolveCmd = function (t) { return (T.on && KEYS[t.toUpperCase()]) || res(t); };
+    A.resolveCmd = function (t) { t = t.trim(); if (T.on && t.toUpperCase() === 'F' && T.sel.e.size && !T.sel.f.size) return '3DFILL'; return (T.on && KEYS[t.toUpperCase()]) || res(t); }; // F with edges chosen fills them, as in Blender
 
     function init() {
         cv = document.getElementById('cv'); var v = document.getElementById('viewport'), on = function (n, f, o) { v.addEventListener(n, f, o || true); }; on('pointerdown', down); on('pointermove', moved); on('pointerup', up); on('pointercancel', up);
