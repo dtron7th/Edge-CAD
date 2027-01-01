@@ -86,7 +86,7 @@
         for (var i = 0; i < 8; i++) { var p = [b[i & 1][0], b[i >> 1 & 1][1], b[i >> 2 & 1][2]], q = V.sub(p, m), z = o.flat ? 0 : -V.dot(q, a.f); d = Math.max(d, Math.abs(V.dot(q, a.r)) * F / (A.cw * 0.43) + z, Math.abs(V.dot(q, a.u)) * F / (A.ch * 0.38) + z); }
         var to = { t: m, d: d, yaw: o.yaw, pitch: o.pitch }; if (o.flat != null) to.flat = o.flat; if (fast) { Object.assign(c, to); now = null; } else T.fly(to);
     };
-    T.extents = function (fast) { T.fit(A.human.blank(A.doc) && !T.hasModel() ? [[-500, -1500, 0], [3600, 1200, 1900]] : T.bounds(), null, fast); }; // an empty drawing: the person and room to build next to them
+    T.extents = function (fast, at) { T.fit(A.human.blank(A.doc) && !T.hasModel() ? [[-500, -1500, 0], [3600, 1200, 1900]] : T.bounds(), at, fast); }; // an empty drawing: the person and room to build next to them
     // the 2D ways to move the view move the camera
     var zt = A.zoomTo, ze = A.zoomExtents, za = A.zoomAt, pb = A.panBy, fg = A.fling;
     A.zoomTo = function (b) { if (!T.on || (b.three)) return zt(b); T.fit([T.to3({ x: b.x1, y: b.y1 }), T.to3({ x: b.x2, y: b.y2 })].reduce(function (r, p) { return [r[0].map(function (v, i) { return Math.min(v, p[i]); }), r[1].map(function (v, i) { return Math.max(v, p[i]); })]; }, [[1e300, 1e300, 1e300], [-1e300, -1e300, -1e300]])); };

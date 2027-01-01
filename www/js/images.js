@@ -1,4 +1,4 @@
-/* Xuan CAD image references (Home tab): a picture under the drawing to trace or to compare with.
+/* Xuan CAD image references (2D tab): a picture under the drawing to trace or to compare with.
    The object is { type: 'image', p: lower left corner, w, h, rot, flip, opacity, img: key, name }. The picture itself is kept once in X.data
    by its key, so undo, copies and the autosave stay small. It is written into the .ecad file (images: { key: data URL }), and kept on the
    device in IndexedDB for the drawings that are open. */

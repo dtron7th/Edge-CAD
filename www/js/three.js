@@ -374,7 +374,7 @@
         });
     }
     T.overlay = function (c) {
-        c.save(); notes(c); T.gizmo(c); if (T.boxes) T.boxes.place(); var o = opts(), q = T.hit, pv = null, p;
+        c.save(); notes(c); T.gizmo(c); if (T.cube) T.cube(); if (T.boxes) T.boxes.place(); var o = opts(), q = T.hit, pv = null, p;
         if (o && !T.mode && (A.mouse.inside || o.handles)) {
             try { pv = o.preview && (q || o.handles) ? o.preview(q || {}) : null; } catch (e) { console.error(e); }
             if (pv) { (pv.lines || []).forEach(function (l) { stroke(c, l); }); (pv.dots || []).forEach(function (d) { var z = S(d.p); if (z.z <= 0) return; c.setLineDash([]); c.fillStyle = d.c; c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 1; c.beginPath(); c.rect(z.x - d.r, z.y - d.r, d.r * 2, d.r * 2); c.fill(); c.stroke(); }); }
@@ -404,7 +404,7 @@
         return t.length || l.length ? { t: t, l: l } : null;
     };
 
-    // ================= Esc, and the tools of the Home tab =================
+    // ================= Esc, and the tools of the 2D tab =================
     var cancel = A.cancel; A.cancel = function () { // one step back: camera tool, tool, selection, group
         if (T.on && T.mode) { T.mode = null; T.walk(null); A.emit('three'); A.redraw(); return; } var idle = T.on && !A.req && !A.cmd, had = idle && (T.any() || A.doc.sel.length); cancel(); if (had) T.clear(); else if (idle && T.ctx) T.closeGroup();
     };

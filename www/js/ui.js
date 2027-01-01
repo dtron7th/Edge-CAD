@@ -325,7 +325,7 @@
 
     // ================= ribbon =================
     var RIBBON = [
-        { tab: 'Home', panels: [
+        { tab: '2D', panels: [
             { title: 'Draw', items: [
                 { large: 'LINE', label: 'Line', icon: 'line' },
                 { large: 'PLINE', label: 'Polyline', icon: 'pline' },
@@ -491,7 +491,7 @@
     };
     A.define('HUMAN', ['PERSON', 'PEOPLE'], function () { if (A.tab !== 'doc') { A.tab = 'doc'; A.emit('doc'); } UI.humanPicker(); }, { instant: true, label: 'Human Reference' });
 
-    var ribbonTab = 'Home', ribbonShown = 'Home';
+    var ribbonTab = '2D', ribbonShown = '2D';
     UI.addRibbonTab = function (t, at) { if (at == null) RIBBON.push(t); else RIBBON.splice(at, 0, t); };
     UI.ribbonTab = function () { return ribbonTab; };
     UI.buildRibbon = function (name) { if (name) ribbonTab = name; buildRibbon(); };
@@ -613,7 +613,7 @@
     function buildRibbon() {
         var tabs = $('#ribbonTabs'), panels = $('#ribbonPanels');
         tabs.innerHTML = '';
-        if (!RIBBON.some(function (t) { return t.tab === ribbonTab && (!t.when || t.when()); })) ribbonTab = 'Home';
+        if (!RIBBON.some(function (t) { return t.tab === ribbonTab && (!t.when || t.when()); })) ribbonTab = A.three && A.three.on ? '3D' : '2D';
         RIBBON.forEach(function (t) {
             if (t.when && !t.when()) return; // a tab that only shows for what is selected
             var b = h('button', { class: 'Ribbon_Tab' + (t.when ? ' Context_Tab' : '') + (t.tab === ribbonTab ? ' Active' : ''), text: t.tab });

@@ -269,7 +269,7 @@
             return { title: p, items: [{ custom: function () { return h('div', { class: 'R_Col' }, by[p].map(function (f) { var l = h('label', { class: 'R_Arr', title: f.tip || f.label, html: window.ICONS[f.icon] }); l.appendChild(h('span', { text: f.label })); l.appendChild(input(g, f)); return l; })); } }] };
         }), [{ title: 'Properties', items: props }, { title: 'Options', items: [big('ARRAYSOURCE', 'Edit Source', 'arrayedit'), big('ARRAYREPLACE', 'Replace Item', 'arrayreplace'), big('ARRAYDELETE', 'Delete Item', 'arraydrop'), big('ARRAYRESET', 'Reset Array', 'arrayreset')] }, { title: 'Close', items: [big('ARRAYCLOSE', 'Close Array', 'close')] }]);
     }
-    var UI = A.ui, before = 'Home', shown = '', when = function () { return !!(A.doc && (X.editing() || X.of())); };
+    var UI = A.ui, before = '2D', shown = '', when = function () { return !!(A.doc && (X.editing() || X.of())); };
     UI.addRibbonTab({ tab: 'Array', when: when, panels: panels });
     X.show = function () { if (when()) { if (UI.ribbonTab() !== 'Array') before = UI.ribbonTab(); UI.buildRibbon('Array'); shown = state(); } };
     function state() { var e = X.editing(), g = e || X.of(); return g ? (e ? 'edit' : '') + A.doc.uid + g.id + JSON.stringify(Object.assign({}, g.array, { path: 0, key: 0 })) : ''; }

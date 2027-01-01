@@ -1,4 +1,4 @@
-/* Xuan CAD 3D: the 3D tab of the ribbon with its icons, the 3D menu, the right-click menu, Properties and the 2D | 3D switch. */
+/* Xuan CAD 3D: the 3D tab of the ribbon with its icons, the 3D menu, the right-click menu, Properties and the 2D and 3D tabs, which switch the view. */
 (function (A, E, K) {
     'use strict';
     var T = A.three, V = K.V, X = K.X, UI = A.ui, I = window.ICONS;
@@ -63,7 +63,7 @@
         v2d: s('<path d="M4 4v16h16"/><path class="a" d="M7 17l5-8 4 4 4-7"/>')
     });
 
-    // ================= the tab, between Home and Annotate =================
+    // ================= the tab, between 2D and Annotate =================
     var VIEWS = [['ISO', 'Iso'], ['TOP', 'Top'], ['FRONT', 'Front'], ['RIGHT', 'Right'], ['BACK', 'Back'], ['LEFT', 'Left'], ['BOTTOM', 'Bottom']].map(function (v) { return ['3DVIEW' + v[0], v[1], 'd3views']; }).concat([['3DPERSPECTIVE', 'Perspective on/off', 'd3persp']]), STYLE = T.STYLES.map(function (q) { return ['3DSTYLE' + q[0].toUpperCase(), q[1], q[2]]; });
     var TAB = { tab: '3D', panels: [
         { title: 'Select', items: [{ large: '3DSELECT', label: 'Select', icon: 'd3select' }, { col: [['3DCOMPONENT', 'Make Component', 'd3comp'], ['3DPAINT', 'Paint Bucket', 'd3paint'], ['3DERASE', 'Eraser', 'erase']] }] },
@@ -80,7 +80,9 @@
         { title: 'Section', items: [{ large: '3DSECTION', label: 'Section Plane', icon: 'd3section' }, { large: '3DCUT', label: 'Cut On/Off', icon: 'd3cut' }] }
     ] };
     UI.addRibbonTab(TAB, 1);
-    A.on('ribbon', function (t) { if (t === '3D' && !T.on) setTimeout(function () { if (!T.on) T.enter(); }, 0); }); // opening the tab opens the 3D view
+    // the 2D and 3D tabs are the switch: opening one shows that view, and a view opened another way brings its tab
+    A.on('ribbon', function (t) { if (t === '3D' || t === '2D') setTimeout(function () { var now = UI.ribbonTab(); if (now === '3D' && !T.on) T.enter(); else if (now === '2D' && T.on) T.leave(); }, 0); });
+    var was = false; A.on('three', function () { if (T.on === was) return; was = T.on; if (UI.ribbonTab() === (was ? '2D' : '3D')) UI.buildRibbon(was ? '3D' : '2D'); });
     var iconOf = { '3DHIDE': 'eyeoff', '3DUNHIDE': 'eye', '3DPERSPECTIVE': 'd3persp' }; TAB.panels.forEach(function (p) { p.items.forEach(function (i) { if (i.large) iconOf[i.large] = i.icon; (i.col || i.menu || []).forEach(function (c) { iconOf[c[0]] = c[2]; }); }); });
     UI.menu3 = function () { return ['3DPUSH', '3DMOVE', '3DROTATE', '3DSCALE', '3DOFFSET', '-', '3DFILLET', '3DCHAMFER', '3DUNION', '3DSUBTRACT', '3DINTERSECT', '-', '3DLINE', '3DRECT', '3DCIRCLE', '3DELLIPSE', '3DARC', '3DSLOT', '3DPOLYGON', '3DSPLINE', '3DFREEHAND', '3DLETTERS', '-', '3DMAKE', '3DLAY', '-', '3DGROUP', '3DCOMPONENT', '3DEXPLODE', '3DHIDE', '3DUNHIDE', '-', '3DTAPE', '3DSECTION', '3DPERSPECTIVE', T.on ? '2D' : '3D'].map(function (k) { return k === '-' ? k : { cmd: k, label: A.commands[k].label, icon: iconOf[k] || 'd3views' }; }); };
 
@@ -89,7 +91,7 @@
         var v = document.getElementById('viewport'), on = {}; if (!v || !sw) return; var idle = T.on && !T.mode && !T.tool && !A.cmd; ['orbit', 'pan', 'zoom', 'look', 'walk', 'stand', 'win'].forEach(function (k) { v.classList.toggle('V3_' + k, T.on && T.mode === k); }); v.classList.toggle('V3_tool', T.on && !T.mode && !!T.tool); v.classList.toggle('V3_sel', idle);
         if (T.on) { if (T.mode) on[T.MODES[T.mode]] = 1; else if (T.tool) on[T.tool] = 1; else if (idle) on['3DSELECT'] = 1; if (T.hide2) on['3DHIDE2D'] = 1; if (T.model().flat) on['3DLAY'] = 1; if (T.cut()) on['3DCUT'] = 1; }
         TAB.panels[1].items.forEach(function (i) { if (i.menu && i.menu.some(function (m) { return on[m[0]]; })) on[i.split] = 1; });
-        document.querySelectorAll('#ribbonPanels [data-cmd^="3D"]').forEach(function (b) { b.classList.toggle('On', !!on[b.dataset.cmd]); }); sw.hidden = !T.on; sw.lastChild.hidden = !T.ctx; var md = document.querySelector('.Status_Model'); if (md) md.textContent = T.on ? '3D' : 'MODEL';
+        document.querySelectorAll('#ribbonPanels [data-cmd^="3D"]').forEach(function (b) { b.classList.toggle('On', !!on[b.dataset.cmd]); }); sw.hidden = !T.on || !T.ctx; var md = document.querySelector('.Status_Model'); if (md) md.textContent = T.on ? '3D' : 'MODEL';
     }
     ['three', 'command', 'sim', 'doc', 'change'].forEach(function (k) { A.on(k, look); });
 
@@ -122,10 +124,10 @@
         if (ns.length === 1 && ns[0].t === 'text') r.group('Text', [row('Contents', words(ns[0].s, function (v) { M.notes = M.notes.map(function (n) { return n.id === ns[0].id ? Object.assign({}, n, { s: v }) : n; }); }))]); return true;
     };
 
-    // ================= the switch at the top left of the 3D view =================
+    // ================= Close group, at the top left of the 3D view =================
     function init() {
-        var h = UI.h, b2 = h('button', { text: '2D', title: 'Back to the 2D drawing' }), b3 = h('button', { class: 'On', text: '3D', title: '3D view' }), g = h('button', { class: 'V3_Group', text: 'Close group', title: 'Stop editing this group', hidden: true });
-        b2.addEventListener('click', function () { A.run('2D'); }); g.addEventListener('click', T.closeGroup); sw = h('div', { class: 'V3_Switch', role: 'group', 'aria-label': '2D or 3D view', hidden: true }, [h('div', {}, [b2, b3]), g]); document.getElementById('viewport').appendChild(sw); look();
+        var g = UI.h('button', { class: 'V3_Group', text: 'Close group', title: 'Stop editing this group', hidden: true });
+        g.addEventListener('click', T.closeGroup); sw = g; document.getElementById('viewport').appendChild(g); look();
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })(window.EdgeCAD, window.E, window.M3);
