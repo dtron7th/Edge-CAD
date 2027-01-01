@@ -33,6 +33,13 @@
                 <data android:scheme="xuancad" android:host="login" />
             </intent-filter>
 
+            <!-- Open Earth's "Export to Xuan CAD" (see OpenDrawingPlugin) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:mimeType="application/vnd.sozinx.ecad" />
+            </intent-filter>
+
         </activity>
 
         <provider
