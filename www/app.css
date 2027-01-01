@@ -248,6 +248,18 @@ select { background: var(--panel); border: 1px solid var(--border); border-radiu
 .Usage_Line { height: 1px; background: var(--border); margin: 4px 0; }
 .Usage_Note { font-size: 12px; line-height: 1.5; padding: 10px 12px; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); }
 .Usage_Foot { gap: 4px; }
+.Usage_Foot .Button { margin-left: auto; }
+.Usage_Extra { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+.Usage_Extra[hidden] { display: none; }
+.Usage_Extra b { font-weight: 500; }
+.Usage_Extra span { font-size: 12px; color: var(--text-dim); text-align: right; }
+.Usage_Text { font-size: 13px; line-height: 1.55; color: var(--text-dim); }
+.Usage_Way { display: flex; flex-direction: column; gap: 3px; padding: 11px 13px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); }
+.Usage_Way span { font-size: 12px; line-height: 1.5; color: var(--text-dim); }
+.Usage_Say { min-height: 18px; font-size: 12px; color: var(--text-dim); }
+.Usage_Say.Bad { color: #ff8f87; } .Usage_Say.Good { color: #34c759; }
+.Usage_Acts { display: flex; justify-content: flex-end; gap: 8px; }
+.Usage_Acts .Button:disabled { opacity: 0.5; }
 @media (max-width: 560px) { .Usage_Row { grid-template-columns: 1fr auto; } .Usage_Bar { grid-column: 1 / -1; grid-row: 2; } }
 
 /* ================= layers panel ================= */

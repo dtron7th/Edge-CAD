@@ -61,7 +61,10 @@ function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecr
         return o;
     }
     const pct = (v, max) => max > 0 ? Math.min(100, 100 * v / max) : 100;
-    const shown = (o) => ({ hour: { percent: pct(o.hourUsd, LIMIT.hour), resetsAt: o.hourReset }, week: { percent: pct(o.weekUsd, LIMIT.week), resetsAt: o.weekReset } });
+    // a person's limits follow their plan; extra is usage from packs, told as how many full sessions of the normal plan it is
+    const limitOf = (user) => ({ hour: LIMIT.hour * (user.times || 1), week: LIMIT.week * (user.times || 1) }), extraOf = (user, o) => Math.max(0, o[user.shop.billing.extraField()] || 0);
+    const shown = (o, user) => { const L = limitOf(user), x = extraOf(user, o); return { hour: { percent: pct(o.hourUsd, L.hour), resetsAt: o.hourReset }, week: { percent: pct(o.weekUsd, L.week), resetsAt: o.weekReset }, extra: { sessions: LIMIT.hour > 0 ? Math.round(100 * x / LIMIT.hour) / 100 : 0, packs: o.packs || 0 } }; };
+    const more = ({ product: p, billing }) => p.pack && p.max ? { open: billing.live(), max: { cents: p.max.cents, times: p.max.times }, pack: { cents: p.pack.cents, sessions: Math.round(p.pack.usd / (LIMIT.hour || 1)) } } : null; // what the website offers
 
     async function begin(user) { // checks every limit and takes this person's one place in line
         const id = crypto.randomUUID();
@@ -69,7 +72,7 @@ function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecr
             const [u, t] = await Promise.all([tx.get(useRef(user)), tx.get(dayRef())]);
             const o = fresh(u.data());
             if (((t.data() || {}).usd || 0) >= TOTAL) throw new Fail(429, 'paused', user.shop.product.ai + ' has reached its limit for today. It opens again tomorrow.');
-            if (o.hourUsd >= LIMIT.hour || o.weekUsd >= LIMIT.week) throw new Fail(429, 'limit', 'You have used up your AI usage for now.', { usage: shown(o) });
+            const L = limitOf(user); if ((o.hourUsd >= L.hour - 1e-9 || o.weekUsd >= L.week - 1e-9) && extraOf(user, o) <= 0) throw new Fail(429, 'limit', 'You have used up your AI usage for now.', { usage: shown(o, user) });
             if (o.busyUntil > now()) throw new Fail(409, 'busy', user.shop.product.ai + ' is still working on your last message.');
             if (!o.hourReset) o.hourReset = now() + WINDOW.hour;
             if (!o.weekReset) o.weekReset = now() + WINDOW.week;
@@ -85,12 +88,15 @@ function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecr
             if (spent > 0) {
                 if (!o.hourReset) o.hourReset = now() + WINDOW.hour;
                 if (!o.weekReset) o.weekReset = now() + WINDOW.week;
-                o.hourUsd += spent; o.weekUsd += spent;
+                // what is left of the limits goes first, then packs
+                const L = limitOf(user), room = Math.max(0, Math.min(L.hour - o.hourUsd, L.week - o.weekUsd)), x = extraOf(user, o), paid = Math.min(Math.max(0, spent - room), x);
+                if (paid > 0) o[user.shop.billing.extraField()] = x - paid < 0.005 ? 0 : x - paid;
+                o.hourUsd += spent - paid; o.weekUsd += spent - paid;
                 tx.set(dayRef(), { usd: ((t.data() || {}).usd || 0) + spent });
             }
             if (o.busyId === id) { o.busyUntil = 0; o.busyId = ''; }
             tx.set(useRef(user), o);
-            return shown(o);
+            return shown(o, user);
         });
     }
 
@@ -180,6 +186,7 @@ function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecr
     async function chat(req, res) {
         const user = verified(await person(req)), { billing, product } = user.shop, plan = await billing.read(user.uid);
         if (!billing.isPro(plan)) throw new Fail(402, 'pro', plan && ['past_due', 'unpaid'].includes(plan.status) ? 'Your last ' + product.name + ' payment did not go through.' : product.ai + ' is part of ' + product.name + '.', { plan: billing.shown(plan) });
+        user.times = billing.times(plan);
         const ask = readChat(req.body); ask.app = product.id; // the plan decides, so one app's key never opens the other's AI
         const id = await begin(user);
         const stop = new AbortController(), usage = {}; let outChars = 0, finalOut = false, spent = 0, started = false, gone = false;
@@ -224,6 +231,7 @@ function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecr
         if (!gone) res.end();
     }
 
+    async function state(u, plan) { u.times = u.shop.billing.times(plan); return { usage: shown(fresh((await useRef(u).get()).data()), u), plan: u.shop.billing.shown(plan), more: more(u.shop) }; }
     const site = (origin) => origin && ORIGINS.some((o) => o.test(origin)) ? origin : 'https://sozin-x.com'; // where Stripe sends people back to
 
     return async function handler(req, res) {
@@ -235,10 +243,10 @@ function createHandler({ db, auth, fetch, apiKey, stripeKey = () => '', hookSecr
         try {
             const path = req.method + ' ' + (req.path || '/').replace(/^\/xuanai(?=\/|$)/, '').replace(/\/+$/, '');
             if (path === 'POST /chat') await chat(req, res);
-            else if (path === 'GET /usage') { const u = await person(req); res.json({ usage: shown(fresh((await useRef(u).get()).data())), plan: u.shop.billing.shown(await u.shop.billing.read(u.uid)), apps: ['cad', 'earth'], sold: Object.keys(PRODUCTS) }); }
-            else if (path === 'POST /subscribe') { const u = verified(await member(req)); res.json({ url: await u.shop.billing.subscribe(u, site(origin)) }); }
+            else if (path === 'GET /usage') { const u = await person(req); res.json({ ...await state(u, await u.shop.billing.read(u.uid)), apps: ['cad', 'earth'], sold: Object.keys(PRODUCTS) }); }
+            else if (path === 'POST /subscribe') { const u = verified(await member(req)); const want = (req.body && req.body.plan) || ''; if (!['', 'max', 'pack'].includes(want)) throw new Fail(400, 'bad', 'That plan is not known.'); res.json({ url: await u.shop.billing.subscribe(u, site(origin), want, useRef(u).id) }); }
             else if (path === 'POST /portal') { const u = await member(req); res.json({ url: await u.shop.billing.portal(u, site(origin)) }); }
-            else if (path === 'POST /sync') { const u = await person(req); res.json({ plan: u.shop.billing.shown(await u.shop.billing.sync(u.uid)) }); }
+            else if (path === 'POST /sync') { const u = await person(req); res.json(await state(u, await u.shop.billing.sync(u.uid))); }
             else if (path === 'POST /key') { // the website's side panel shows this
                 const u = verified(await member(req)), { billing, keys, product } = u.shop;
                 if (!billing.isPro(await billing.read(u.uid))) throw new Fail(402, 'pro', 'A Pro key comes with ' + product.name + '.');

@@ -22,12 +22,24 @@ async function stripe(sk, method, route, body) {
     if (!r.ok) throw new Error('Stripe said: ' + (d.error ? d.error.message : r.status));
     return d;
 }
-// the monthly price of every app in functions/products.js; the ones that are already there stay as they are
+// the price of everything in functions/products.js; the ones that are already there stay as they are
 async function prices(sk) {
-    for (const p of PRODUCTS) {
-        if ((await stripe(sk, 'GET', '/prices', { lookup_keys: [p.price], active: true })).data.length) { console.log('The ' + p.name + ' price is already there.'); continue; }
-        await stripe(sk, 'POST', '/prices', { currency: 'usd', unit_amount: p.cents, recurring: { interval: 'month' }, lookup_key: p.price, product_data: { name: p.name } });
-        console.log('Made ' + p.name + ': $' + (p.cents / 100).toFixed(2) + ' a month.');
+    const made = {};
+    for (const [p, monthly] of PRODUCTS.flatMap((x) => [[x, true], [x.max, true], [x.pack, false]]).filter(([x]) => x)) {
+        const old = (await stripe(sk, 'GET', '/prices', { lookup_keys: [p.price], active: true })).data[0];
+        made[p.price] = old || await stripe(sk, 'POST', '/prices', { currency: 'usd', unit_amount: p.cents, ...(monthly ? { recurring: { interval: 'month' } } : {}), lookup_key: p.price, product_data: { name: p.name } });
+        console.log(old ? 'The ' + p.name + ' price is already there ($' + (old.unit_amount / 100).toFixed(2) + ').' : 'Made ' + p.name + ': $' + (p.cents / 100).toFixed(2) + (monthly ? ' a month.' : ', paid once.'));
+    }
+    // an app with a bigger plan gets its own page for managing the plan, where people can switch between the two
+    const pages = (await stripe(sk, 'GET', '/billing_portal/configurations', { active: true, limit: 100 })).data;
+    for (const p of PRODUCTS.filter((x) => x.max)) {
+        const both = [made[p.price], made[p.max.price]].map((x) => ({ product: x.product, prices: [x.id] })), page = pages.find((c) => c.metadata && c.metadata.app === p.id);
+        await stripe(sk, 'POST', '/billing_portal/configurations' + (page ? '/' + page.id : ''), {
+            business_profile: { privacy_policy_url: 'https://sozin-x.com/xuan-cad-privacy.html', terms_of_service_url: 'https://sozin-x.com/xuan-cad-terms.html' }, metadata: { app: p.id },
+            features: { invoice_history: { enabled: true }, payment_method_update: { enabled: true }, subscription_cancel: { enabled: true, mode: 'at_period_end' },
+                subscription_update: { enabled: true, default_allowed_updates: ['price'], proration_behavior: 'always_invoice', products: both } }
+        });
+        console.log((page ? 'Updated' : 'Made') + ' the page where people change their ' + p.app + ' plan.');
     }
 }
 // the prices, the messages Stripe sends to the server, and the page where people manage their plan
@@ -45,7 +57,7 @@ async function setUpStripe(sk, hook, hookSecret, saveHookSecret) {
         saveHookSecret(w.secret); fs.writeFileSync(mark, mode + '\n');
         console.log('Connected Stripe to the server (' + mode + ' mode).');
     }
-    if (!(await stripe(sk, 'GET', '/billing_portal/configurations', { active: true, limit: 1 })).data.length) {
+    if (!(await stripe(sk, 'GET', '/billing_portal/configurations', { active: true, limit: 100 })).data.some((c) => !(c.metadata && c.metadata.app))) { // for the apps without a page of their own
         await stripe(sk, 'POST', '/billing_portal/configurations', {
             business_profile: { privacy_policy_url: 'https://sozin-x.com/xuan-cad-privacy.html', terms_of_service_url: 'https://sozin-x.com/xuan-cad-terms.html' },
             features: { invoice_history: { enabled: true }, payment_method_update: { enabled: true }, subscription_cancel: { enabled: true, mode: 'at_period_end' } }

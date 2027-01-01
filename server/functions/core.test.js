@@ -4,7 +4,7 @@ const { CLIENT } = require('./tools');
 
 function fakeDb() {
     const data = {}; let q = Promise.resolve();
-    const ref = (p) => ({ path: p, get: async () => ({ data: () => data[p] && structuredClone(data[p]) }), set: async (v) => { data[p] = structuredClone(v); }, delete: async () => { delete data[p]; } });
+    const ref = (p) => ({ path: p, id: p.split('/')[1], get: async () => ({ data: () => data[p] && structuredClone(data[p]) }), set: async (v) => { data[p] = structuredClone(v); }, delete: async () => { delete data[p]; } });
     return { data,
         collection: (c) => ({ doc: (d) => ref(c + '/' + d), add: async (v) => { data[c + '/' + Object.keys(data).length] = v; } }),
         runTransaction: (fn) => { const run = q.then(async () => { const w = []; const r = await fn({ get: (x) => x.get(), set: (x, v) => w.push([x.path, structuredClone(v)]) }); w.forEach(([p, v]) => { data[p] = v; }); return r; }); q = run.catch(() => {}); return run; } };
@@ -98,15 +98,16 @@ function fakeStripe({ live = false } = {}) {
         if (o.method === 'POST' && p === '/customers') { const id = 'cus_' + ++st.n; st.customers[id] = f; return ok({ id }); }
         if (p === '/subscriptions') return ok({ data: st.subs.filter((s) => s.customer === f.customer) });
         if (o.method === 'DELETE') { st.subs.find((s) => p.endsWith(s.id)).status = 'canceled'; return ok({}); }
-        if (p === '/prices') return ok({ data: [{ id: 'price_1' }] });
-        if (p === '/checkout/sessions' && o.method === 'GET') return ok({ data: st.sessions.filter((s) => s.customer === f.customer && s.status === 'open') });
-        if (p === '/checkout/sessions') { const s = { id: 'cs_' + ++st.n, url: 'https://checkout.stripe.com/' + st.n, status: 'open', ...f }; st.sessions.push(s); return ok(s); }
-        if (/expire$/.test(p)) { st.sessions.forEach((s) => { s.status = 'expired'; }); return ok({}); }
-        if (p === '/billing_portal/configurations') return ok({ data: [{ id: 'bpc_1', is_default: false }] });
-        if (p === '/billing_portal/sessions') return f.configuration === 'bpc_1' && ok({ url: 'https://billing.stripe.com/p' });
+        if (p === '/prices') return ok({ data: [{ id: 'price_' + f['lookup_keys[0]'] }] });
+        if (o.method === 'GET' && /^\/subscriptions\/./.test(p)) return ok(st.subs.find((s) => p.endsWith(s.id)));
+        if (p === '/checkout/sessions' && o.method === 'GET') return ok({ data: st.sessions.filter((s) => s.customer === f.customer && s.status === f.status) });
+        if (p === '/checkout/sessions') { const s = { id: 'cs_' + ++st.n, url: 'https://checkout.stripe.com/' + st.n, status: 'open', livemode: live, ...f, metadata: Object.fromEntries(Object.keys(f).filter((k) => /^metadata\[/.test(k)).map((k) => [k.slice(9, -1), f[k]])) }; st.sessions.push(s); return ok(s); }
+        if (/expire$/.test(p)) { st.sessions.filter((s) => p.includes('/' + s.id + '/')).forEach((s) => { s.status = 'expired'; }); return ok({}); }
+        if (p === '/billing_portal/configurations') return ok({ data: [{ id: 'bpc_cad', is_default: false, metadata: { app: 'cad' } }, { id: 'bpc_1', is_default: false }] });
+        if (p === '/billing_portal/sessions') { st.portal = f; return f.configuration === (/open-earth/.test(f.return_url) ? 'bpc_1' : 'bpc_cad') && ok({ url: 'https://billing.stripe.com/p' + (f['flow_data[type]'] || '') }); }
         throw new Error(url);
     };
-    st.pay = (s, until, status = 'active') => { s.status = 'complete'; const x = { id: 'sub_' + ++st.n, customer: s.customer, status, livemode: live, cancel_at_period_end: false, metadata: { uid: s.client_reference_id }, items: { data: [{ current_period_end: until / 1000 }] } }; st.subs.push(x); return x; };
+    st.pay = (s, until, status = 'active') => { s.status = 'complete'; const x = { id: 'sub_' + ++st.n, customer: s.customer, status, livemode: live, cancel_at_period_end: false, metadata: { uid: s.client_reference_id }, items: { data: [{ id: 'si_1', price: { lookup_key: String(s['line_items[0][price]']).slice(6) }, current_period_end: until / 1000 }] } }; st.subs.push(x); return x; };
     return st;
 }
 const event = (s, type, object, { secret = 'whsec_x', live = false, at = s.t } = {}) => { const raw = Buffer.from(JSON.stringify({ type, livemode: live, data: { object } })), t = Math.floor(at / 1000);
@@ -234,4 +235,46 @@ test('Open Earth Pro and Xuan CAD Pro are bought, used and cancelled apart from 
     assert.equal((await s.call('POST', '/chat', hi, '', null, { headers: { authorization: 'Key ' + xuan } })).code, 200, 'Xuan CAD as it was, without saying which app');
     sub.status = 'canceled'; await event(s, 'customer.subscription.deleted', sub);
     assert.equal((await s.call('POST', '/chat', chat, '', null, as)).body.error.message, 'The AI is part of Open Earth Pro.'); assert.equal((await s.call('GET', '/usage')).body.plan.pro, true);
+});
+
+// ---------- more usage: packs and the bigger plan ----------
+const packer = (o = {}) => { // has Pro and a customer in Stripe
+    const st = fakeStripe(o), s = setup({ stripe: st.fetch, ...o }); st.customers.cus_1 = {}; s.db.data['edgePlans/u1'].customer = 'cus_1'; st.subs.push({ id: 'sub_1', customer: 'cus_1', status: 'active', cancel_at_period_end: false, items: { data: [{ id: 'si_1', price: { lookup_key: 'xuan_cad_pro_monthly' }, current_period_end: 9e12 }] } });
+    st.buy = (x) => { x.status = 'complete'; x.payment_status = 'paid'; return x; }; return { st, s };
+};
+test('a usage pack: paid once, added once, used only after the limit', async () => {
+    const { st, s } = packer({ env: { HOURLY_USD: '0.15' } }); // one answer costs 0.102
+    const url = (await s.call('POST', '/subscribe', { plan: 'pack' })).body.url; assert.equal((await s.call('POST', '/subscribe', { plan: 'pack' })).body.url, url);
+    const x = st.sessions[0]; assert.equal(x.mode, 'payment'); assert.equal(x['line_items[0][price]'], 'price_xuan_ai_usage_pack'); assert.equal(x.success_url, 'https://localhost/xuan-cad.html?pro=pack');
+    assert.equal((await s.call('POST', '/sync')).body.usage.extra.packs, 0, 'not before it is paid');
+    st.buy(x); await event(s, 'checkout.session.completed', x); await event(s, 'checkout.session.completed', x); await s.call('POST', '/sync'); await Promise.all([s.call('POST', '/sync'), s.call('POST', '/sync')]);
+    let u = (await s.call('GET', '/usage')).body; assert.equal(u.usage.extra.packs, 1); assert.equal(u.usage.extra.sessions, 100); assert.deepEqual(u.more.pack, { cents: 2000, sessions: 100 });
+    const key = 'edgeUsage/' + usageId('a@b.co'), d = () => s.db.data[key];
+    await s.call('POST', '/chat', hi); assert.equal(d().extraTestUsd, 15, 'the limit goes first');
+    await s.call('POST', '/chat', hi); assert.ok(Math.abs(d().extraTestUsd - (15 - 0.054)) < 1e-9, 'then the pack pays the rest'); assert.ok(Math.abs(d().hourUsd - 0.15) < 1e-9);
+    const r = await s.call('POST', '/chat', hi); assert.equal(r.code, 200); assert.match(r.out, /"percent":100/); assert.ok(Math.abs(d().weekUsd - 0.15) < 1e-9, 'pack usage leaves the week alone');
+    d().extraTestUsd = 0.05; assert.equal((await s.call('POST', '/chat', hi)).code, 200); assert.equal(d().extraTestUsd, 0); assert.equal((await s.call('POST', '/chat', hi)).body.error.code, 'limit', 'the pack is empty');
+});
+test('a pack whose message got lost is found again; unpaid, foreign and test ones are not counted', async () => {
+    const { st, s } = packer(); await s.call('POST', '/subscribe', { plan: 'pack' }); const x = st.sessions[0]; x.status = 'complete'; x.payment_status = 'unpaid';
+    await event(s, 'checkout.session.completed', x); assert.equal((await s.call('POST', '/sync')).body.usage.extra.packs, 0); x.payment_status = 'paid'; x.customer = 'cus_other'; await event(s, 'checkout.session.completed', x);
+    assert.equal((await s.call('GET', '/usage')).body.usage.extra.packs, 0); x.customer = 'cus_1'; assert.equal((await s.call('POST', '/sync')).body.usage.extra.packs, 1);
+    const l = setup({ key: 'sk_live_1' }); l.db.data['edgeUsage/' + usageId('a@b.co')] = { extraTestUsd: 15 }; assert.equal((await l.call('GET', '/usage')).body.usage.extra.sessions, 0);
+});
+test('a pack needs Pro, and is not sold for Open Earth', async () => {
+    const st = fakeStripe(), s = setup({ plan: false, stripe: st.fetch }); assert.equal((await s.call('POST', '/subscribe', { plan: 'pack' })).body.error.code, 'pro');
+    assert.equal((await s.call('POST', '/subscribe', { plan: 'pack', app: 'earth' })).code, 400); assert.equal((await s.call('POST', '/subscribe', { plan: 'x' })).code, 400); assert.equal(st.sessions.length, 0);
+});
+test('Pro Max: bought from the start, twice the limits, and only one of the two plans can be paid', async () => {
+    const st = fakeStripe(), s = setup({ plan: false, stripe: st.fetch, env: { HOURLY_USD: '0.1' } });
+    await s.call('POST', '/subscribe'); await s.call('POST', '/subscribe', { plan: 'max' }); assert.deepEqual(st.sessions.map((x) => x.status), ['expired', 'open']); assert.equal(st.sessions[1]['line_items[0][price]'], 'price_xuan_cad_max_monthly');
+    st.pay(st.sessions[1], s.t + MONTH); const b = (await s.call('POST', '/sync')).body; assert.deepEqual([b.plan.pro, b.plan.tier], [true, 'max']);
+    await s.call('POST', '/chat', hi); assert.ok(Math.abs((await s.call('GET', '/usage')).body.usage.hour.percent - 51) < 1e-6); assert.equal((await s.call('POST', '/chat', hi)).code, 200); assert.equal((await s.call('POST', '/chat', hi)).body.error.code, 'limit');
+    assert.match((await s.call('POST', '/subscribe', { plan: 'max' })).body.error.message, /already have Xuan CAD Pro Max/); assert.equal((await s.call('POST', '/subscribe')).body.error.code, 'already');
+});
+test('from Pro to Pro Max: the same subscription, confirmed on Stripe', async () => {
+    const { st, s } = packer(); const url = (await s.call('POST', '/subscribe', { plan: 'max' })).body.url; assert.match(url, /subscription_update_confirm/); assert.equal(st.sessions.length, 0, 'no second subscription');
+    const f = st.portal, k = 'flow_data[subscription_update_confirm]'; assert.deepEqual([f[k + '[subscription]'], f[k + '[items][0][id]'], f[k + '[items][0][price]'], f['flow_data[after_completion][redirect][return_url]']], ['sub_1', 'si_1', 'price_xuan_cad_max_monthly', 'https://localhost/xuan-cad.html?pro=max']);
+    assert.equal((await s.call('GET', '/usage')).body.plan.tier, ''); st.subs[0].items.data[0].price.lookup_key = 'xuan_cad_max_monthly'; await event(s, 'customer.subscription.updated', { ...st.subs[0], metadata: { uid: 'u1' } }); assert.equal((await s.call('GET', '/usage')).body.plan.tier, 'max');
+    st.subs[0].items.data[0].price.lookup_key = 'xuan_cad_pro_monthly'; st.subs[0].cancel_at_period_end = true; assert.equal((await s.call('POST', '/subscribe', { plan: 'max' })).body.error.code, 'ending');
 });

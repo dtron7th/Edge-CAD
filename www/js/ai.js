@@ -43,12 +43,16 @@
         var d = await (await send(key, 'GET', '/usage')).json();
         if (!d.plan.pro) throw new Error(/past_due|unpaid/.test(d.plan.status) ? 'This key is right, but the last Pro payment did not go through.' : 'This key is right, but its Pro plan has ended.');
         if (busy) stop();
-        me = { key: key, pro: true }; saveMe(); U.sync(d.usage); render();
+        me = { key: key, pro: true }; U.tier = d.plan.tier || ''; U.sold = !!(d.more && d.more.open); saveMe(); U.sync(d.usage); render();
     }
     var why = '';
     function dropKey(text) { why = typeof text === 'string' ? text : ''; if (busy) stop(); me = null; saveMe(); newChat(); U.sync({ hour: { percent: 0, resetsAt: 0 }, week: { percent: 0, resetsAt: 0 } }); render(); }
-    function setPlan(p) { if (!me || !p) return; var was = me.pro; me.pro = !!p.pro; saveMe(); if (was !== me.pro && !busy) render(); }
-    function refreshUsage() { if (!me) return Promise.resolve(); return api('GET', '/usage').then(function (r) { return r.json(); }).then(function (d) { U.sync(d.usage); setPlan(d.plan); }).catch(function () { /* offline: asked again with the next message */ }); }
+    function setPlan(p) { if (!me || !p) return; var was = me.pro; me.pro = !!p.pro; U.tier = p.tier || ''; saveMe(); if (was !== me.pro && !busy) render(); }
+    function refreshUsage() { if (!me) return Promise.resolve(); return api('GET', '/usage').then(function (r) { return r.json(); }).then(function (d) { U.sold = !!(d.more && d.more.open); U.sync(d.usage); setPlan(d.plan); }).catch(function () { /* offline: asked again with the next message */ }); }
+    U.check = async function () { // asks the server to look for anything that was just bought
+        var d = await (await api('POST', '/sync', {})).json(); if (!d.usage) d = Object.assign(await (await api('GET', '/usage')).json(), { plan: d.plan }); // a server from before usage packs
+        U.sold = !!(d.more && d.more.open); setPlan(d.plan); U.sync(d.usage); return d;
+    };
     AI.setKey = setKey; AI.refresh = refreshUsage;
     AI.state = function () { return !me ? 'none' : me.pro ? 'pro' : 'ended'; };
     AI.keyEnd = function () { return me ? me.key.slice(-5) : ''; };
@@ -216,9 +220,9 @@
             if (ctl.signal.aborted) { note = 'The person stopped this answer.'; ui.note('Stopped.', redo); }
             else {
                 console.warn('Xuan AI', e);
-                if (asking && ['limit', 'pro', 'key', 'history'].indexOf(e.code) < 0) turn.resume = true; // every step so far is kept, so Retry goes on from there
+                if (asking && ['pro', 'key', 'history'].indexOf(e.code) < 0) turn.resume = true; // every step so far is kept, so Retry goes on from there
                 else note = 'This answer was interrupted.';
-                ui.note(dropped(e) ? LOST : e.message, e.code === 'limit' ? ['See usage', U.open] : e.code === 'pro' ? ['See details', render] : redo);
+                ui.note(dropped(e) ? LOST : e.message, e.code === 'limit' ? ['Get more usage', U.more] : e.code === 'pro' ? ['See details', render] : redo);
                 if (e.code === 'history') container = null;
             }
         }

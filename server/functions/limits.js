@@ -3,6 +3,8 @@
 module.exports = {
     // The AI is for Xuan CAD Pro and Open Earth Pro subscribers ($30 a month each, counted separately).
     // WEEKLY_USD is the most one subscription can cost you: $4 a week is about $17 a month.
+    // Xuan CAD Pro Max ($60 a month) has twice these limits, so it can cost up to about $35 a month. A usage pack ($20) can cost up to $15.
+    // Their prices and sizes are in products.js.
     // Each person: how much in a 5-hour session, and in a week. These are the two bars in the Usage window.
     HOURLY_USD: 0.75,
     WEEKLY_USD: 4,
