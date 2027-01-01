@@ -155,33 +155,45 @@
         return out;
     }
 
-    async function ask(text) {
+    // given: the pictures of a question that is asked again; without it, the ones waiting in the box
+    async function ask(text, given) {
         text = (text || '').trim();
-        if (busy || loading || (!text && !photos.length)) return;
+        if (busy || (!given && loading) || (!text && !(given || photos).length)) return;
         if (U.blocked()) { U.open(); return; }
+        turns.forEach(function (t) { if (t.resume) { t.resume = false; plain(t, 'This answer was interrupted.' + (t.edited ? KEPT : '')); } }); // nobody pressed Retry
         if (lastTokens > 120000) { turns = turns.slice(-12); turns.forEach(function (t) { plain(t); }); container = null; }
-        var ctl = new AbortController(), pics = photos, doc = A.doc, undo0 = doc.undo.length; busy = ctl; photos = []; showPhotos();
+        var pics = given || photos; if (!given) { photos = []; showPhotos(); }
         // the server takes 30 pictures in one chat: the oldest turns that have some become plain words first
         for (var old = 0; old < turns.length && pictures() + pics.length > 20; old++) plain(turns[old]);
-        var turn = { said: text || (pics.length > 1 ? 'Look at these pictures.' : 'Look at this picture.'), answer: '', messages: [] }, ui = bubble(turn, pics), model = A.settings.aiModel || 'auto', steps = 0, again = false;
+        var turn = { said: text || (pics.length > 1 ? 'Look at these pictures.' : 'Look at this picture.'), answer: '', messages: [], pics: pics, doc: A.doc, undo0: A.doc.undo.length, model: A.settings.aiModel || 'auto', steps: 0, edited: false, resume: false };
+        turn.ui = bubble(turn, pics);
         var content = [{ type: 'text', text: '<xuan_cad_context>' + JSON.stringify(T.context()) + '</xuan_cad_context>' }];
         pics.forEach(function (p) { content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: p.split(',')[1] } }); });
         content.push({ type: 'text', text: turn.said });
         turn.messages.push({ role: 'user', content: content });
-        turns.push(turn); T.edited = false; setBusy(true);
-        var note = null;
+        turns.push(turn); await run(turn);
+    }
+    var KEPT = ' Changes already made are still in the drawing.', LOST = 'The connection was lost. Check the internet, then press Retry.';
+    var dropped = function (e) { return e.code === 'offline' || (!e.code && (e instanceof TypeError || /connection was lost|network/i.test(e.message))); };
+    // answers a turn, from the start or from the last step that came through
+    async function run(turn) {
+        var ctl = new AbortController(), ui = turn.ui, doc = turn.doc, note = null, again = false, redials = 0, waits = 0, asking = false, stopped = function () { if (ctl.signal.aborted) throw new Error('stopped'); };
+        var pause = function (ms) { return new Promise(function (z) { setTimeout(z, ms); }).then(stopped); };
+        busy = ctl; T.edited = turn.edited; setBusy(true);
         try {
             for (;;) {
-                if (++steps > 40) { note = 'Stopped after 40 steps.'; ui.note('That was a lot of steps, so I stopped here. Say “continue” to go on.'); break; }
-                var r;
-                try { r = await api('POST', '/chat', { messages: history(), model: model, caps: T.names, container: container || undefined }, ctl.signal); }
+                if (++turn.steps > 40) { note = 'Stopped after 40 steps.'; ui.note('That was a lot of steps, so I stopped here. Say “continue” to go on.'); break; }
+                var out; asking = true; ui.mark();
+                try { out = await listen(await api('POST', '/chat', { messages: history(), model: turn.model, caps: T.names, container: container || undefined }, ctl.signal), ui); stopped(); }
                 catch (e) {
-                    if (e.code === 'busy' && steps === 1 && !again) { again = true; steps--; await new Promise(function (z) { setTimeout(z, 1500); }); if (ctl.signal.aborted) throw e; continue; }
-                    if (e.code === 'history' && steps === 1 && turns.length > 1 && !again) { again = true; steps--; turns.slice(0, -1).forEach(function (t) { plain(t); }); container = null; continue; }
+                    stopped();
+                    if (e.code === 'busy' && waits < (redials ? 5 : 1) && (turn.steps === 1 || redials)) { waits++; turn.steps--; await pause(1500); continue; } // the server may still be closing the last one
+                    if (e.code === 'history' && turn.steps === 1 && turns.length > 1 && !again) { again = true; turn.steps--; turns.slice(0, -1).forEach(function (t) { plain(t); }); container = null; continue; }
+                    if (dropped(e) && !redials) { redials++; turn.steps--; ui.rewind(); ui.say('Connection lost. Trying again…'); await pause(1500); continue; } // once by itself, then the person decides
                     throw e;
                 }
-                var out = await listen(r, ui);
-                if (out.model) model = out.model; // the same model for the whole turn
+                asking = false; redials = 0; waits = 0;
+                if (out.model) turn.model = out.model; // the same model for the whole turn
                 if (!out.content.length) out.content.push({ type: 'text', text: '[Done.]' });
                 var calls = out.content.filter(function (b) { return b.type === 'tool_use'; });
                 if (out.stop === 'refusal') { note = 'Declined.'; if (!turn.answer) ui.note('Xuan AI can’t help with that one.'); break; }
@@ -191,27 +203,43 @@
                 if (!calls.length) break;
                 var results = [];
                 for (var k = 0; k < calls.length; k++) {
-                    if (ctl.signal.aborted) throw new Error('stopped');
+                    stopped();
                     var res = A.doc === doc ? await T.run(calls[k].name, calls[k].input, ctl.signal) : { content: 'The person switched to another drawing (' + A.doc.name + '), so this was not done. Stop and tell them.', is_error: true };
                     ui.done(calls[k], res);
                     results.push(Object.assign({ type: 'tool_result', tool_use_id: calls[k].id }, res));
                 }
-                if (ctl.signal.aborted) throw new Error('stopped');
+                stopped();
                 turn.messages.push({ role: 'user', content: results });
             }
         } catch (e) {
-            if (ctl.signal.aborted) { note = 'The person stopped this answer.'; ui.note('Stopped.'); }
+            var redo = ['Retry', function () { retry(turn); }, true];
+            if (ctl.signal.aborted) { note = 'The person stopped this answer.'; ui.note('Stopped.', redo); }
             else {
-                console.warn('Xuan AI', e); note = 'This answer was interrupted.';
-                ui.note(e.message, e.code === 'limit' ? ['See usage', U.open] : e.code === 'pro' ? ['See details', render] : null);
+                console.warn('Xuan AI', e);
+                if (asking && ['limit', 'pro', 'key', 'history'].indexOf(e.code) < 0) turn.resume = true; // every step so far is kept, so Retry goes on from there
+                else note = 'This answer was interrupted.';
+                ui.note(dropped(e) ? LOST : e.message, e.code === 'limit' ? ['See usage', U.open] : e.code === 'pro' ? ['See details', render] : redo);
                 if (e.code === 'history') container = null;
             }
         }
-        if (note) plain(turn, note + (T.edited ? ' Changes already made are still in the drawing.' : ''));
+        turn.edited = T.edited; turn.undo1 = doc.undo.length;
+        if (note) plain(turn, note + (turn.edited ? KEPT : ''));
         busy = null; setBusy(false);
-        ui.end(T.edited && A.doc === doc && doc.undo.length > undo0 ? { doc: doc, from: undo0, to: doc.undo.length } : null);
+        ui.end(turn.edited && A.doc === doc && doc.undo.length > turn.undo0 ? { doc: doc, from: turn.undo0, to: doc.undo.length } : null);
     }
-    function stop() { if (busy) busy.abort(); }
+    // the last question again: goes on after a lost connection, otherwise starts over without what the first try drew
+    function retry(turn) {
+        if (busy || turns[turns.length - 1] !== turn) return; if (U.blocked()) { U.open(); return; }
+        var d = turn.doc, here = A.doc === d, n = d.undo.length;
+        if (turn.resume && here && !(turn.edited && n < turn.undo1)) { turn.resume = false; turn.steps = 0; turn.ui.again(); run(turn); return; }
+        var clean = !turn.edited || (here && (n === turn.undo1 || n === turn.undo0));
+        if (clean) {
+            if (turn.edited && n > turn.undo0) { if (A.physics.active) A.physics.stop(); if (A.particleSim.active) A.particleSim.stop(); while (d.undo.length > turn.undo0) A.undo(); }
+            turns.pop(); turn.ui.remove();
+        } else A.toast('The drawing has changed since then, so what Xuan AI drew before is kept', 'warn');
+        ask(turn.said, turn.pics);
+    }
+    function stop() { if (busy && !busy.signal.aborted) { busy.abort(); if (view.send) { view.send.disabled = true; view.send.lastChild.textContent = 'Stopping'; } } }
     AI.ask = ask; AI.stop = stop; AI.newChat = newChat;
     // one question outside the chat, for other parts of the app (cost.js): the words of the answer and every link its web search returned
     AI.lookup = async function (text, signal) {
@@ -263,7 +291,7 @@
         view.log = h('div', { class: 'AI_Log' });
         view.pic = h('div', { class: 'AI_Pic', hidden: true });
         view.text = h('textarea', { class: 'Ch_Input AI_Text', rows: '2', placeholder: 'Ask Xuan AI, or paste a picture…', 'aria-label': 'Message Xuan AI' });
-        view.text.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } });
+        view.text.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } else if (e.key === 'Escape' && busy) { e.preventDefault(); stop(); } });
         // Android gives no paste event at all when only a picture was copied, so look a moment after Ctrl+V
         view.text.addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'v') { clearTimeout(pasteT); pasteT = setTimeout(function () { pastePicture(true); }, 250); } });
         view.text.addEventListener('paste', onPaste);
@@ -280,7 +308,7 @@
     }
     function submit() { var t = view.text.value; if (busy || loading || (!t.trim() && !photos.length)) return; if (U.blocked()) { U.open(); return; } view.text.value = ''; grow(); ask(t); }
     function grow() { view.text.style.height = 'auto'; view.text.style.height = Math.min(140, view.text.scrollHeight + 2) + 'px'; }
-    function setBusy(on) { if (!view.send) return; view.send.innerHTML = on ? I.stop : I.send; view.send.title = on ? 'Stop' : 'Send'; view.send.setAttribute('aria-label', view.send.title); view.send.classList.toggle('Stop', on); }
+    function setBusy(on) { if (!view.send) return; view.send.disabled = false; view.send.innerHTML = on ? I.stop + '<span>Stop</span>' : I.send; view.send.title = on ? 'Stop the answer (Esc)' : 'Send'; view.send.setAttribute('aria-label', view.send.title); view.send.classList.toggle('Stop', on); }
     // ----- pictures: from the + button, pasted, or dropped on the chat -----
     function addFiles(list) { Array.prototype.slice.call(list || []).filter(function (f) { return /^image\//.test(f.type); }).forEach(function (f) { var url = URL.createObjectURL(f); addPicture(url, function () { URL.revokeObjectURL(url); }); }); }
     function addPicture(src, done) {
@@ -328,13 +356,15 @@
 
     // one question and its answer in the log
     function bubble(turn, pics) {
-        var log = view.log, hi = log.querySelector('.AI_Hello'); if (hi) hi.remove();
+        var log = view.log, hi = log.querySelector('.AI_Hello'), first = log.lastChild, parts; if (hi) { hi.remove(); first = log.lastChild; }
+        log.querySelectorAll('.AI_Retry').forEach(function (b) { b.remove(); }); // only the last question can be asked again
         log.onscroll = function () { stick = log.scrollHeight - log.scrollTop - log.clientHeight < 40; }; stick = true;
         var mine = turn.said, full = function () { A.viewer.text('Your message', mine); };
         log.appendChild(h('div', { class: 'Ch_Msg Me' }, pics.map(pic).concat(h('div', { class: 'AI_Said', text: mine, title: 'Tap to see it bigger', onclick: function () { if (mine && !words()) full(); } }))));
         log.appendChild(h('div', { class: 'AI_Acts AI_Mine' }, [mine ? h('button', { class: 'AI_Link', text: 'Copy text', onclick: function () { A.viewer.copyText(mine); } }) : null].concat(pics.map(function (p, i) { return h('button', { class: 'AI_Link', text: 'Copy picture' + (pics.length > 1 ? ' ' + (i + 1) : ''), onclick: function () { A.viewer.copyPicture(p); } }); }))));
         var box = h('div', { class: 'AI_Bot' }), wait = h('div', { class: 'AI_Wait', role: 'status' }, [h('i'), h('span', { text: 'Thinking…' })]), cur = null, raf = 0, src = [], steps = {}, who = '';
-        box.appendChild(wait); log.appendChild(box); bottom(true);
+        box.appendChild(wait); log.appendChild(box); bottom(true); parts = []; for (var el = first ? first.nextSibling : log.firstChild; el; el = el.nextSibling) parts.push(el);
+        var from = { el: null, said: 0, src: 0 };
         var paint = function () { raf = 0; if (cur) { cur.el.innerHTML = markdown(cur.text, src); bottom(); } };
         var flush = function () { if (raf) { cancelAnimationFrame(raf); paint(); } };
         var put = function (el) { box.insertBefore(el, wait); bottom(); };
@@ -345,7 +375,14 @@
         }, read = function () { A.viewer.text('Xuan AI', answer(), markdown(turn.answer, src)); }, over = false;
         box.addEventListener('click', function (e) { if (over && e.target.closest('.AI_Md') && !e.target.closest('a, button') && !words()) read(); });
         return {
-            model: function (l) { who = l; },
+            model: function (l) { who = l; }, say: say,
+            mark: function () { flush(); cur = null; from = { el: wait.previousSibling, said: turn.answer.length, src: src.length }; }, // a step starts here
+            rewind: function () { // drops the half of a step that came before the connection was lost
+                flush(); cur = null; while (wait.previousSibling && wait.previousSibling !== from.el) wait.previousSibling.remove(); turn.answer = turn.answer.slice(0, from.said); src.length = from.src;
+                Object.keys(steps).forEach(function (k) { if (!box.contains(steps[k])) delete steps[k]; });
+            },
+            again: function () { box.querySelectorAll('.AI_Acts, .AI_Src').forEach(function (b) { b.remove(); }); box.appendChild(wait); over = false; this.rewind(); say('Trying again…'); stick = true; bottom(true); },
+            remove: function () { parts.forEach(function (b) { b.remove(); }); },
             start: function (b) {
                 if (b.type === 'thinking' || b.type === 'redacted_thinking') say('Thinking…');
                 else if (b.type === 'tool_use' || b.type === 'server_tool_use') { say(''); row(b); }
@@ -360,7 +397,7 @@
             },
             ready: function (b) { var s = row(b), L = T.label(b.name, b.input); s.dataset.after = L[1]; },
             done: function (b, r) { var s = steps[b.id]; if (s) { s.className = 'AI_Step ' + (r.is_error ? 'Bad' : 'Ok'); s.lastChild.textContent = r.is_error ? 'Trying another way' : s.dataset.after; if (r.is_error) s.title = String(r.content); } say('Thinking…'); },
-            note: function (t, act) { flush(); cur = null; put(h('div', { class: 'AI_Note' }, [h('span', { text: t }), act ? h('button', { class: 'AI_Link', text: act[0], onclick: act[1] }) : null])); },
+            note: function (t, act) { flush(); cur = null; put(h('div', { class: 'AI_Note' }, [h('span', { text: t }), act ? h('button', act[2] ? { class: 'Button Primary AI_Retry', html: I.refresh + '<span>' + act[0] + '</span>', onclick: act[1] } : { class: 'AI_Link', text: act[0], onclick: act[1] }) : null])); },
             end: function (change) {
                 flush(); wait.remove(); over = true;
                 Object.keys(steps).forEach(function (k) { if (!/Ok|Bad/.test(steps[k].className)) steps[k].className = 'AI_Step Bad'; });
@@ -380,6 +417,7 @@
                         try { await api('POST', '/report', { reason: why, answer: turn.answer }); b.textContent = 'Reported'; b.disabled = true; } catch (e) { A.toast(e.message, 'warn'); }
                     } }));
                 }
+                if (!box.querySelector('.AI_Retry')) acts.appendChild(h('button', { class: 'AI_Link AI_Retry', text: 'Retry', title: 'Ask the same thing again', onclick: function () { retry(turn); } }));
                 if (who) acts.appendChild(h('span', { text: who }));
                 box.appendChild(acts); bottom();
             }

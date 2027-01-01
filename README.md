@@ -75,6 +75,9 @@ Built from the document "Electricity Physics Engine Specification". It runs with
 - `www/js/convert.js` turns a group of drawn objects into a part of the Physics tab. The part keeps the drawing in `e.look`, and `e.fx`, `e.fy` stretch the preset (its terminals and outline) to the box of the drawing. Use `L.map(e)` for places on a part, never `e.s` alone, so converted parts work too.
 - A new section of parts is added to `X.SECTIONS` there.
 
+## Stop and Retry in the chat
+- `run` in `www/js/ai.js` answers a turn. When the connection is lost it tries once more by itself, then shows Retry, which goes on from the last finished step (`turn.resume`). After Stop or a finished answer, Retry asks again from the start and first takes back what that answer drew.
+
 ## Chat pictures and messages
 - `www/js/viewer.js` (`A.viewer`) shows a picture or a message from the Xuan AI chat full screen and copies it. In the Android app `ClipImagePlugin.write` puts the picture on the clipboard.
 

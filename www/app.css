@@ -773,7 +773,10 @@ body.P_Thermo_Cur #cv { cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://
 .AI_Model { height: 28px; min-width: 0; background: transparent; border: none; border-radius: 5px; color: var(--text-dim); font-size: 12px; outline: none; }
 .AI_Model option { background: var(--panel2); color: var(--text); }
 .AI_Send { width: 34px; height: 32px; }
-.AI_Send.Stop { background: var(--border); }
+.AI_Send.Stop { width: auto; padding: 0 12px; gap: 6px; background: #d93a34; color: #fff; font-size: 13px; font-weight: 600; }
+.AI_Send.Stop .ic .f { fill: #fff !important; }
+.AI_Send.Stop:disabled { opacity: 0.6; }
+.AI_Note .AI_Retry { height: 30px; margin-left: auto; }
 .AI_Pic { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 8px 0; }
 .AI_Pic[hidden] { display: none; }
 .AI_Pic_One { position: relative; }
