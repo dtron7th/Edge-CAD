@@ -129,6 +129,15 @@ Built from the document "Exotic, Hypermatter & Antimatter Physics Specification"
 - `findValves` in `particles.js` also finds a cylinder with a steam port near each end (`sidePort`) under a steam chest. The two ends take turns: one gets steam while the other lets it out. The slide valve, rods, rocker and wheel don't block or feel the gas (`ghost`), only the piston does. A piston drawn with glued lines counts as solid (`solid`).
 - `www/js/linkage.js`: `check` finds a rocker on a loose pivot disc and a crank pin the rocker can't follow (four-bar rule), and offers to mend both when Play is pressed (one undo step). `guided` pistons, led by a slider and crank with a free stroke, skip contacts with the cylinder. A steam chest that is closed or open to the air gives a message.
 
+## 3D tab (SketchUp tools)
+The model is in the same file as the 2D drawing (`doc.m3`), with the same undo. The 2D drawing stands in the 3D view.
+- `www/js/mesh3.js` is the modelling engine, with no drawing in it: edges that close a flat loop get a face, Push/Pull adds or cuts, Follow Me, Offset, and `K.areas`, which finds the closed areas in 2D lines. After a change `replan` works out a plane again from its edges.
+- `www/js/view3.js` is the camera and the WebGL picture. While it is on, `A.w2s` and `A.s2w` go through the camera to the plane of the 2D drawing, so the 2D tools work there. Text, parts and simulations are drawn by their own 2D code on a picture (`sheetPicture`).
+- `www/js/three.js`: the model, choosing, snapping (`infer`), asking for places (`T.pt`) and the pointer. `TWIN` and `SAME` say which Home tools run a 3D version.
+- `www/js/tools3.js` holds the tools, `www/js/tab3.js` the tab, icons, right-click menu and Properties.
+- Meshes are never changed in place: use `T.edit`. Groups and components are `defs` with `insts`.
+- DXF, PDF, Cost and physics only use the 2D drawing.
+
 ## Name tags
 `www/js/tips.js`. Resting the mouse or a pen on a button shows its name (the button's `title`) and the shortest letters that start it. Fingers get none.
 

@@ -276,6 +276,7 @@
             { label: 'Make Object\'s Layer Current', icon: 'layermatch', cmd: 'LAYMCUR' }, { label: 'Change to Current Layer', icon: 'layers', cmd: 'LAYMCH' },
             { label: 'Layer Off', icon: 'layeroff', cmd: 'LAYOFF' }, { label: 'Turn All Layers On', icon: 'layeron', cmd: 'LAYON' }
         ],
+        '3D': [],
         Physics: [
             ['JOINTHINGE', 'Hinge', 'jhinge'], ['JOINTMOTOR', 'Motor', 'jmotor'], ['JOINTSPRING', 'Spring', 'jspring'], ['JOINTSLIDER', 'Slider', 'jslider'],
             ['JOINTROPE', 'Rope', 'jrope'], ['JOINTFIXATE', 'Fixate', 'jfixate'], ['JOINTGLUE', 'Glue', 'jglue'], '-',
@@ -298,8 +299,9 @@
             { label: 'About Xuan CAD', icon: 'cube', fn: function () { UI.about(); } }
         ]
     };
+    UI.menu3 = function () { return []; };
     function menuItems(name) {
-        return MENUS[name].map(function (it) {
+        return (name === '3D' ? UI.menu3() : MENUS[name]).map(function (it) {
             if (it === '-') return it;
             if (Array.isArray(it)) return { cmd: it[0], label: it[1], icon: it[2] };
             var o = Object.assign({}, it);
@@ -489,8 +491,8 @@
     };
     A.define('HUMAN', ['PERSON', 'PEOPLE'], function () { if (A.tab !== 'doc') { A.tab = 'doc'; A.emit('doc'); } UI.humanPicker(); }, { instant: true, label: 'Human Reference' });
 
-    var ribbonTab = 'Home';
-    UI.addRibbonTab = function (t) { RIBBON.push(t); };
+    var ribbonTab = 'Home', ribbonShown = 'Home';
+    UI.addRibbonTab = function (t, at) { if (at == null) RIBBON.push(t); else RIBBON.splice(at, 0, t); };
     UI.ribbonTab = function () { return ribbonTab; };
     UI.buildRibbon = function (name) { if (name) ribbonTab = name; buildRibbon(); };
     UI.showRibbonTab = function (name) { // opens a tab, and the ribbon if it is hidden
@@ -651,6 +653,7 @@
         });
         refreshCombos();
         A.emit('sim');
+        if (ribbonShown !== ribbonTab) { ribbonShown = ribbonTab; A.emit('ribbon', ribbonTab); }
     }
 
     // ================= tabs =================
@@ -925,6 +928,7 @@
         ltSel.addEventListener('change', function () { if (ltSel.value) setv('lt', ltSel.value); });
         var lwSel = h('select', {}, (getv('lw') == null ? [h('option', { text: '*varies*', value: '' })] : []).concat(['bylayer'].concat(A.LINEWEIGHTS).map(function (v) { return h('option', { value: v, text: lwLabel(v), selected: String(v) === String(getv('lw')) }); })));
         lwSel.addEventListener('change', function () { if (!lwSel.value) return; var v = lwSel.value; setv('lw', v === 'bylayer' || v === 'default' ? v : +v); });
+        if (A.three && A.three.on && A.three.props(body, { row: row, num: num, ro: ro, h: h, group: group })) return;
         group(target ? 'General' : 'General (new objects)', [row('Color', colBtn), row('Layer', laySel), row('Linetype', ltSel), row('Lineweight', lwSel)]);
         var PH = A.physics, helpers = { row: row, num: function (e, get, set) { return num(e, get, set, true); }, len: num, ro: ro, group: group, sel: function (opts, val, fn) {
             var se = h('select', {}, opts.map(function (o) { return h('option', { value: o[0], text: o[1], selected: String(val) === o[0] }); }));
@@ -1764,7 +1768,7 @@
             return;
         }
         if (k === 'Escape') { if (!A.cmd && document.querySelector('#popups .Context')) { UI.closePopups(); return; } A.cancel(); UI.closePopups(); return; }
-        if (k === 'Delete' || k === 'Backspace') { if (!A.cmd && A.doc.sel.length) { e.preventDefault(); A.run('ERASE'); } return; }
+        if (k === 'Delete' || k === 'Backspace') { if (!A.cmd && (A.doc.sel.length || (A.three && A.three.any()))) { e.preventDefault(); A.run('ERASE'); } return; }
         if (k === 'Enter' || k === ' ') { e.preventDefault(); if (k === ' ') A.spaceDown = true; A.submit(''); return; }
         if (k.length === 1 && !e.altKey && A.settings.cmdline) {
             // like AutoCAD: typing anywhere goes to the command line

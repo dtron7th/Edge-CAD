@@ -137,27 +137,27 @@
     // ---------- entity edits & undo ----------
     App.snapshot = function () {
         var d = App.doc;
-        d.undo.push(JSON.stringify({ ents: d.ents, layers: d.layers, cur: d.cur, nextId: d.nextId, groups: d.groups || [], grains: d.grains || undefined, phLayers: d.phLayers }));
+        d.undo.push(JSON.stringify({ ents: d.ents, layers: d.layers, cur: d.cur, nextId: d.nextId, groups: d.groups || [], grains: d.grains || undefined, phLayers: d.phLayers, m3: d.m3 }));
         if (d.undo.length > 150) d.undo.shift();
         d.redo = [];
     };
     function restore(s) {
         var d = App.doc, o = JSON.parse(s);
-        d.ents = o.ents; d.layers = o.layers; d.cur = o.cur; d.nextId = o.nextId; d.groups = o.groups || []; d.grains = o.grains || null; d.phLayers = o.phLayers; App.emit('grains');
+        d.ents = o.ents; d.layers = o.layers; d.cur = o.cur; d.nextId = o.nextId; d.groups = o.groups || []; d.grains = o.grains || null; d.phLayers = o.phLayers; d.m3 = o.m3; App.emit('grains');
         d.sel = d.sel.filter(function (id) { return d.ents.some(function (e) { return e.id === id; }); });
     }
     App.undo = function () {
         var d = App.doc;
         if (App.req) App.cancel();
         if (!d.undo.length) { App.log('Nothing to undo'); return; }
-        d.redo.push(JSON.stringify({ ents: d.ents, layers: d.layers, cur: d.cur, nextId: d.nextId, groups: d.groups || [], grains: d.grains || undefined, phLayers: d.phLayers }));
+        d.redo.push(JSON.stringify({ ents: d.ents, layers: d.layers, cur: d.cur, nextId: d.nextId, groups: d.groups || [], grains: d.grains || undefined, phLayers: d.phLayers, m3: d.m3 }));
         restore(d.undo.pop());
         App.changed(); App.log('Undo');
     };
     App.redoCmd = function () {
         var d = App.doc;
         if (!d.redo.length) { App.log('Nothing to redo'); return; }
-        d.undo.push(JSON.stringify({ ents: d.ents, layers: d.layers, cur: d.cur, nextId: d.nextId, groups: d.groups || [], grains: d.grains || undefined, phLayers: d.phLayers }));
+        d.undo.push(JSON.stringify({ ents: d.ents, layers: d.layers, cur: d.cur, nextId: d.nextId, groups: d.groups || [], grains: d.grains || undefined, phLayers: d.phLayers, m3: d.m3 }));
         restore(d.redo.pop());
         App.changed(); App.log('Redo');
     };
@@ -412,9 +412,15 @@
 
     function hatchSpacing(e) { return 3 * (e.scale || 1); }
 
+    var in3 = function () { return !!(App.three && App.three.proj); }; // drawing through the camera of the 3D view (view3.js)
     App.pathPrims = function (c, prims) {
-        var v = App.doc.view, first = true;
+        var v = App.doc.view, first = true, three = in3();
         prims.forEach(function (p) {
+            if (three && p.t !== 'seg') { // a circle looks like an ellipse there
+                var sw = p.full ? TAU : G.sweep(p.a1, p.a2), n = Math.max(4, Math.ceil(sw / TAU * 48));
+                for (var i = 0; i <= n; i++) { var q = App.w2s(G.polar({ x: p.cx, y: p.cy }, p.rev ? p.a2 - sw * i / n : p.a1 + sw * i / n, p.r)); if (i || (!first && !p.full)) c.lineTo(q.x, q.y); else c.moveTo(q.x, q.y); }
+                first = false; return;
+            }
             if (p.t === 'seg') {
                 var a = App.w2s(p.a), b = App.w2s(p.b);
                 if (first) c.moveTo(a.x, a.y); else c.lineTo(a.x, a.y);
@@ -452,6 +458,7 @@
             if (lt[0] * k < 2) dash = [];
         }
         c.setLineDash(o.dash || dash);
+        if (in3() && (e.type === 'joint' || e.type === 'elec' || e.type === 'image' || (e.type === 'hatch' && e.pattern !== 'SOLID'))) { c.beginPath(); App.pathPrims(c, E.prims(e)); c.stroke(); return; } // marks around them; they are drawn by drawSheet
         if (e.type === 'joint') { if (App.physics) App.physics.drawJoint(c, e, o); return; }
         if (e.type === 'elec') { if (App.elec) App.elec.draw(c, e, col, o); return; }
         if (e.type === 'image') { App.images.draw(c, e, col, o); return; }
@@ -494,7 +501,8 @@
             return;
         }
         c.save();
-        c.translate(s.x, s.y); c.rotate(-rot);
+        if (in3()) { var ax = App.w2s(G.polar(p, rot, h)), ay = App.w2s(G.polar(p, rot + Math.PI / 2, h)), z = h * v.scale; c.transform((ax.x - s.x) / z, (ax.y - s.y) / z, (s.x - ay.x) / z, (s.y - ay.y) / z, s.x, s.y); }
+        else { c.translate(s.x, s.y); c.rotate(-rot); }
         c.font = px + 'px "Segoe UI", Roboto, Arial, sans-serif';
         c.textAlign = align; c.textBaseline = base; c.fillStyle = col;
         c.fillText(str, 0, 0);
@@ -679,33 +687,42 @@
         lines.forEach(function (l, i) { c.fillText(l, x + 7, y + 4 + i * 16); });
     }
 
+    // the objects of the drawing and what the simulations draw. ents: only these (3D view)
+    App.drawSheet = function (c, ents, sim, held) {
+        var PH = App.physics; held = held || {};
+        if (sim && PH && PH.active) PH.drawGround(c);
+        if (App.fuel) App.fuel.under(c); if (App.exo) App.exo.under(c); if (App.nuc) App.nuc.under(c); // radiation map, steam pipes
+        if (App.mag) App.mag.under(c); // field map and field lines
+        (App.images ? App.images.first(ents) : ents).forEach(function (e) {
+            var L = App.layer(e.layer);
+            if (L.on === false || held[e.id] || (App.unseen && App.mouse.inside && App.unseen[e.id])) return; // held ones are drawn in green below
+            c.globalAlpha = L.locked ? 0.45 : 1;
+            App.drawEntity(c, sim && PH && PH.active ? PH.shown(e) : e);
+        });
+        c.globalAlpha = 1;
+        if (App.particleSim) App.particleSim.draw(c);
+        if (PH) PH.drawJointOutlines(c, sim && PH.active);
+    };
     App.draw = function () {
         if (!ctx || !App.doc) return;
         var c = ctx, d = App.doc;
         var px = App.px || dpr;
         c.setTransform(px, 0, 0, px, 0, 0);
         c.globalAlpha = 1;
-        c.fillStyle = App.css['--canvas'] || '#1b1f26';
-        c.fillRect(0, 0, App.cw, App.ch);
-        if (App.settings.grid) drawGrid(c);
+        var three = App.three && App.three.on;
+        if (three) { c.clearRect(0, 0, App.cw, App.ch); App.three.sync(); App.three.render(); }
+        else {
+            c.fillStyle = App.css['--canvas'] || '#1b1f26';
+            c.fillRect(0, 0, App.cw, App.ch);
+            if (App.settings.grid) drawGrid(c);
+        }
         var selIds = {}, held = {}; // held: what the tool that is running works on
         d.sel.forEach(function (id) { selIds[id] = true; });
         if (App.cmd && App.cmd.held) App.cmd.held.forEach(function (id) { selIds[id] = held[id] = true; });
         if (App.req && App.req.kind === 'select') App.req.picked.forEach(function (e) { selIds[e.id] = held[e.id] = true; });
         var toolCol = App.lightCanvas ? '#12a150' : '#2ee66b', selCol = function (e) { return held[e.id] ? toolCol : App.css['--select']; };
         var PH = App.physics, sim = PH && PH.active;
-        if (sim) PH.drawGround(c);
-        if (App.fuel) App.fuel.under(c); if (App.exo) App.exo.under(c); if (App.nuc) App.nuc.under(c); // radiation map, steam pipes
-        if (App.mag) App.mag.under(c); // field map and field lines
-        (App.images ? App.images.first(d.ents) : d.ents).forEach(function (e) {
-            var L = App.layer(e.layer);
-            if (L.on === false || held[e.id] || (App.unseen && App.mouse.inside && App.unseen[e.id])) return; // held ones are drawn in green below
-            c.globalAlpha = L.locked ? 0.45 : 1;
-            App.drawEntity(c, sim ? PH.shown(e) : e);
-        });
-        c.globalAlpha = 1;
-        if (App.particleSim) App.particleSim.draw(c);
-        if (PH) PH.drawJointOutlines(c, sim);
+        if (!three) App.drawSheet(c, d.ents, sim, held);
         // rollover highlight
         if (App.hover && !selIds[App.hover.id] && App.visible(App.hover)) {
             c.globalAlpha = 0.35; App.drawEntity(c, App.hover, { color: App.css['--select'], widen: 3, noDash: true }); c.globalAlpha = 1;
@@ -783,9 +800,10 @@
             c.fillRect(Math.min(a.x, z.x), Math.min(a.y, z.y), Math.abs(z.x - a.x), Math.abs(z.y - a.y));
             c.strokeRect(Math.min(a.x, z.x) + 0.5, Math.min(a.y, z.y) + 0.5, Math.abs(z.x - a.x), Math.abs(z.y - a.y));
         }
-        if (App.mouse.inside) { drawAxisGuide(c); drawTracks(c); drawEqual(c); }
+        if (three) { App.three.overlay(c); if (!App.req || App.req.kind === 'p3') return; }
+        if (App.mouse.inside && !three) { drawAxisGuide(c); drawTracks(c); drawEqual(c); }
         if (App.snapHit && App.mouse.inside) drawSnapMarker(c, App.snapHit);
-        drawUcs(c);
+        if (!three) drawUcs(c);
         // crosshair
         if (App.mouse.inside && App.settings.crosshair && !App.panMode && (!App.mouse.touch || (r && r.kind !== 'select'))) {
             var m = App.snapHit ? App.w2s(App.snapHit.p) : { x: App.mouse.sx, y: App.mouse.sy };

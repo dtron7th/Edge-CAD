@@ -19,6 +19,7 @@
         d.ents.forEach(function (e) { m.set('e:' + e.id, JSON.stringify(e)); });
         (d.groups || []).forEach(function (g) { m.set('g:' + g.id, JSON.stringify(g)); });
         if (A.images) { var used = A.images.used(d); Object.keys(used).forEach(function (k) { if (!dropped[k]) m.set('g:img-' + k, JSON.stringify(used[k])); }); } // pictures of image references
+        if (A.three && A.three.pieces) A.three.pieces(d, function (k, v) { m.set('g:m3-' + k, v); }); // the 3D model
         if (d.chem) m.set('chem', JSON.stringify(d.chem));
         return m;
     }
@@ -34,6 +35,7 @@
             var k = x.k, v = null;
             if (x.v != null) { try { v = JSON.parse(x.v); } catch (e) { return; } }
             if (k.slice(0, 6) === 'g:img-') { if (v == null) dropped[k.slice(6)] = 1; else if (A.images) A.images.put(k.slice(6), v); }
+            else if (k.slice(0, 5) === 'g:m3-') { if (A.three) A.three.piece(d, k.slice(5), v); }
             else if (k === 'chem') d.chem = v;
             else if (k[0] === 'l') { if (v || d.layers.length > 1) named(d.layers, 'name', k.slice(2), v); }
             else if (k[0] === 'g') { d.groups = d.groups || []; named(d.groups, 'id', k.slice(2), v); }
@@ -71,7 +73,7 @@
         if (joining) {
             joining = false;
             base = new Map(); revs = {}; theirs = {};
-            d.ents = []; d.groups = []; d.layers = []; d.sel = []; d.undo = []; d.redo = []; d.chem = null;
+            d.ents = []; d.groups = []; d.layers = []; d.sel = []; d.undo = []; d.redo = []; d.chem = null; d.m3 = null;
             msg.items.forEach(function (x) { base.set(x.k, x.v); revs[x.k] = x.r; });
             put(d, msg.items);
             if (!d.layers.length) d.layers.push({ name: '0', color: '#ffffff', lw: 'default', lt: 'Continuous', on: true, locked: false });

@@ -168,7 +168,8 @@
     };
     F.exportDXF = function () { return F.exportFile(safeName(A.doc.name, 'dxf'), F.toDXF(A.doc), 'application/dxf'); };
     F.exportPNG = function () {
-        var cv = A.canvas, url = cv.toDataURL('image/png');
+        var cv = A.canvas, url;
+        if (A.three && A.three.on) { var im = A.three.image(); im.x.drawImage(cv, 0, 0); url = im.c.toDataURL('image/png'); } else url = cv.toDataURL('image/png');
         return F.exportFile(safeName(A.doc.name, 'png'), url.split(',')[1], 'image/png', true);
     };
 
