@@ -440,11 +440,46 @@
                     if (p.ign) Object.assign(phys, p.ph === 3 ? { ign: p.ign, flame: 2200, fuel: 1, heat: 280, boom: 0.45, burnTo: q.counts.S ? 'smoke' : 'co2' } : { ign: p.ign, flame: 1300, fuel: 0.04, heat: 110 }); }
                 mat = { id: 1, type: 'molecule', v: Object.assign({ formula: known ? q.lib.formula : q.pretty, label: nm, color: '' }, phys ? { phys: phys } : {}) };
             }
-            names = names.concat(A.particleSim.exportGraph({ nodes: [mat, { id: 2, type: 'emitter', v: { speed: 1 } }, { id: 3, type: 'system', v: { name: nm } }], links: [{ from: [1, 'mat'], to: [2, 'mat'] }, { from: [2, 'out'], to: [3, 'in'] }] }));
+            names = names.concat(A.particleSim.exportGraph({ nodes: [mat, { id: 2, type: 'emitter', v: { speed: 1 } }, { id: 3, type: 'system', v: { name: nm } }], links: [{ from: [1, 'mat'], to: [2, 'mat'] }, { from: [2, 'out'], to: [3, 'in'] }],
+                mol: JSON.parse(JSON.stringify({ atoms: q.mol.atoms, bonds: q.mol.bonds, autoH: sheet().autoH })) })); // mol: to open it here again
         });
         A.toast('Exported ' + names.join(', ') + '. Find ' + (names.length > 1 ? 'them' : 'it') + ' in the Particles panel (flask icon, left bar) and drag into the drawing' + (rough.length ? ' · density and state of ' + rough.join(', ') + ' are estimates' : ''));
         var b = el.querySelector('[data-g=export]'); b.classList.add('Done'); setTimeout(function () { b.classList.remove('Done'); }, 1200);
         return names;
+    }
+    // ---------- a particle of the Particles panel → its molecule here ----------
+    var PLAIN = { steam: ['H2O'], ice: ['H2O'], snow: ['H2O'], saltwater: ['H2O', 'NaCl'], ethanolgas: ['ethanol'], brgas: ['Br2'], moltensalt: ['NaCl'], liqna: ['Na'], moltenfe: ['Fe'], liqsulfur: ['S'], mercurysolid: ['Hg'], hgvapor: ['Hg'] }; // materials whose name has no formula
+    function lookUp(text) { // "Benzene (C₆H₆)", "glucose" or "NaCl" → { m, bare }, or null when it is not a molecule
+        var t = String(text || '').trim(), p = /^(.*?)\s*\(([^()]*)\)$/.exec(t), x = M.findName(t) || (p && M.findName(p[1])); if (x) return { m: x.mol };
+        var f = (p ? p[2] : t).replace(/[₀-₉]/g, function (d) { return SUBS.indexOf(d); }); if (!/^([A-Z][a-z]?\d*|[()]\d*)+$/.test(f) || (!p && !/\d|[A-Z].*[A-Z]/.test(f))) return null;
+        try {
+            var c = parseFormula(f).atoms, k = Object.keys(c); if (!k.length || k.some(function (e) { return !D.BY[e]; })) return null;
+            if (k.length === 1 && c[k[0]] === 1) return { m: { atoms: [{ id: 1, el: k[0], x: 0, y: 0 }], bonds: [] }, bare: true }; // one atom: no hydrogens on it
+            x = M.findFormula(f, c, 0); if (x.length) return { m: x[0].mol }; var m = M.fromCounts(c); M.layout(m, true); return { m: m };
+        } catch (err) { return null; }
+    }
+    function moleculesOf(it) {
+        if (it.mol) return [{ m: { atoms: it.mol.atoms.map(function (a) { return Object.assign({}, a, { x: a.x / L, y: a.y / L }); }), bonds: it.mol.bonds }, bare: !it.mol.autoH }];
+        var got = [], keys = {}, add = function (q) { if (!q) return false; var k = M.key(q.m, !q.bare); if (!keys[k]) { keys[k] = 1; got.push(q); } return true; };
+        if (it.emitters.length === 1 && add(lookUp(it.name))) return got;
+        it.emitters.forEach(function (e) { var s = A.particleSim.species(e.sp); if (!add(lookUp(e.name)) && !(s && add(lookUp(s.name)))) (PLAIN[e.sp] || []).forEach(function (f) { add(lookUp(f)); }); });
+        return got;
+    }
+    function show(it) { // opens the sheet that has it, or puts it on a sheet of its own
+        var want = moleculesOf(it); if (!want.length) { A.toast(it.name + ' is not a single molecule, so there is nothing to show in Chemistry', 'warn'); return; }
+        open(); var b = book(), keys = want.map(function (q) { return M.key(q.m, !q.bare); }), on = function (s) { // the atoms of all of them on this sheet, or null
+            var ids = [], have = M.parts(s).map(function (l) { return { ids: l, k: M.key(M.sub(s, l), s.autoH) }; }); return keys.every(function (k) { var h1 = have.filter(function (h2) { return h2.k === k; })[0]; if (h1) ids = ids.concat(h1.ids); return h1; }) ? ids : null;
+        };
+        var at = [b.cur].concat(b.sheets.map(function (s, i) { return i; })).filter(function (i) { return on(b.sheets[i]); })[0], ids;
+        if (at != null) { setSheet(at); ids = on(sheet()); }
+        else {
+            var bare = want.some(function (q) { return q.bare; }); if (sheet().atoms.length || !sheet().autoH || bare) {
+                var names = b.sheets.map(function (s) { return s.name; }), n = it.name, i = 2; while (names.indexOf(n) >= 0) n = it.name + ' ' + i++; b.sheets.push(fresh(n)); setSheet(b.sheets.length - 1);
+            }
+            ids = insert(want.map(function (q) { return q.m; })); if (bare) { sheet().autoH = false; render(); changed(); } undo = []; // exactly as it is, without extra hydrogens
+        }
+        pick(ids); var v = el.querySelector('.Ch_View'), e = extent(ids); view.s = Math.max(0.25, Math.min(1.4, v.clientWidth / (e.x2 - e.x1), (v.clientHeight - 40) / (e.y2 - e.y1)));
+        view.x = v.clientWidth / 2 - (e.x1 + e.x2) / 2 * view.s; view.y = (v.clientHeight - 30) / 2 - (e.y1 + e.y2) / 2 * view.s; applyView();
     }
     function tint(c) { // a color between those of its atoms, without the hydrogens
         var t = [0, 0, 0], n = 0; Object.keys(c).forEach(function (e) { if (e === 'H') return; var x = parseInt(color(e).slice(1), 16), w = c[e] * (e === 'C' ? 0.5 : 1); t[0] += (x >> 16 & 255) * w; t[1] += (x >> 8 & 255) * w; t[2] += (x & 255) * w; n += w; });
@@ -818,6 +853,6 @@
         return c.sheets.map(function (s) { return { sheet: s.name, molecules: M.parts(s).map(function (ids) { var q = M.identify(M.sub(s, ids), s.autoH); return { name: q.name || undefined, formula: q.pretty, g_per_mol: Math.round(q.mass * 100) / 100 }; }) }; });
     }
 
-    A.define('CHEMISTRY', ['CHEM', 'PARTICLES', 'MOLECULE'], function () { open(); }, { instant: true, label: 'Chemistry window (molecule builder)' });
-    A.chem = { open: open, close: close, openTable: openTable, openMath: openMath, openLibrary: openLibrary, send: send, build: tryBuild, exportAll: exportAll, list: list, parse: parseChem, enthalpy: enthalpy, newSheet: newSheet, setSheet: setSheet, applyGraph: applyGraph, isOpen: function () { return !!el; } };
+    A.define('CHEMISTRY', ['CHEM', 'PARTICLES', 'MOLECULE'], function (arg) { if (arg && arg.particle) show(arg.particle); else open(); }, { instant: true, label: 'Chemistry window (molecule builder)' });
+    A.chem = { open: open, show: show, close: close, openTable: openTable, openMath: openMath, openLibrary: openLibrary, send: send, build: tryBuild, exportAll: exportAll, list: list, parse: parseChem, enthalpy: enthalpy, newSheet: newSheet, setSheet: setSheet, applyGraph: applyGraph, isOpen: function () { return !!el; } };
 })();

@@ -53,6 +53,7 @@ Test the server with `npm test` in `server/functions`.
 
 ## Chemistry (molecule builder)
 The Chemistry window builds molecules as structural formulas. "Export to drawing" puts them in the Particles panel.
+Double-clicking a particle there opens its molecule again (`show` in `chem.js`): the exported one (`mol` in the particle), or for other particles one found by its name or formula.
 - `www/js/mol.js` is the chemistry, with no drawing in it: how many bonds atoms make, the hydrogens that fill them, shapes from formulas, tidy layouts and the ready-made molecules (`LIB`: name, formula, SMILES, other names, and real state, density and heat capacity).
 - `www/js/chem.js` is the window: building by touch or mouse, the library, the periodic table and the math window.
 - Molecules are saved in the drawing (`doc.chem.mol`). Node graphs from older versions stay in the file (`doc.chem.sheets`) but are not shown.

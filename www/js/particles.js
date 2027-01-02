@@ -246,7 +246,7 @@
         var specs = PS.compile(g), L = PS.lib(), names = [];
         specs.forEach(function (s) {
             var ex = L.filter(function (p) { return p.name === s.name; })[0];
-            var item = Object.assign({ id: ex ? ex.id : 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1e4) }, s);
+            var item = Object.assign({ id: ex ? ex.id : 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1e4) }, s, g.mol ? { mol: g.mol } : {});
             if (ex) L[L.indexOf(ex)] = item; else L.push(item);
             names.push(s.name);
         });
@@ -403,7 +403,7 @@
         L.forEach(function (it) {
             var names = it.emitters.map(function (m) { var s = S[m.sp]; return s ? s.name : m.sp; }).join(' + ');
             var phase = (S[it.emitters[0].sp] || {}).ph, PH = ['Solid', 'Powder', 'Liquid', 'Gas', 'Fire'];
-            var card = h('div', { class: 'P_Card' + (PS.selected === it.id ? ' On' : ''), title: 'Drag into the drawing' }, [
+            var card = h('div', { class: 'P_Card' + (PS.selected === it.id ? ' On' : ''), title: 'Drag into the drawing, or double-click to open it in Chemistry' }, [
                 h('span', { class: 'P_Sw', style: 'background:' + it.color }),
                 h('div', { class: 'P_Txt' }, [h('b', { text: it.name }), h('span', { text: names + (phase != null ? ' · ' + PH[phase] : '') })]),
                 h('button', { class: 'Icon_Button Small P_Place', title: 'Place in the drawing', html: I.point || I.plus || '+' }),
@@ -417,9 +417,13 @@
                 L.splice(L.indexOf(it), 1); A.doc.dirty = true; A.emit('change');
             });
             card.addEventListener('pointerdown', function (ev) { if (ev.target.closest('button')) return; startDrag(ev, it, card); });
+            var tap = null; card.addEventListener('click', function (ev) { // two clicks or taps on the same place (a tablet does not always send dblclick)
+                if (ev.target.closest('button')) { tap = null; return; } var t = { at: ev.timeStamp, x: ev.clientX, y: ev.clientY };
+                if (tap && t.at - tap.at < 450 && Math.hypot(t.x - tap.x, t.y - tap.y) < 24) { tap = null; A.run('CHEMISTRY', { particle: it }); } else tap = t;
+            });
             body.appendChild(card);
         });
-        if (L.length) body.appendChild(h('div', { class: 'Empty_Note', html: 'Drag a particle into the drawing to make an emitter point, or tap <b>＋</b> and tap a spot. Then press <b>Start particle simulation</b> on the Physics tab.' }));
+        if (L.length) body.appendChild(h('div', { class: 'Empty_Note', html: 'Drag a particle into the drawing to make an emitter point, or tap <b>＋</b> and tap a spot. Double-click one to open it in <b>Chemistry</b>. Then press <b>Start particle simulation</b> on the Physics tab.' }));
     };
     function startDrag(ev, it, card) {
         var ghost = null, sx = ev.clientX, sy = ev.clientY, moved = false, id = ev.pointerId;
