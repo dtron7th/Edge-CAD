@@ -106,7 +106,7 @@
         el.style.left = Math.max(6, x) / k + 'px'; el.style.top = y / k + 'px';
     }
     document.addEventListener('pointerdown', function (e) {
-        if (!e.target.closest('.Menu, .Color_Picker, .Modal_Back, [data-menu], .R_Split_Arrow, .R_Combo, .Prop_Btn, .Var_Row button, .Swatch_Btn, .Search_Results, #cmdSearch')) UI.closePopups();
+        if (!e.target.closest('.Menu, .Color_Picker, .Modal_Back, [data-menu], .V3_Lens, .R_Split_Arrow, .R_Combo, .Prop_Btn, .Var_Row button, .Swatch_Btn, .Search_Results, #cmdSearch')) UI.closePopups();
         if (!e.target.closest('#cmdSearch')) $('#searchResults').classList.remove('Open');
     }, true);
     UI.menu = function (anchor, items, opts) {

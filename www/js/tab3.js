@@ -56,6 +56,7 @@
         d3hide2: s('<path d="M4 5h13v12H4z"/><path class="a" d="M7 14l3.500-6 3.500 6z"/><path class="r" d="M20 3.500L4 20.500"/>'),
         d3views: s('<path class="f" style="opacity:.55" d="M12 3l8 4.500-8 4.500-8-4.500z"/>' + cube()),
         d3persp: s('<path d="M4 5l11 3v8L4 19z"/><path class="a" d="M15 8l5 1.500v5L15 16M4 5h9l7 4.500M4 19h9l7-4.500"/>'),
+        d3paral: s('<path d="M4 9h10v11H4z"/><path class="a" d="M4 9l6-5h10v11l-6 5M14 9l6-5"/>'),
         d3shade: s('<path class="f" style="opacity:.55" d="M4 7.500l8 4.500v9l-8-4.500z"/><path class="f" style="opacity:.25" d="M20 7.500L12 12v9l8-4.500z"/>' + cube()),
         d3hidden: s(cube()), d3xray: s(cube() + back + ' stroke-dasharray="2 2"/>'), d3wire: s(cube(' class="a"') + back + '/>'),
         d3noedge: s('<path class="f" style="opacity:.9" d="M12 3l8 4.500-8 4.500-8-4.500z"/><path class="f" style="opacity:.5" d="M4 7.500l8 4.500v9l-8-4.500z"/><path class="f" style="opacity:.7" d="M20 7.500L12 12v9l8-4.500z"/>'),

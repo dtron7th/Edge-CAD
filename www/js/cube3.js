@@ -1,8 +1,9 @@
 /* Xuan CAD view cube: the cube at the top right of the 3D view, like in Inventor. It turns with the model.
-   Click a side, an edge or a corner to look from there, or drag it to turn the view. The house goes to the Iso view. */
+   Click a side, an edge or a corner to look from there, or drag it to turn the view. The house goes to the Iso view.
+   The list under it switches between perspective and parallel. */
 (function (A, K) {
     'use strict';
-    var T = A.three, V = K.V, UI = A.ui, SIZE = 128, S = 34, BAND = 0.54, box = null, cv = null, c = null, hot = null, drag = null, drawn = '';
+    var T = A.three, V = K.V, UI = A.ui, SIZE = 100, S = 26.5, BAND = 0.54, box = null, lens = null, cv = null, c = null, hot = null, drag = null, drawn = '';
     // each side: its name, the way it looks out, and the right and up of its letters
     var SIDES = [['FRONT', [0, -1, 0], [1, 0, 0], [0, 0, 1]], ['BACK', [0, 1, 0], [-1, 0, 0], [0, 0, 1]], ['RIGHT', [1, 0, 0], [0, 1, 0], [0, 0, 1]], ['LEFT', [-1, 0, 0], [0, -1, 0], [0, 0, 1]], ['TOP', [0, 0, 1], [1, 0, 0], [0, 1, 0]], ['BOTTOM', [0, 0, -1], [1, 0, 0], [0, -1, 0]]];
     var mix = function (a, b, k) { return 'rgb(' + [0, 1, 2].map(function (i) { return Math.round(255 * (a[i] + (b[i] - a[i]) * k)); }).join() + ')'; };
@@ -26,7 +27,7 @@
     }
 
     T.cube = function () { // drawn with every picture of the 3D view, when something about it changed
-        if (!c || box.hidden) return; var m = T.cam(), px = A.px || 1, key = [m.yaw, m.pitch, hot, px, A.css['--canvas'], A.css['--accent'], A.css['--text']].join('|'); if (key === drawn) return; drawn = key;
+        if (!c || box.hidden) return; var m = T.cam(), px = A.px || 1, key = [m.yaw, m.pitch, !!m.flat, hot, px, A.css['--canvas'], A.css['--accent'], A.css['--text']].join('|'); if (key === drawn) return; drawn = key; lens.firstChild.textContent = m.flat ? 'Parallel' : 'Perspective';
         var w = Math.round(SIZE * px), ink = T.rgb(A.css['--text']), bg = T.rgb(A.css['--canvas']), acc = A.css['--accent']; if (cv.width !== w) cv.width = cv.height = w;
         c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, w); c.lineJoin = 'round'; c.textAlign = 'center'; c.textBaseline = 'middle';
         shown().forEach(function (q) {
@@ -45,7 +46,11 @@
 
     function init() {
         var h = UI.h, home = h('button', { class: 'V3_Home', title: 'Home view', 'aria-label': 'Home view', html: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7M6.500 9v11h11V9"/></svg>' });
-        cv = h('canvas', { role: 'img', 'aria-label': 'View cube: click a side, edge or corner to look from there, drag to turn the view' }); box = h('div', { class: 'V3_Cube', hidden: true }, [cv, home]); c = cv.getContext('2d');
+        lens = h('button', { class: 'V3_Lens', title: 'Perspective or parallel', 'aria-haspopup': 'menu', html: '<span></span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>' });
+        lens.addEventListener('click', function () { // a tool that is being used goes on
+            if (lens.classList.contains('Open')) { UI.closePopups(); return; } var flat = !!T.cam().flat; UI.menu(lens, [{ label: 'Perspective', icon: 'd3persp', checked: !flat, fn: function () { T.setFlat(false); } }, { label: 'Parallel', icon: 'd3paral', checked: flat, fn: function () { T.setFlat(true); } }], { right: true });
+        });
+        cv = h('canvas', { role: 'img', 'aria-label': 'View cube: click a side, edge or corner to look from there, drag to turn the view' }); box = h('div', { class: 'V3_Cube', hidden: true }, [cv, home, lens]); c = cv.getContext('2d');
         home.addEventListener('click', function () { A.run('3DVIEWISO'); });
         cv.addEventListener('pointerdown', function (e) { if (e.button || drag) return; e.preventDefault(); cv.setPointerCapture(e.pointerId); var p = at(e); drag = { id: e.pointerId, x: p.x, y: p.y, n: hit(p), far: e.pointerType === 'mouse' ? 3 : 7 }; point(drag.n); });
         cv.addEventListener('pointermove', function (e) {

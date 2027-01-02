@@ -1407,8 +1407,11 @@ body.Narrow .Pdf_Head h2 { max-width: none; }
 .V3_Group { position: absolute; left: 12px; top: 12px; z-index: 6; height: 40px; padding: 0 14px; border-radius: 9px; font-size: 12.5px; font-weight: 600; background: var(--panel); border: 1px solid var(--border); color: var(--text); }
 .V3_Group:hover { background: var(--panel2); }
 .V3_Group[hidden], .V3_Cube[hidden] { display: none; }
-.V3_Cube { position: absolute; right: 10px; top: 10px; z-index: 5; width: 128px; height: 128px; }
-.V3_Cube canvas { display: block; width: 128px; height: 128px; touch-action: none; cursor: grab; }
+.V3_Cube { position: absolute; right: 10px; top: 10px; z-index: 5; width: 100px; }
+.V3_Cube canvas { display: block; width: 100px; height: 100px; touch-action: none; cursor: grab; }
+.V3_Lens { display: flex; align-items: center; justify-content: center; gap: 3px; margin: 2px auto 0; padding: 0 6px 0 9px; height: 26px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+.V3_Lens:hover, .V3_Lens.Open { background: var(--panel2); border-color: var(--border); }
+.V3_Lens .ic { width: 13px; height: 13px; }
 .V3_Home { position: absolute; left: -6px; top: -4px; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border-radius: 6px; }
 .V3_Home:hover { background: var(--panel2); }
 .V3_Home .ic { width: 17px; height: 17px; }
